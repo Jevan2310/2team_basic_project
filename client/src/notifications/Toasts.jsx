@@ -1,10 +1,12 @@
 import { useUnread } from './useUnread.js';
+import { useNavigate } from 'react-router-dom';
 import { useChatWidget } from '../chat/useChatWidget.js';
 
-// 화면 오른쪽 아래(채팅 버튼 위) 새 메시지 알림. 누르면 채팅 팝업이 그 방으로 열린다
+// 화면 오른쪽 아래(채팅 버튼 위) 새 메시지·파일 알림. 메시지는 누르면 채팅 팝업이 그 방으로, 파일은 드라이브의 그 파일로
 export default function Toasts() {
   const { toasts, dismiss } = useUnread();
   const { open } = useChatWidget();
+  const navigate = useNavigate();
   if (!toasts.length) return null;
 
   return (
@@ -16,7 +18,8 @@ export default function Toasts() {
           className="toast"
           onClick={() => {
             dismiss(t.id);
-            open(t.roomId);
+            if (t.kind === 'file') navigate(t.link);
+            else open(t.roomId);
           }}
         >
           <strong>{t.roomName}</strong>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
-// Enter = 보내기, Shift+Enter = 줄바꿈
-export default function MessageInput({ onSend, disabled }) {
+// Enter = 보내기, Shift+Enter = 줄바꿈. onAttach: 📎 (파일 공유 창 열기)
+export default function MessageInput({ onSend, disabled, onAttach }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -35,6 +35,11 @@ export default function MessageInput({ onSend, disabled }) {
     <div className="msg-input">
       {error && <p className="form-error">{error}</p>}
       <div className="msg-input-row">
+        {onAttach && (
+          <button type="button" className="msg-attach" onClick={onAttach} disabled={disabled} title="드라이브 파일 공유" aria-label="파일 공유">
+            📎
+          </button>
+        )}
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}

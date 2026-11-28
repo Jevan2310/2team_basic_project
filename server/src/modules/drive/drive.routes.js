@@ -42,6 +42,24 @@ function inlineType(mimeType) {
   return INLINE_SAFE.has(type) ? type : 'application/octet-stream';
 }
 
+
+// 파일 알림 (11단계): 지금 접속해 있는 사람 중 그 폴더를 볼 수 있는 사람에게만 "○○님이 △△를 올렸어요" (올린 사람 빼고)
+async function notifyFileAdded(uploader, folderId, files) {
+  try {
+    const io = getIo();
+    const online = new Set((await io.fetchSockets()).map((s) => s.data.user?.id).filter((id) => id && id !== uploader.id));
+    const { folder, userIds } = await drive.viewersOf(folderId, [...online]);
+    if (!folder || !userIds.length) return;
+    io.to(userIds.map((id) => `user:${id}`)).emit('drive:file-added', {
+      folder,
+      files: files.map((f) => ({ id: f.id, name: f.name })),
+      by: { id: uploader.id, nickname: uploader.nickname },
+    });
+  } catch (err) {
+    console.error('[drive:file-added]', err);
+  }
+}
+
 // GET /api/drive/download/:token — 서명 주소로 내려받기 (S5). 로그인 헤더 대신 60초짜리 표로 확인하므로 requireAuth 보다 위에 둔다
 router.get('/download/:token', async (req, res) => {
   const { userId, fileId, inline } = verifyDownload(req.params.token);
@@ -168,8 +186,14 @@ router.post(
     for (const f of files) await drive.logActivity(req.user.id, 'upload', { folderId: req.folderId, fileId: f.id, detail: { name: f.name, size: f.size } });
     changed();
     res.status(201).json({ files });
+    notifyFileAdded(req.user, req.folderId, files); // 응답을 먼저 보내고 알림은 뒤에 (실패해도 올리기는 성공)
   },
 );
+
+// GET /api/drive/files/:id → { file: { id, name, size, updatedAt, folderId, folderName } }  (보기 권한, 11단계 채팅 파일 카드)
+router.get('/files/:id', async (req, res) => {
+  res.json({ file: await drive.fileCard(req.user, idParam(req.params.id)) });
+});
 
 // POST /api/drive/files/:id/link { inline? } → { url, expiresIn }  (보기 권한) — 60초 안에 그 주소로 받으면 됨 (S5)
 router.post('/files/:id/link', async (req, res) => {

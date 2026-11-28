@@ -81,6 +81,7 @@ export async function downloadFile(file, token) {
 // 드라이브 API 묶음 (화면 코드에서 주소를 직접 쓰지 않게)
 export const driveApi = {
   tree: (token) => api('/drive/tree', { token }),
+  fileCard: (id, token) => api(`/drive/files/${id}`, { token }), // 채팅 파일 카드 (보는 사람 권한)
   contents: (folderId, token) => api(`/drive/folders/${folderId ?? 'root'}/contents`, { token }),
   createFolder: (parentId, name, token) => api('/drive/folders', { method: 'POST', body: { parentId, name }, token }),
   updateFolder: (id, body, token) => api(`/drive/folders/${id}`, { method: 'PATCH', body, token }),

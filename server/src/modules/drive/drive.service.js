@@ -280,6 +280,35 @@ export async function findFile(user, id, need = 'view', db = pool) {
   return { ...toFile(row), storedName: row.storedName };
 }
 
+// 채팅 파일 카드 (11단계): 카드를 보는 사람의 권한으로 확인 (공유한 사람 권한이 아님). 못 보면 404 → 화면은 🔒
+// 폴더는 이름만 (위 폴더 경로에는 그 사람이 못 보는 폴더가 있을 수 있어서)
+export async function fileCard(user, id) {
+  const file = await findFile(user, id, 'view');
+  const ctx = await loadContext();
+  return {
+    id: file.id,
+    name: file.name,
+    size: file.size,
+    updatedAt: file.updatedAt,
+    folderId: file.folderId,
+    folderName: ctx.folders.get(file.folderId)?.name ?? '',
+  };
+}
+
+// 파일 알림 (11단계): 이 폴더를 볼 수 있는 사람만 골라냄. 부서·역할은 DB 에서 지금 값으로 다시 읽음
+// (접속할 때 기억해 둔 값이면 그사이 부서가 바뀐 사람에게 파일 이름이 갈 수 있음)
+export async function viewersOf(folderId, userIds) {
+  if (!userIds.length) return { folder: null, userIds: [] };
+  const ctx = await loadContext();
+  const folder = ctx.folders.get(folderId);
+  if (!folder || isHidden(ctx.folders, folderId)) return { folder: null, userIds: [] };
+  const [users] = await pool.query('SELECT id, role, department FROM users WHERE id IN (?)', [userIds]);
+  return {
+    folder: { id: folder.id, name: folder.name },
+    userIds: users.filter((u) => rankIn(u, folderId, ctx.folders, ctx.perms) >= 1).map((u) => u.id),
+  };
+}
+
 // 올리기 전 확인: 그 폴더에 편집 권한
 export async function assertCanUpload(user, folderId) {
   requireFolder(user, await loadContext(), folderId, 'edit');

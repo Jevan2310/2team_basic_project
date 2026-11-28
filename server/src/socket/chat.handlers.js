@@ -9,6 +9,7 @@ import {
   REACTION_EMOJIS,
 } from '../modules/messages/messages.service.js';
 import { toId } from '../lib/validate.js';
+import { findFile } from '../modules/drive/drive.service.js';
 
 // 방 하나 = 소켓 그룹 하나 ("room:3"). 그룹에 들어간 소켓에게만 그 방 메시지가 간다.
 const roomKey = (roomId) => `room:${roomId}`;
@@ -22,13 +23,15 @@ export function registerChatHandlers(io, socket) {
   const { user } = socket.data;
 
   // 수정·삭제·반응 전에 공통 확인: 있는 메시지인지, 내가 그 방 참여자인지, 바꿀 수 있는 메시지인지
-  async function loadChangeable(messageId, { mineOnly }) {
+  // edit: 글자를 고치는 것 (일반 글만). 삭제·반응은 파일 카드에도 됨
+  async function loadChangeable(messageId, { mineOnly, edit = false }) {
     const id = toId(messageId);
     if (!id) return { error: '잘못된 메시지예요.' };
     const message = await findMessage(id);
     if (!message) return { error: '메시지를 찾을 수 없어요.' };
     if (!(await isMember(message.roomId, user.id))) return { error: '참여한 방이 아니에요.' };
-    if (message.type !== 'text' || message.deletedAt) return { error: '이 메시지는 바꿀 수 없어요.' };
+    const allowed = edit ? ['text'] : ['text', 'file'];
+    if (!allowed.includes(message.type) || message.deletedAt) return { error: '이 메시지는 바꿀 수 없어요.' };
     if (mineOnly && message.user?.id !== user.id) return { error: '내가 보낸 메시지만 바꿀 수 있어요.' };
     return { message };
   }
@@ -106,13 +109,41 @@ export function registerChatHandlers(io, socket) {
     }
   });
 
+  // 파일 공유 (11단계): 드라이브 파일을 카드 메시지로. 공유하는 사람이 그 파일을 볼 수 있어야 함
+  // 파일 이름은 메시지에 넣지 않는다 (방 사람 모두에게 가므로) → 카드는 보는 사람마다 자기 권한으로 GET /api/drive/files/:id
+  socket.on('message:share-file', async ({ roomId, fileId } = {}, ack) => {
+    try {
+      const id = toId(roomId);
+      const fid = toId(fileId);
+      if (!id || !(await isMember(id, user.id))) return reply(ack, { ok: false, message: '참여한 방이 아니에요.' });
+      if (!fid) return reply(ack, { ok: false, message: '잘못된 파일이에요.' });
+      try {
+        await findFile(user, fid, 'view');
+      } catch {
+        return reply(ack, { ok: false, message: '볼 수 없는 파일은 공유할 수 없어요.' });
+      }
+      const message = await saveMessage({ roomId: id, userId: user.id, type: 'file', content: '📎 파일을 공유했어요', metadata: { fileId: fid } });
+      io.to(roomKey(id)).emit('message:new', message);
+      reply(ack, { ok: true, message });
+      if (await markRead(id, user.id, message.id)) {
+        io.to(roomKey(id)).emit('read:update', { roomId: id, userId: user.id, lastReadMessageId: message.id });
+      }
+      const room = await findRoom(id);
+      const others = (await listMemberIds(id)).filter((uid) => uid !== user.id).map((uid) => `user:${uid}`);
+      if (others.length) io.to(others).emit('notify:message', { roomId: id, roomName: room.name, message });
+    } catch (err) {
+      console.error(err);
+      reply(ack, { ok: false, message: '파일을 공유하지 못했어요.' });
+    }
+  });
+
   // 메시지 수정 (내 글만)
   socket.on('message:edit', async ({ messageId, content } = {}, ack) => {
     try {
       const text = String(content ?? '').trim();
       if (!text) return reply(ack, { ok: false, message: '내용을 입력해 주세요.' });
       if (text.length > MESSAGE_MAX_LENGTH) return reply(ack, { ok: false, message: `메시지는 ${MESSAGE_MAX_LENGTH}자까지예요.` });
-      const { message, error } = await loadChangeable(messageId, { mineOnly: true });
+      const { message, error } = await loadChangeable(messageId, { mineOnly: true, edit: true });
       if (error) return reply(ack, { ok: false, message: error });
       if (text === message.content) return reply(ack, { ok: true, message }); // 바뀐 게 없으면 그대로
       broadcastUpdated(await editMessage(message.id, text), ack);
