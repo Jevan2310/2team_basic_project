@@ -17,7 +17,11 @@
   background: var(--bg);
 }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; }
+/* 페이지 자체는 스크롤하지 않고 앱 칸(#root)만 스크롤 — 드라이브는 창 높이에 딱 맞는 화면이라,
+   브라우저 확장 프로그램 등이 <html> 아래에 요소를 붙여 문서가 길어져도 화면 전체가 밀려 올라가지 않게 */
+html, body { height: 100%; overflow: hidden; }
+body { margin: 0; }
+#root { height: 100%; overflow: auto; }
 a { color: var(--primary); text-decoration: none; }
 .topnav { height: 48px; display: flex; align-items: center; gap: 16px; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .page { max-width: 720px; margin: 0 auto; padding: 24px 16px; }
