@@ -297,7 +297,7 @@ export default function ChatRoom({ id, onBack, onMinimize }) {
     <div className="chat-room" {...dropProps}>
       {dropHint && (
         <div className="chat-drop-overlay" aria-hidden="true">
-          {dropHint === 'drive' ? '여기에 놓으면 이 방에 공유해요' : '여기에 놓으면 올릴 폴더를 고른 뒤 공유해요'}
+          <span>{dropHint === 'drive' ? '📎 여기에 놓으면 이 방에 공유해요' : '⬆ 여기에 놓으면 올릴 폴더를 고른 뒤 공유해요'}</span>
         </div>
       )}
       <header className="room-header">
