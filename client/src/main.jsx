@@ -14,6 +14,12 @@ try {
   // 지원하지 않는 브라우저면 무시
 }
 
+// 페이지 자체는 스크롤하지 않는다 (스크롤은 앱 칸 #root 와 그 안의 목록에서만, index.css).
+// overflow: hidden 이어도 포커스 이동·확장 프로그램이 붙인 요소 때문에 페이지가 밀려 올라갈 수 있어서, 밀리면 바로 맨 위로 되돌린다
+window.addEventListener('scroll', () => {
+  if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+});
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
