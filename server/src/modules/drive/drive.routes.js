@@ -74,8 +74,8 @@ router.get('/download/:token', async (req, res) => {
     : (cb) => res.download(drive.storedPath(file.storedName), file.name, { dotfiles: 'allow' }, cb);
   send((err) => {
     if (!err) {
-      // 다 보낸 뒤에만 기록
-      drive.logActivity(user.id, 'download', { folderId: file.folderId, fileId: file.id, detail: { name: file.name } }).catch(console.error);
+      // 다 보낸 뒤에만 기록. 화면 안에서 보기(inline: 미리보기·편집기)는 기록하지 않음 → 페이지를 열 때마다 "내려받기"가 쌓이지 않게
+      if (!inline) drive.logActivity(user.id, 'download', { folderId: file.folderId, fileId: file.id, detail: { name: file.name } }).catch(console.error);
       return;
     }
     if (res.headersSent) return; // 보내는 중에 끊긴 것 (받는 쪽이 취소 등)
