@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import FilerobotImageEditor, { TABS, TOOLS } from 'react-filerobot-image-editor';
+import { StyleSheetManager } from 'styled-components';
+import isPropValid from '@emotion/is-prop-valid';
 import PictureViewer from './PictureViewer.jsx';
 
 // 사진(png·jpg·webp): Filerobot Image Editor (MIT) — 자르기·회전·밝기·필터·글자/도형·크기
@@ -17,6 +19,10 @@ async function isAnimated(blob, ext) {
   if (ext === 'webp') return text.slice(0, 4) === 'RIFF' && text.includes('ANIM');
   return false;
 }
+
+// 편집기 라이브러리가 화면 꾸미기용 값(isPhoneScreen 등)을 HTML 태그에까지 넘겨 콘솔 경고가 나던 것 →
+// 진짜 HTML 속성만 태그로 넘긴다 (꾸미기에는 그대로 쓰임, styled-components 6 권장 방식)
+const forwardProp = (prop, target) => (typeof target === 'string' ? isPropValid(prop) : true);
 
 export default function ImageEditor({ blob, file, readOnly, saverRef, onDirty }) {
   const [loaded, setLoaded] = useState({ image: null, animated: false, error: '' }); // 다 읽은 <img> (편집기에 넘김)
@@ -76,21 +82,23 @@ export default function ImageEditor({ blob, file, readOnly, saverRef, onDirty })
   }
   return (
     <div className="image-editor">
-      <FilerobotImageEditor
-        source={loaded.image}
-        getCurrentImgDataFnRef={getImgRef}
-        onModify={onDirty}
-        removeSaveButton
-        useAiTab={false}
-        useCloudimage={false}
-        tabsIds={[TABS.ADJUST, TABS.FINETUNE, TABS.FILTERS, TABS.ANNOTATE, TABS.RESIZE]}
-        defaultTabId={TABS.ADJUST}
-        defaultToolId={TOOLS.CROP}
-        savingPixelRatio={1}
-        previewPixelRatio={window.devicePixelRatio || 1}
-        avoidChangesNotSavedAlertOnLeave
-        observePluginContainerSize
-      />
+      <StyleSheetManager shouldForwardProp={forwardProp}>
+        <FilerobotImageEditor
+          source={loaded.image}
+          getCurrentImgDataFnRef={getImgRef}
+          onModify={onDirty}
+          removeSaveButton
+          useAiTab={false}
+          useCloudimage={false}
+          tabsIds={[TABS.ADJUST, TABS.FINETUNE, TABS.FILTERS, TABS.ANNOTATE, TABS.RESIZE]}
+          defaultTabId={TABS.ADJUST}
+          defaultToolId={TOOLS.CROP}
+          savingPixelRatio={1}
+          previewPixelRatio={window.devicePixelRatio || 1}
+          avoidChangesNotSavedAlertOnLeave
+          observePluginContainerSize
+        />
+      </StyleSheetManager>
     </div>
   );
 }
