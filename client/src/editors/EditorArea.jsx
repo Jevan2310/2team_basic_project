@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import ContextMenu from '../components/common/ContextMenu.jsx';
 import Dialog from '../components/common/Dialog.jsx';
 import { SPLIT_DOWN, SPLIT_RIGHT, isSaveKey, isSplitKey } from './shortcuts.js';
+import { setUnsavedCount } from './unsaved.js';
 import { MAX_GROUPS, computeRects, leaves, sizesAt } from './useEditorLayout.js';
 
 // [편집기 시험판 A] 가운데 편집 영역 (VS Code 처럼)
@@ -17,7 +18,8 @@ export const DRAG_FILE = 'application/x-drive-file';
 // 끌어다 놓을 때 칸 끝 → 그쪽에 새 칸 (안내 글자)
 const SIDES = { right: '오른쪽에 나누기', left: '왼쪽에 나누기', down: '아래에 나누기', up: '위에 나누기' };
 
-export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNotice, emptyHint, leftSlot }) {
+// onDirtyKeysChange(Set<탭 key>): 저장 안 한 탭이 바뀔 때 알려 줌 (휴지통·옮기기 전에 확인하는 데 씀)
+export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNotice, emptyHint, leftSlot, onDirtyKeysChange }) {
   const [dirty, setDirty] = useState({}); // { 'groupId:key': true }
   const [confirm, setConfirm] = useState(null); // { groupId, key } 저장 안 한 탭 닫기 확인
   const [menu, setMenu] = useState(null); // { anchor, groupId, key }
@@ -36,6 +38,18 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
       return next;
     });
   }, []);
+
+  // 저장 안 한 탭 목록을 밖에 알림 + 위쪽 메뉴로 떠날 때 물어보게
+  const dirtyCbRef = useRef(onDirtyKeysChange);
+  useEffect(() => {
+    dirtyCbRef.current = onDirtyKeysChange;
+  });
+  useEffect(() => {
+    const keys = Object.keys(dirty);
+    setUnsavedCount(keys.length);
+    dirtyCbRef.current?.(new Set(keys.map((k) => k.slice(k.indexOf(':') + 1))));
+  }, [dirty]);
+  useEffect(() => () => setUnsavedCount(0), []);
 
   const requestClose = (groupId, key) => {
     if (dirty[dirtyKey(groupId, key)]) setConfirm({ groupId, key });

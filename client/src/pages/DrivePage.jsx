@@ -49,6 +49,7 @@ export default function DrivePage({ trash = false }) {
   const [sidebarWidth, setSidebarWidth] = useState(() => readJson(`drive.sidebar.${uid}`, 280));
   const [reloadKey, setReloadKey] = useState(0);
   const [notice, setNotice] = useState('');
+  const [dirtyKeys, setDirtyKeys] = useState(() => new Set()); // 저장 안 한 탭 key ('f12' …)
   const [menu, setMenu] = useState(null); // { anchor, item }
   const [dialog, setDialog] = useState(null);
   const [upload, setUpload] = useState(null); // { count, progress }
@@ -240,15 +241,21 @@ export default function DrivePage({ trash = false }) {
   };
   const itemRank = (item) => folderRank(item.kind === 'folder' ? item.id : item.folderId);
 
+  // 저장 안 한 탭이 걸려 있으면 휴지통으로 옮기지 않는다 (탭이 닫히면서 고친 내용이 사라지므로)
+  const UNSAVED_BLOCK = '저장하지 않은 탭이 있어요. 먼저 저장하거나 닫은 뒤 휴지통으로 옮겨 주세요.';
+  const hasDirtyTab = (match) => layout.groups.some((g) => g.tabs.some((t) => t.kind === 'file' && dirtyKeys.has(t.key) && match(t)));
+
   // 폴더를 휴지통으로 → 그 아래 파일 탭은 닫는다
   const trashFolder = async (folder) => {
+    const inside = new Set((tree ?? []).filter((f) => ancestorsOf(f.id).includes(folder.id)).map((f) => f.id));
+    if (hasDirtyTab((t) => inside.has(t.folderId))) return setNotice(UNSAVED_BLOCK);
     const message = await run(() => driveApi.trashFolder(folder.id, token), `"${folder.name}"을(를) 휴지통으로 옮겼어요.`);
     if (message) return setNotice(message);
-    const inside = new Set((tree ?? []).filter((f) => ancestorsOf(f.id).includes(folder.id)).map((f) => f.id));
     for (const g of layout.groups) for (const t of g.tabs) if (t.kind === 'file' && inside.has(t.folderId)) dispatch({ type: 'closeFile', fileId: t.fileId });
     if (inside.has(selectedFolderId)) navigate('/drive', { replace: true });
   };
   const trashFile = async (file) => {
+    if (hasDirtyTab((t) => t.fileId === file.id)) return setNotice(UNSAVED_BLOCK);
     const message = await run(() => driveApi.trashFile(file.id, token), `"${file.name}"을(를) 휴지통으로 옮겼어요.`);
     if (message) return setNotice(message);
     dispatch({ type: 'closeFile', fileId: file.id });
@@ -274,8 +281,11 @@ export default function DrivePage({ trash = false }) {
       );
     }
     const data = folderData.get(tab.folderId);
-    if (!data) return <p className="muted viewer-message">불러오는 중…</p>;
-    const file = data.files?.find((f) => f.id === tab.fileId);
+    const found = data?.files?.find((f) => f.id === tab.fileId);
+    const dirtyTab = dirtyKeys.has(tab.key);
+    // 목록을 받는 중이거나(옮긴 직후 등), 사라졌는데 고치던 중이면 → 열 때의 정보(snap)로 편집기를 그대로 둔다 (내리면 고친 내용이 사라짐)
+    const file = found ?? (!data || dirtyTab ? tab.snap : null);
+    if (!file && !data) return <p className="muted viewer-message">불러오는 중…</p>;
     if (!file) {
       return (
         <div className="no-preview">
@@ -285,7 +295,8 @@ export default function DrivePage({ trash = false }) {
         </div>
       );
     }
-    return <FileViewer key={file.id} file={file} canEdit={rankOf(data.myLevel) >= 2} token={token} focused={focused} onDirtyChange={onDirtyChange} />;
+    const canEdit = found ? rankOf(data.myLevel) >= 2 : dirtyTab; // 모를 때: 고치던 중이면 편집 상태 유지
+    return <FileViewer key={file.id} file={file} canEdit={canEdit} token={token} focused={focused} onDirtyChange={onDirtyChange} gone={Boolean(data && !found)} />;
   };
 
   // ── 왼쪽 칸 너비 조절 ──
@@ -410,6 +421,7 @@ export default function DrivePage({ trash = false }) {
           renderTab={renderTab}
           tabInfo={tabInfo}
           onNotice={setNotice}
+          onDirtyKeysChange={setDirtyKeys}
           emptyHint={emptyHint}
           leftSlot={
             <button type="button" className="tab-bar-button only-sm" aria-label="탐색기 열기" onClick={() => setDrawer(true)}>☰</button>

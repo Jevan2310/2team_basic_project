@@ -35,6 +35,13 @@ function folderRef(value) {
   return idParam(value);
 }
 
+// 바로 보기(inline)로 보낼 때 쓰는 형식: 올린 사람이 적은 형식을 믿지 않고, 안전한 것만 그대로 (나머지는 그냥 데이터로)
+const INLINE_SAFE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'application/pdf', 'text/plain']);
+function inlineType(mimeType) {
+  const type = String(mimeType ?? '').split(';')[0].trim().toLowerCase();
+  return INLINE_SAFE.has(type) ? type : 'application/octet-stream';
+}
+
 // GET /api/drive/download/:token — 서명 주소로 내려받기 (S5). 로그인 헤더 대신 60초짜리 표로 확인하므로 requireAuth 보다 위에 둔다
 router.get('/download/:token', async (req, res) => {
   const { userId, fileId, inline } = verifyDownload(req.params.token);
@@ -43,9 +50,11 @@ router.get('/download/:token', async (req, res) => {
   const file = await drive.findFile(user, fileId, 'view'); // 받는 순간 권한을 다시 확인
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('Cache-Control', 'private, no-store');
+  // 이 주소를 브라우저에서 바로 열어도 파일 안의 스크립트가 우리 사이트 권한으로 돌지 못하게 (HTML·SVG 로 로그인 정보 훔치기 방지)
+  res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");
   res.set('X-File-Version', versionOf(file.storedName)); // [편집기 시험판 A] 편집기가 저장할 때 "이 판을 고쳤다"고 알려 줌
   const send = inline
-    ? (cb) => res.sendFile(drive.storedPath(file.storedName), { headers: { 'Content-Type': file.mimeType, 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(file.name)}` } }, cb)
+    ? (cb) => res.sendFile(drive.storedPath(file.storedName), { headers: { 'Content-Type': inlineType(file.mimeType), 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(file.name)}` } }, cb)
     : (cb) => res.download(drive.storedPath(file.storedName), file.name, { dotfiles: 'allow' }, cb);
   send((err) => {
     if (!err) {

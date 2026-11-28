@@ -12,7 +12,9 @@ const KINDS = [
   { kind: 'image', label: '사진', exts: ['png', 'jpg', 'jpeg', 'webp'], canSave: true, Component: lazy(() => import('./ImageEditor.jsx')) },
   { kind: 'picture', label: '그림', exts: ['svg', 'gif', 'bmp'], canSave: false, Component: lazy(() => import('./PictureViewer.jsx')) },
   { kind: 'pdf', label: 'PDF', exts: ['pdf'], canSave: true, Component: lazy(() => import('./PdfEditor.jsx')) },
-  { kind: 'sheet', label: '엑셀', exts: ['xlsx', 'csv'], canSave: true, Component: lazy(() => import('./SheetEditor.jsx')) },
+  { kind: 'sheet', label: '엑셀', exts: ['xlsx'], canSave: true, Component: lazy(() => import('./SheetEditor.jsx')) },
+  // CSV 는 보기만: 표 라이브러리가 CSV 를 저장하면 따옴표 안 쉼표·줄 끝·한글(CP949·BOM)이 망가짐
+  { kind: 'csv', label: 'CSV', exts: ['csv'], canSave: false, Component: lazy(() => import('./SheetEditor.jsx')) },
   { kind: 'docx', label: '워드', exts: ['docx'], canSave: false, Component: lazy(() => import('./DocxViewer.jsx')) },
   { kind: 'pptx', label: 'PPT', exts: ['pptx'], canSave: false, Component: lazy(() => import('./PptxViewer.jsx')) },
 ];

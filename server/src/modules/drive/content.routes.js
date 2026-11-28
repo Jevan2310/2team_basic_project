@@ -1,6 +1,6 @@
 // [편집기 시험판 A] 드라이브 파일 "내용 바꾸기" (웹 편집기에서 저장)
 // 이 파일과 drive.routes.js 의 `router.use(contentRoutes)` 한 줄만 지우면 서버 쪽이 원래대로 돌아간다 (DB 변경 없음)
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { unlink } from 'node:fs/promises';
 import { Router } from 'express';
 import multer from 'multer';
@@ -13,7 +13,7 @@ const router = Router();
 
 // 파일 "판" 표시: 저장할 때마다 저장 이름이 새로 바뀌므로 그 이름의 해시를 판 번호처럼 쓴다
 // (수정 시각은 초 단위라 1초 안에 두 번 저장하면 구분이 안 됨. 저장 이름 자체는 밖에 보이지 않게 해시만)
-export const versionOf = (storedName) => createHash('sha256').update(storedName).digest('hex').slice(0, 16);
+export const { versionOf } = drive; // 판 계산은 drive.service 에 (목록에도 판을 넣으려고)
 
 // 편집기가 만든 새 내용 1개를 "file" 칸으로 받는다. 저장 이름은 새 무작위 이름 → 다 받은 뒤에만 바꿔 끼우므로
 // 저장 도중 끊겨도 원래 파일은 그대로 남는다
@@ -48,7 +48,7 @@ router.put(
           [req.fileId],
         );
         if (!row || row.deletedAt) throw new drive.DriveError(404, '파일을 찾을 수 없어요.');
-        await drive.findFile(req.user, req.fileId, 'edit'); // 받는 동안 권한이 바뀌었을 수 있어서 한 번 더
+        await drive.findFile(req.user, req.fileId, 'edit', conn); // 받는 동안 권한이 바뀌었을 수 있어서 한 번 더 (같은 연결로)
         const base = req.body?.baseVersion;
         if (!base) throw new drive.DriveError(400, '어느 판을 고친 것인지 알 수 없어요. 다시 열어 주세요.');
         if (base !== versionOf(row.storedName)) {
@@ -68,7 +68,10 @@ router.put(
     }
     // 예전 내용 지우기 (버전 기록은 시험판에 없음 — 정식으로 가면 file_versions 표로 보관)
     await unlink(drive.storedPath(oldStored)).catch(() => {});
-    await drive.logActivity(req.user.id, 'edit', { fileId: after.id, folderId: after.folderId, detail: { name: after.name, size: Number(after.size) } });
+    // 기록이 실패해도 저장은 끝난 것 → 성공으로 답해야 화면이 새 판(version)을 알게 됨
+    await drive
+      .logActivity(req.user.id, 'edit', { fileId: after.id, folderId: after.folderId, detail: { name: after.name, size: Number(after.size) } })
+      .catch(console.error);
     try {
       getIo().emit('drive:changed', {});
     } catch {

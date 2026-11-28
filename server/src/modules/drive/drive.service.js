@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { pool, withLock, withTx } from '../../db.js';
@@ -152,6 +153,10 @@ export async function getTree(user) {
   };
 }
 
+// [편집기 시험판 A] 내용의 판: 저장할 때마다 stored_name 이 새로 바뀌므로 그 해시 앞 16자리
+// (이름 바꾸기·옮기기는 판이 그대로 → 화면이 "내용이 바뀌었다"고 잘못 알리지 않음)
+export const versionOf = (storedName) => createHash('sha256').update(storedName).digest('hex').slice(0, 16);
+
 const FILE_COLUMNS = `
   fi.id, fi.folder_id AS folderId, fi.original_name AS name, fi.mime_type AS mimeType, fi.size_bytes AS size,
   fi.created_at AS createdAt, fi.updated_at AS updatedAt, fi.deleted_at AS deletedAt,
@@ -159,7 +164,12 @@ const FILE_COLUMNS = `
 
 function toFile(row) {
   const { uploaderId, uploaderName, storedName, ...rest } = row;
-  return { ...rest, size: Number(rest.size), uploadedBy: uploaderId ? { id: uploaderId, nickname: uploaderName } : null };
+  return {
+    ...rest,
+    size: Number(rest.size),
+    uploadedBy: uploaderId ? { id: uploaderId, nickname: uploaderName } : null,
+    ...(storedName ? { version: versionOf(storedName) } : {}),
+  };
 }
 
 // 폴더 안 내용: 경로, 하위 폴더, 파일, 내 등급. folderId 가 null 이면 맨 위 (내가 볼 수 있는 가장 위 폴더들)
@@ -185,7 +195,7 @@ export async function getContents(user, folderId) {
     .sort(byName)
     .map((f) => folderView(user, ctx, f));
   const [rows] = await pool.query(
-    `SELECT ${FILE_COLUMNS} FROM files fi LEFT JOIN users u ON u.id = fi.uploaded_by
+    `SELECT ${FILE_COLUMNS}, fi.stored_name AS storedName FROM files fi LEFT JOIN users u ON u.id = fi.uploaded_by
       WHERE fi.folder_id = ? AND fi.deleted_at IS NULL ORDER BY fi.original_name`,
     [folderId],
   );
@@ -252,8 +262,8 @@ export async function trashFolder(user, id) {
 }
 
 // ── 파일 ──
-async function findFileRow(id) {
-  const [rows] = await pool.query(
+async function findFileRow(id, db = pool) {
+  const [rows] = await db.query(
     `SELECT ${FILE_COLUMNS}, fi.stored_name AS storedName FROM files fi LEFT JOIN users u ON u.id = fi.uploaded_by WHERE fi.id = ?`,
     [id],
   );
@@ -261,9 +271,10 @@ async function findFileRow(id) {
 }
 
 // 보이는 파일 + 그 폴더에 need 권한 (못 보면 404)
-export async function findFile(user, id, need = 'view') {
-  const row = await findFileRow(id);
-  const ctx = await loadContext();
+// db: 트랜잭션 안에서 부를 때는 그 연결(conn)을 넘긴다 — 연결을 하나 더 빌리면 동시에 여럿이 저장할 때 연결이 바닥나 서버가 멈춤
+export async function findFile(user, id, need = 'view', db = pool) {
+  const row = await findFileRow(id, db);
+  const ctx = await loadContext(db);
   if (!row || row.deletedAt || isHidden(ctx.folders, row.folderId)) throw new DriveError(404, '파일을 찾을 수 없어요.');
   assertCan(user, row.folderId, need, ctx.folders, ctx.perms, { notFound: '파일을 찾을 수 없어요.' });
   return { ...toFile(row), storedName: row.storedName };

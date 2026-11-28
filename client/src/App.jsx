@@ -9,13 +9,24 @@ import ChatWidget from './chat/ChatWidget.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
 import DrivePage from './pages/DrivePage.jsx';
 import Avatar from './components/users/Avatar.jsx';
+import { confirmLeave } from './editors/unsaved.js';
 
 export default function App() {
   const { user, logout } = useAuth();
 
+  // [편집기 시험판 A] 저장 안 한 탭이 있을 때 위쪽 메뉴로 드라이브를 떠나면(프로필·상태·로그아웃) 한 번 묻기
+  const guardLeave = (e) => {
+    const link = e.target.closest('a[href]');
+    const leaving = link ? !new URL(link.href).pathname.startsWith('/drive') : Boolean(e.target.closest('button'));
+    if (leaving && !confirmLeave()) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
   return (
     <>
-      <nav className="topnav">
+      <nav className="topnav" onClickCapture={guardLeave}>
         <NavLink to="/drive" className="brand">📁 사내 드라이브</NavLink>
         <NavLink to="/status">상태</NavLink>
         <span className="topnav-right">

@@ -9,9 +9,9 @@
 |---|---|---|---|
 | 글 | txt md json log xml yml yaml html css | 편집·저장 | 없음 (textarea) |
 | 사진 | png jpg jpeg webp | 자르기·회전·밝기·필터·글자/도형·크기 → 같은 형식으로 저장 | react-filerobot-image-editor (MIT, 5.0 beta) |
-| 그림 | svg gif bmp | 보기만 (svg 안 스크립트는 실행 안 됨) | 없음 (`<img>`) |
+| 그림 | svg gif bmp | 보기만 (svg 는 PNG 로 바꿔서 보여 줌 → 안의 스크립트가 돌 수 없음) | 없음 (`<img>`) |
 | PDF | pdf | 보기 + 형광펜·글상자·그리기 → 저장하면 PDF 안에 주석으로 | pdfjs-dist (Apache-2.0) |
-| 엑셀 | xlsx csv | 편집·저장 (여러 시트, 수식, 색·굵기) | @fortune-sheet/react + @corbe30/fortune-excel (MIT) |
+| 엑셀 | xlsx (csv 는 보기만) | 편집·저장 (여러 시트, 수식, 색·굵기) | @fortune-sheet/react + @corbe30/fortune-excel (MIT) |
 | 워드 | docx | 보기만 | docx-preview (Apache-2.0) |
 | PPT | pptx | 보기만 | pptx-preview (ISC — npm 패키지는 상업 사용 무료, 소스 비공개) |
 
@@ -43,6 +43,9 @@
 - 서버: `server/src/modules/drive/content.routes.js` — `PUT /api/drive/files/:id/content` (편집 권한, 판 확인으로 덮어쓰기 방지, DB 바뀜 없음)
 
 ## 알려진 한계 (시험하면서 확인할 것)
+- CSV: 보기만. 표 라이브러리가 CSV 를 저장하면 따옴표 안 쉼표·줄 끝·한글(CP949·BOM)이 망가져서 막아 둠
+- 글: UTF-8 은 BOM·윈도우 줄바꿈(CRLF)을 원래대로 저장. 옛 한글(EUC-KR·CP949) 파일은 보기만
+- 안전 (다른 사람이 올린 파일): 워드의 HTML 조각은 안 그림·링크는 http·https·mailto 만 새 탭으로, 엑셀은 태그가 될 수 있는 `<글자` 사이에 빈칸을 넣어 읽음 (수식 `=A1<B2` → `=A1< B2`, 계산은 같음), 서버의 바로 보기 응답은 안전한 형식만 + CSP sandbox
 - 엑셀: 피벗·매크로·차트 등 복잡한 서식은 빠지거나 바뀔 수 있음. 계산값이 저장 안 된 수식(엑셀 말고 다른 프로그램이 만든 파일)은 열 때 빈칸 → 그 줄을 고치면 계산됨
 - 워드·PPT: 보기만. 원래 모양과 다르게 보일 수 있음 (특히 PPT)
 - 버전 기록 없음: 저장하면 예전 내용은 지워진다 (정식으로 가면 `file_versions` 표로 보관)

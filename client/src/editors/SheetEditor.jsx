@@ -13,11 +13,13 @@ const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 // 2) 글자 칸이 inlineStr 인데 조각(s)이 없으면 내보내기가 멈춤 → 일반 칸으로
 // 3) 읽어 올 때 숫자가 글자("120")로 들어와서 그대로 저장하면 엑셀에서 글자 칸이 됨 → 일반 서식의 숫자 모양 글자는 숫자로
 //    (텍스트 서식 '@' 칸과 0으로 시작하는 값 "0123" 은 그대로 둠)
+//    단, 숫자로 바꿔도 글자가 똑같은 것만 ("1.50"·"1.0"·16자리 넘는 번호는 바꾸면 달라지므로 글자 그대로)
 const NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?$/;
+const sameAsNumber = (v) => NUMBER.test(v) && String(Number(v)) === v && Math.abs(Number(v)) < 1e15;
 function fixCell(c) {
   if (!c) return c;
   if (c.ct?.t === 'inlineStr' && !Array.isArray(c.ct.s)) return { ...c, ct: { fa: 'General', t: 'g' } };
-  if (!c.f && typeof c.v === 'string' && NUMBER.test(c.v) && c.ct?.fa !== '@' && (c.ct?.t ?? 'g') !== 's') {
+  if (!c.f && typeof c.v === 'string' && sameAsNumber(c.v) && c.ct?.fa !== '@' && (c.ct?.t ?? 'g') !== 's') {
     return { ...c, v: Number(c.v), ct: { fa: c.ct?.fa ?? 'General', t: 'n' } };
   }
   return c;
@@ -34,6 +36,37 @@ function exportableRef(sheetRef) {
         }),
     },
   };
+}
+
+// 안전: FortuneSheet 는 "=" 로 시작하는 값·서식 있는 글자 조각을 HTML 그대로 화면에 넣는다 (다른 사람이 올린 파일이면 스크립트 실행 위험)
+// → 읽은 직후 태그가 시작될 수 있는 "<글자" 사이에 빈칸을 넣어 태그가 되지 못하게 한다 (수식 =A1<B2 → =A1< B2, 계산 결과는 같음)
+//   보통 글자 칸은 라이브러리가 이미 막으므로 건드리지 않는다. 칸 링크는 http·https·mailto 만 남긴다
+const TAG_START = /<(?=[a-zA-Z!/?])/g;
+const defang = (v) => (typeof v === 'string' ? v.replace(TAG_START, '< ') : v);
+const rawPrefix = (v) => typeof v === 'string' && (v.trimStart().startsWith('=') || v.startsWith('<span'));
+const noQuotes = (v) => (typeof v === 'string' ? v.replace(/['"<>]/g, '') : v);
+function safeCell(c) {
+  if (!c || typeof c !== 'object') return c;
+  const out = { ...c, f: defang(c.f) };
+  if (rawPrefix(c.v)) out.v = defang(c.v);
+  if (rawPrefix(c.m)) out.m = defang(c.m);
+  if (Array.isArray(c.ct?.s)) {
+    out.ct = { ...c.ct, s: c.ct.s.map((run) => Object.fromEntries(Object.entries(run ?? {}).map(([k, v]) => [k, k === 'v' ? defang(v) : noQuotes(v)]))) };
+  }
+  return out;
+}
+function safeSheets(sheets) {
+  return (sheets ?? []).map((sh) => {
+    const hyperlink = Object.fromEntries(
+      Object.entries(sh.hyperlink ?? {}).filter(([, link]) => link?.linkType !== 'webpage' || /^(https?:|mailto:)/i.test(String(link.linkAddress ?? '').trim())),
+    );
+    return {
+      ...sh,
+      celldata: sh.celldata?.map((cell) => ({ ...cell, v: safeCell(cell.v) })),
+      data: sh.data?.map((row) => row?.map(safeCell)),
+      ...(sh.hyperlink ? { hyperlink } : {}),
+    };
+  });
 }
 
 // 보고 있던 시트 표시(status 1)가 없는 파일(우리 편집기가 저장한 파일 등)은 FortuneSheet 가 "sheet not found" 로 멈춤 → 첫 시트를 보이게
@@ -57,7 +90,7 @@ export default function SheetEditor({ blob, file, readOnly, saverRef, onDirty })
     const asFile = new File([blob], file.name, { type: isCsv ? 'text/csv' : XLSX_TYPE });
     // 넷째 인자(ref)를 비워 둔다: 라이브러리가 읽은 직후 타이머로 열 너비를 다시 맞추는데, 표가 준비되기 전이면 "sheet not found" 로 멈춤
     // (열 너비·줄 높이는 시트 정보 config 에 이미 들어 있어 표가 그릴 때 반영됨)
-    transformExcelToFortune(asFile, (s) => !cancelled && setSheets(withActiveSheet(s)), setKey, { current: null })
+    transformExcelToFortune(asFile, (s) => !cancelled && setSheets(withActiveSheet(safeSheets(s))), setKey, { current: null })
       .then(() => {
         timer = setTimeout(() => (readyRef.current = true), 300);
       })

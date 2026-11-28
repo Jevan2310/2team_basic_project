@@ -17,19 +17,23 @@ export default function FileViewer(props) {
 
 const fileMeta = (file) => [formatSize(file.size), formatDate(file.updatedAt), file.uploadedBy?.nickname].filter(Boolean).join(' · ');
 
-function EditorHost({ file, editor, canEdit, token, focused, onDirtyChange }) {
+// gone: 이 파일이 원래 폴더 목록에서 사라짐 (옮겨졌거나 지워졌거나 권한이 바뀜) — 고치던 중이면 내용을 지키려고 편집기는 그대로 둠
+function EditorHost({ file, editor, canEdit, token, focused, onDirtyChange, gone }) {
   const [blob, setBlob] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [loadKey, setLoadKey] = useState(0); // 바꾸면 내용을 다시 받아 편집기를 새로 그림
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState('');
-  const [known, setKnown] = useState(file.updatedAt); // 내가 본(또는 내가 저장한) 마지막 수정 시각
+  const [known, setKnown] = useState(file.updatedAt); // 내가 본(또는 내가 저장한) 마지막 수정 시각 (판을 모를 때만 씀)
+  const [openedVersion, setOpenedVersion] = useState(null); // 연 내용의 판 (화면 표시용, 저장 확인은 baseRef)
   const saverRef = useRef(null);
+  const editsRef = useRef(0); // 고친 횟수 — 저장하는 동안 또 고쳤는지 알기 위해
   const baseRef = useRef(null); // 연 내용의 판 (서버가 X-File-Version 으로 알려 줌) → 그사이 누가 저장했으면 서버가 409
   const dirtyCbRef = useRef(onDirtyChange);
   const readOnly = !editor.canSave || !canEdit;
-  const changedOutside = file.updatedAt > known; // 다른 칸이나 다른 사람이 저장함 (목록을 다시 받아 알게 됨)
+  // 다른 칸이나 다른 사람이 내용을 저장함 (목록을 다시 받아 알게 됨). 판으로 비교 — 이름 바꾸기·옮기기는 내용이 그대로라 알리지 않음
+  const changedOutside = file.version && openedVersion ? file.version !== openedVersion : file.updatedAt > known;
 
   // 내용 받기: 60초짜리 서명 주소(S5)를 받아 그 주소에서 내용을 가져온다
   useEffect(() => {
@@ -41,7 +45,11 @@ function EditorHost({ file, editor, canEdit, token, focused, onDirtyChange }) {
         baseRef.current = res.headers.get('X-File-Version');
         return res.blob();
       })
-      .then((b) => !cancelled && setBlob(b))
+      .then((b) => {
+        if (cancelled) return;
+        setOpenedVersion(baseRef.current);
+        setBlob(b);
+      })
       .catch((err) => !cancelled && setLoadError(err.message));
     return () => {
       cancelled = true;
@@ -58,6 +66,7 @@ function EditorHost({ file, editor, canEdit, token, focused, onDirtyChange }) {
   useEffect(() => () => dirtyCbRef.current?.(false), []);
 
   const onDirty = useCallback(() => {
+    editsRef.current += 1;
     setDirty(true);
     setStatus('');
   }, []);
@@ -75,6 +84,7 @@ function EditorHost({ file, editor, canEdit, token, focused, onDirtyChange }) {
     if (readOnly || saving || !saverRef.current) return;
     setSaving(true);
     setStatus('저장하는 중…');
+    const editsAtStart = editsRef.current;
     try {
       const out = await saverRef.current();
       if (!out) throw new Error('저장할 내용을 만들지 못했어요.');
@@ -85,9 +95,14 @@ function EditorHost({ file, editor, canEdit, token, focused, onDirtyChange }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.message ?? `저장하지 못했어요 (${res.status})`);
       baseRef.current = data.file.version;
+      setOpenedVersion(data.file.version);
       setKnown(data.file.updatedAt);
-      setDirty(false);
-      setStatus('저장했어요 ✓');
+      if (editsRef.current === editsAtStart) {
+        setDirty(false);
+        setStatus('저장했어요 ✓');
+      } else {
+        setStatus('저장했어요 — 저장하는 동안 고친 내용은 아직 저장 안 됨');
+      }
     } catch (err) {
       console.error('[editor save]', err);
       setStatus(err.message);
@@ -135,6 +150,11 @@ function EditorHost({ file, editor, canEdit, token, focused, onDirtyChange }) {
           <button type="button" onClick={() => downloadFile(file, token).catch((err) => setStatus(err.message))} title="내려받기">⬇</button>
         </div>
       </header>
+      {gone && (
+        <p className="viewer-banner" role="status">
+          이 파일이 원래 폴더에서 사라졌어요 (옮겨졌거나 지워졌거나 권한이 바뀜). 고친 내용이 있으면 저장을 눌러 보고, 안 되면 내용을 따로 옮겨 두세요.
+        </p>
+      )}
       {changedOutside && (
         <p className="viewer-banner" role="status">
           이 파일이 다른 곳(다른 칸이나 다른 사람)에서 저장됐어요.{dirty ? ' 지금 고친 내용과 겹칠 수 있어요.' : ''}{' '}

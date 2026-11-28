@@ -12,7 +12,15 @@ export const MAX_GROUPS = 6;
 const newGroupId = () => `g${Math.random().toString(36).slice(2, 8)}`;
 const emptyLayout = () => ({ groups: [{ id: 'g1', tabs: [], active: null }], tree: { dir: 'row', children: ['g1'], sizes: [1] }, activeGroup: 'g1' });
 
-export const fileTab = (file) => ({ key: `f${file.id}`, kind: 'file', fileId: file.id, folderId: file.folderId, name: file.name });
+// snap: 열 때의 파일 정보 — 폴더 목록을 다시 받는 사이(옮긴 직후 등)에도 편집기를 내리지 않으려고 (내리면 고치던 내용이 사라짐)
+export const fileTab = (file) => ({
+  key: `f${file.id}`,
+  kind: 'file',
+  fileId: file.id,
+  folderId: file.folderId,
+  name: file.name,
+  snap: { id: file.id, folderId: file.folderId, name: file.name, size: file.size, updatedAt: file.updatedAt, uploadedBy: file.uploadedBy ?? null },
+});
 export const TRASH_TAB = { key: 'trash', kind: 'trash' };
 
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
