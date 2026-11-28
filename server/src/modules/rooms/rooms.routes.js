@@ -10,10 +10,11 @@ const router = Router();
 router.use(requireAuth); // 이 아래 API는 모두 로그인 필요
 
 // 주소의 :roomId 를 숫자로 바꾸고, 없는 방이면 404
+// 남의 봇 1:1 방도 404 (있는지도 알려 주지 않음, 들어갈 수도 없음)
 async function loadRoom(req, res, next) {
   const roomId = toId(req.params.roomId);
   const room = roomId ? await findRoom(roomId) : null;
-  if (!room) return res.status(404).json({ message: '없는 채팅방이에요.' });
+  if (!room || (room.type === 'bot' && room.ownerId !== req.user.id)) return res.status(404).json({ message: '없는 채팅방이에요.' });
   req.room = room;
   next();
 }
@@ -55,6 +56,7 @@ router.post('/:roomId/join', loadRoom, async (req, res) => {
 
 // POST /api/rooms/:roomId/leave → { left }
 router.post('/:roomId/leave', loadRoom, async (req, res) => {
+  if (req.room.type === 'bot') return res.status(400).json({ message: '봇 방은 나갈 수 없어요.' });
   const left = await leaveRoom(req.room.id, req.user.id);
   if (left) {
     const io = getIo();

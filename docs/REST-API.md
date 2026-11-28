@@ -15,11 +15,13 @@
 | PUT | `/api/users/me/avatar` | ✅ | 본문 = 이미지 파일 그대로, `Content-Type: image/jpeg \| image/png \| image/webp` (2MB 이하) | `{ user }` + 소켓 `user:updated` | 400 사진이 아님, 413 너무 큼 |
 | DELETE | `/api/users/me/avatar` | ✅ | — | `{ user }` (`avatarUrl: null`) + 소켓 `user:updated` | — |
 | GET | `/api/departments` | — | — | `{ departments: [{ id, name }] }` | — |
-| GET | `/api/rooms` | ✅ | — | `{ rooms: [{ id, name, type, createdAt, memberCount, joined, unreadCount }] }` | — |
+| GET | `/api/rooms` | ✅ | — | `{ rooms: [{ id, name, type, createdAt, memberCount, joined, unreadCount }] }` — 단체방 전부 + 내 봇 1:1 방(`type: 'bot'`, 맨 위) | — |
 | POST | `/api/rooms` | ✅ | `{ name }` (1~30자) | `201 { room }` + 소켓 `room:created` | 400 이름 규칙 |
 | GET | `/api/rooms/:roomId` | ✅ | — | `{ room, members: [{ id, nickname, department, role, avatarUrl, joinedAt, lastReadMessageId }], joined }` | 404 없는 방 |
 | POST | `/api/rooms/:roomId/join` | ✅ | — | `{ joined: true, isNew }` + 처음이면 소켓 `room:members` | 404 |
-| POST | `/api/rooms/:roomId/leave` | ✅ | — | `{ left }` + 소켓 `room:members` | 404 |
+| POST | `/api/rooms/:roomId/leave` | ✅ | — | `{ left }` + 소켓 `room:members` | 400 봇 방, 404 |
+| POST | `/api/bot/room` | ✅ | — | `{ room }` 내 봇 1:1 방 (없으면 만들고 봇 인사말) — 12단계 | — |
+| GET | `/api/bot/status` | ✅ | — | `{ ai, model, files }` AI 키가 있는지, 봇이 읽어 둔 파일 수 | — |
 | GET | `/api/rooms/:roomId/messages?before=&after=&limit=` | ✅ 참여자만 | `before`: 이 id보다 이전 (이전 대화 불러오기) / `after`: 이 id보다 뒤 (다시 연결됐을 때 빈틈 채우기) / 둘 다 없으면 최근. `limit` 1~100 (기본 50). 정수가 아닌 값은 무시 | `{ messages, hasMore }` (오래된 것 → 최근 순) | 403 참여 안 함, 404 |
 
 ## user 모양
@@ -87,14 +89,16 @@
 }
 ```
 
-- `type`: `text` 일반 글, `system` 입장·퇴장 안내 (`user`가 `null`). 확장: `bot`, `vacation` 등 + `metadata`
+- `type`: `text` 일반 글, `system` 입장·퇴장 안내 (`user`가 `null`), `file` 파일 카드(11단계, `metadata: { fileId }`), `bot` 봇 답(12단계). 확장: `vacation` 등 + `metadata`
+- `bot`: `user` 는 봇 계정(`role: 'bot'`), `metadata: { sources: [파일 id…], mode, replyTo }` — `mode`: `ai` AI 답 / `search` AI 키 없이 찾은 문서만 / `none` 못 찾음 / `notice` 안내 / `hello` 인사. 출처 카드는 보는 사람 권한으로 다시 확인 (못 보면 🔒)
 - `editedAt`: 수정했으면 시각 (화면에 "(수정됨)")
 - `deletedAt`: 지웠으면 시각. 이때 `content`는 `""`, `metadata`·`reactions`는 비어 있음 (행은 남겨서 읽음 책갈피·순서가 안 꼬임)
 - `reactions`: 반응별로 누른 사람 id, 먼저 누른 순서. 쓸 수 있는 반응은 👍 ❤️ 😂 😮 😢 🙏 (서버 `REACTION_EMOJIS`와 화면 `reactions.js`가 같아야 함)
 - 메시지 보내기·수정·삭제·반응은 REST가 아니라 소켓 ([소켓 이벤트](소켓-이벤트.md))
 
 ## 채팅방 규칙
-- 지금은 공개 그룹 방(`type = 'group'`)만 있어요. 목록에 모든 그룹 방이 보이고, 방에 들어가면 자동으로 참여돼요.
+- 공개 그룹 방(`type = 'group'`): 목록에 모든 그룹 방이 보이고, 방에 들어가면 자동으로 참여돼요.
+- 봇 1:1 방(`type = 'bot'`, 12단계): 사람마다 하나, 주인만 보임 (남의 봇 방은 404). 나갈 수 없어요.
 - 방을 만든 사람은 자동으로 참여해요 (방 만들기 + 참여를 트랜잭션으로 묶음).
 - 처음 참여하거나 나가면 `system` 메시지("○○님이 들어왔어요.")가 저장되고 방에 전달돼요.
 
@@ -105,3 +109,13 @@
 - 처음 참여하면 책갈피 = 그 방의 마지막 메시지 → 들어오기 전 메시지는 "안 읽음"으로 세지 않음
 - 메시지를 보내면 보낸 사람의 책갈피도 그 메시지로 이동
 - **읽은 사람 창** = 보낸 사람을 뺀 참여자 중 책갈피가 그 메시지 이상인 사람. 메시지가 온 뒤 들어온 사람(`joinedAt`이 더 늦음)은 뺀다 (서버 요청 없이 화면의 `members`로 계산)
+
+## AI 봇 규칙 (12단계)
+- 질문: 봇 1:1 방의 모든 글, 단체방에서 `@봇 …` 으로 시작하는 글 (`message:send` 그대로). 답은 봇이 `type: 'bot'` 메시지로 방에 보냄
+- 읽는 문서: **봇 허용 폴더**(폴더 권한 창의 스위치, 하위 폴더도 포함·🔒 상속 끊은 폴더는 따로) 중
+  - 봇 1:1 방 → **묻는 사람이 볼 수 있는** 폴더
+  - 단체방 → **모든 직원이 볼 수 있는**(전체 보기 권한) 폴더만 (단체방은 누구나 들어와 지난 대화를 볼 수 있어서)
+- 찾기: 파일에서 글자를 뽑아(txt·md·csv·json·pdf·docx·xlsx·pptx) 800자 조각으로 `file_chunks` 에 저장 → MySQL 전문 검색(ngram). 드라이브가 바뀔 때마다·서버를 켤 때 맞춤 (봇 허용을 끄거나 휴지통에 넣으면 조각도 지움)
+- 답: 찾은 조각 최대 6개 + 질문을 Claude 에게 (`server/.env` 의 `ANTHROPIC_API_KEY`, `BOT_MODEL`, `BOT_EFFORT`). 문서에 없는 내용은 "찾지 못했어요". 출처는 Claude 인용(citations)으로 실제 쓴 문서만
+- 키가 없으면 AI 없이 찾은 문서 앞부분만 보여 줌
+- 사람마다 10분에 20번, 한 번에 하나씩. 외부 전송: 질문과 찾은 조각만 Anthropic 으로 감

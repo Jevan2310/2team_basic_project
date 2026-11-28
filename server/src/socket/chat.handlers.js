@@ -10,6 +10,7 @@ import {
 } from '../modules/messages/messages.service.js';
 import { toId } from '../lib/validate.js';
 import { findFile } from '../modules/drive/drive.service.js';
+import { isQuestionFor, handleQuestion } from '../modules/bot/bot.service.js';
 
 // 방 하나 = 소켓 그룹 하나 ("room:3"). 그룹에 들어간 소켓에게만 그 방 메시지가 간다.
 const roomKey = (roomId) => `room:${roomId}`;
@@ -30,7 +31,7 @@ export function registerChatHandlers(io, socket) {
     const message = await findMessage(id);
     if (!message) return { error: '메시지를 찾을 수 없어요.' };
     if (!(await isMember(message.roomId, user.id))) return { error: '참여한 방이 아니에요.' };
-    const allowed = edit ? ['text'] : ['text', 'file'];
+    const allowed = edit ? ['text'] : ['text', 'file', 'bot']; // 봇 답에도 반응은 남길 수 있음 (삭제는 내 글만이라 안 됨)
     if (!allowed.includes(message.type) || message.deletedAt) return { error: '이 메시지는 바꿀 수 없어요.' };
     if (mineOnly && message.user?.id !== user.id) return { error: '내가 보낸 메시지만 바꿀 수 있어요.' };
     return { message };
@@ -103,6 +104,9 @@ export function registerChatHandlers(io, socket) {
       const room = await findRoom(id);
       const others = (await listMemberIds(id)).filter((uid) => uid !== user.id).map((uid) => `user:${uid}`);
       if (others.length) io.to(others).emit('notify:message', { roomId: id, roomName: room.name, message });
+
+      // 12단계 봇: 봇 방의 글, 단체방의 "@봇 …" → 답은 따로 메시지로 (보낸 사람은 기다리지 않음)
+      if (isQuestionFor(room, text)) handleQuestion({ room, asker: user, message }).catch((err) => console.error('[bot]', err));
     } catch (err) {
       console.error(err);
       reply(ack, { ok: false, message: '메시지를 보내지 못했어요.' });

@@ -31,9 +31,9 @@ export async function createUser({ username, password, nickname, department }) {
 
 // 아이디·비밀번호가 맞으면 사용자, 틀리면 null
 export async function checkLogin(username, password) {
-  const [rows] = await pool.query('SELECT id, password_hash FROM users WHERE username = ?', [username]);
+  const [rows] = await pool.query('SELECT id, password_hash, role FROM users WHERE username = ?', [username]);
   const row = rows[0];
-  if (!row) return null;
+  if (!row || row.role === 'bot') return null; // 봇 계정은 로그인할 수 없음
   const ok = await bcrypt.compare(password, row.password_hash);
   return ok ? findUserById(row.id) : null;
 }

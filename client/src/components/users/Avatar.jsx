@@ -4,6 +4,13 @@ const COLORS = ['#5865f2', '#3ba55c', '#eb459e', '#faa61a', '#ed4245', '#1abc9c'
 
 export default function Avatar({ user, size = 36 }) {
   const style = { width: size, height: size, fontSize: Math.round(size * 0.42) };
+  if (user?.role === 'bot') {
+    return (
+      <span className="avatar avatar-bot" style={style} aria-hidden="true">
+        🤖
+      </span>
+    );
+  }
   if (user?.avatarUrl) {
     return <img className="avatar" src={user.avatarUrl} alt="" style={style} />;
   }

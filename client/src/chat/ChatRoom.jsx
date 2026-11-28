@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth/useAuth.js';
+import { api } from '../lib/api.js';
 import MessageList from '../components/messages/MessageList.jsx';
 import MessageInput from '../components/messages/MessageInput.jsx';
 import ReadersDialog from '../components/messages/ReadersDialog.jsx';
@@ -13,7 +14,7 @@ import { DRAG_FILE, dragKindOf } from '../lib/drag.js';
 // 데이터(불러오기·실시간·읽음·보내기)는 useRoomMessages 가 맡고, 여기서는 그리기와 창·안내만.
 // onBack: 방 목록으로, onMinimize: 팝업 내리기
 export default function ChatRoom({ id, onBack, onMinimize }) {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const {
     room,
     members,
@@ -23,6 +24,7 @@ export default function ChatRoom({ id, onBack, onMinimize }) {
     loadingOlder,
     error,
     connected,
+    botTyping,
     unreadCountOf,
     readersOf: readersFor,
     send: sendMessage,
@@ -37,6 +39,20 @@ export default function ChatRoom({ id, onBack, onMinimize }) {
   const [readersOf, setReadersOf] = useState(null); // 읽음 확인 창을 연 메시지
   const [notice, setNotice] = useState(''); // 수정·삭제·반응 실패 안내
   const readers = useMemo(() => (readersOf ? readersFor(readersOf) : null), [readersOf, readersFor]);
+
+  // 봇 1:1 방 (12단계): 나가기·참여자 없음. AI 키가 없으면 "찾은 문서만" 안내
+  const isBotRoom = room?.type === 'bot';
+  const [botStatus, setBotStatus] = useState(null);
+  useEffect(() => {
+    if (!isBotRoom) return;
+    let cancelled = false;
+    api('/bot/status', { token })
+      .then((s) => !cancelled && setBotStatus(s))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isBotRoom, token]);
 
   // 메시지 메뉴(수정·삭제·반응)가 쓰는 것들. 결과는 서버가 message:updated 로도 보내지만, 내 화면은 ack 로 바로 반영
   const messageCtx = useMemo(() => {
@@ -128,10 +144,14 @@ export default function ChatRoom({ id, onBack, onMinimize }) {
       <header className="room-header">
         <button type="button" className="back-link" onClick={onBack} aria-label="채팅방 목록으로">←</button>
         <h1>{room.name}</h1>
-        <button type="button" className="link-button" onClick={() => setShowMembers((v) => !v)} aria-expanded={showMembers}>
-          👥 {members.length}
-        </button>
-        <button type="button" className="link-button danger" onClick={() => setConfirmLeave(true)}>나가기</button>
+        {!isBotRoom && (
+          <>
+            <button type="button" className="link-button" onClick={() => setShowMembers((v) => !v)} aria-expanded={showMembers}>
+              👥 {members.length}
+            </button>
+            <button type="button" className="link-button danger" onClick={() => setConfirmLeave(true)}>나가기</button>
+          </>
+        )}
         <button type="button" className="widget-icon-button" onClick={onMinimize} aria-label="채팅 창 내리기">—</button>
       </header>
 
@@ -162,7 +182,16 @@ export default function ChatRoom({ id, onBack, onMinimize }) {
           {notice} <button type="button" className="link-button" onClick={() => setNotice('')}>닫기</button>
         </p>
       )}
-      <MessageInput onSend={sendMessage} disabled={!connected} onAttach={() => setSharing({ mode: 'pick', files: [] })} />
+      {isBotRoom && botStatus && !botStatus.ai && (
+        <p className="bot-status-note">AI 키가 아직 없어 찾은 문서만 보여 줘요. (서버 .env 의 ANTHROPIC_API_KEY)</p>
+      )}
+      {botTyping && <p className="bot-typing" role="status">🤖 봇이 문서를 찾아 답을 만드는 중…</p>}
+      <MessageInput
+        onSend={sendMessage}
+        disabled={!connected}
+        onAttach={() => setSharing({ mode: 'pick', files: [] })}
+        placeholder={isBotRoom ? '봇에게 질문하기 (예: 연차 신청 어떻게 해?)' : '메시지 입력 (@봇 질문 → 전체 공개 문서에서 답해요)'}
+      />
       {sharing && <ShareFileDialog initialMode={sharing.mode} initialFiles={sharing.files} onShare={shareFile} onClose={() => setSharing(null)} />}
       {readers && <ReadersDialog readers={readers} onClose={() => setReadersOf(null)} />}
       {confirmLeave && (

@@ -1,6 +1,6 @@
 import { pool } from '../../db.js';
 
-// 방 목록 + 참여자 수 + 내가 들어가 있는지 + 안 읽은 개수
+// 방 목록 + 참여자 수 + 내가 들어가 있는지 + 안 읽은 개수 (단체방 전부 + 내 봇 1:1 방, 봇 방이 맨 위)
 // 안 읽은 개수 = 내 책갈피(last_read_message_id)보다 뒤에 온, 남이 보낸 일반 메시지 수
 export async function listRooms(userId) {
   const [rows] = await pool.query(
@@ -17,16 +17,16 @@ export async function listRooms(userId) {
             ) END AS unreadCount
        FROM rooms r
        LEFT JOIN room_members me ON me.room_id = r.id AND me.user_id = ?
-      WHERE r.type = 'group'
-      ORDER BY r.id`,
-    [userId, userId],
+      WHERE r.type = 'group' OR (r.type = 'bot' AND r.owner_id = ?)
+      ORDER BY r.type = 'bot' DESC, r.id`,
+    [userId, userId, userId],
   );
   return rows.map((r) => ({ ...r, joined: Boolean(r.joined) }));
 }
 
 export async function findRoom(roomId) {
   const [rows] = await pool.query(
-    'SELECT id, name, type, created_by AS createdBy, created_at AS createdAt FROM rooms WHERE id = ?',
+    'SELECT id, name, type, created_by AS createdBy, owner_id AS ownerId, created_at AS createdAt FROM rooms WHERE id = ?',
     [roomId],
   );
   return rows[0] ?? null;

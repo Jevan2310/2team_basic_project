@@ -24,6 +24,7 @@ export function useRoomMessages(id, { onGone }) {
   const [newAfterId, setNewAfterId] = useState(null); // 이 id 뒤로 온 메시지는 슬라이드 효과
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [error, setError] = useState('');
+  const [botTyping, setBotTyping] = useState(false); // 12단계: 봇이 답을 만드는 중
 
   // 다시 연결됐을 때 "여기 뒤로 온 것"을 받아 오는 기준 (onConnect 안에서 최신 값을 쓰려고 ref)
   const lastIdRef = useRef(0);
@@ -120,7 +121,15 @@ export function useRoomMessages(id, { onGone }) {
       );
     };
 
+    // 봇이 답을 만드는 중 (답 메시지가 오면 서버가 false 를 보냄. 연결이 끊기면 꺼 둠)
+    const onBotTyping = ({ roomId: changedId, typing }) => {
+      if (changedId === id) setBotTyping(Boolean(typing));
+    };
+    const onDisconnect = () => setBotTyping(false);
+
     socket.on('message:new', onNew);
+    socket.on('bot:typing', onBotTyping);
+    socket.on('disconnect', onDisconnect);
     socket.on('user:updated', onUserUpdated);
     socket.on('message:updated', onNew);
     socket.on('room:members', onMembers);
@@ -128,6 +137,8 @@ export function useRoomMessages(id, { onGone }) {
     socket.on('connect', onConnect);
     return () => {
       socket.off('message:new', onNew);
+      socket.off('bot:typing', onBotTyping);
+      socket.off('disconnect', onDisconnect);
       socket.off('user:updated', onUserUpdated);
       socket.off('message:updated', onNew);
       socket.off('room:members', onMembers);
@@ -224,6 +235,7 @@ export function useRoomMessages(id, { onGone }) {
     loadingOlder,
     error,
     connected,
+    botTyping,
     unreadCountOf,
     readersOf,
     send,

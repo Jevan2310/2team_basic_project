@@ -163,10 +163,31 @@ function FileMessage(props) {
   return <TextMessage {...props} body={<FileCard fileId={props.message.metadata?.fileId} />} />;
 }
 
+// 봇 답 (12단계): 답 글 + 출처 파일 카드. 카드는 보는 사람 권한으로 다시 확인 (못 보면 🔒)
+function BotMessage(props) {
+  const { content, metadata } = props.message;
+  const sources = Array.isArray(metadata?.sources) ? metadata.sources.filter(Number.isInteger) : [];
+  const body = (
+    <div className="bot-answer">
+      <div className="bot-text">{content}</div>
+      {sources.length > 0 && (
+        <div className="bot-sources">
+          <span className="bot-sources-label">출처</span>
+          {sources.map((id) => (
+            <FileCard key={id} fileId={id} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+  return <TextMessage {...props} body={body} />;
+}
+
 const RENDERERS = {
   text: TextMessage,
   system: SystemMessage,
   file: FileMessage,
+  bot: BotMessage,
 };
 
 // continued: 같은 사람이 이어 보낸 글이면 프로필·이름 생략 / selected: 메뉴가 열린 글
