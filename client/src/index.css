@@ -315,3 +315,32 @@ a { color: var(--primary); text-decoration: none; }
 .perm-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .perm-add button { padding: 5px 12px; border: 1px solid var(--primary); border-radius: 6px; background: var(--surface); color: var(--primary); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .perm-help { font-size: 12px; margin: 6px 0 0; }
+
+/* ── 11단계: 채팅 파일 카드 · 파일 공유 창 ── */
+.file-card { display: inline-flex; align-items: center; gap: 10px; min-width: 200px; max-width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); text-align: left; vertical-align: middle; }
+.msg-mine .file-card { color: var(--text); }
+.file-card.locked { color: var(--muted); background: #f6f7f9; }
+.file-card-icon { font-size: 24px; line-height: 1; flex-shrink: 0; }
+.file-card-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.file-card-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.file-card-text small { color: var(--muted); font-size: 12px; }
+.file-card-open { flex-shrink: 0; padding: 5px 12px; border: none; border-radius: 8px; background: var(--primary); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.msg-attach { flex-shrink: 0; border: none; background: none; font-size: 20px; padding: 0 6px; cursor: pointer; }
+.msg-attach:disabled { opacity: 0.4; cursor: default; }
+.share-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.share-tabs button { flex: 1; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font: inherit; font-size: 13px; cursor: pointer; }
+.share-tabs button.active { border-color: var(--primary); background: #eef3fd; color: var(--primary); font-weight: 600; }
+.share-body { display: grid; grid-template-columns: minmax(140px, 1fr) 1.4fr; gap: 10px; min-height: 240px; }
+.share-folders { max-height: 320px; overflow: auto; }
+.share-files { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow: auto; align-items: stretch; }
+.share-file { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid transparent; border-radius: 8px; background: none; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.share-file:hover { background: #f3f5f8; }
+.share-file.selected { border-color: var(--primary); background: #eef3fd; }
+.share-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-local { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
+.row-flash td { animation: row-flash 2.4s ease-out; }
+@keyframes row-flash { 0%, 40% { background: #fff4c2; } 100% { background: transparent; } }
+@media (max-width: 767px) {
+  .share-body { grid-template-columns: 1fr; }
+  .share-folders { max-height: 160px; }
+}

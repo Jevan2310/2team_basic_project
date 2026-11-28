@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import Avatar from '../users/Avatar.jsx';
+import FileCard from './FileCard.jsx';
 
 // 메시지 종류(type)마다 그리는 컴포넌트를 고른다.
 // 새 종류(예: 챗봇 bot, 휴가 vacation)를 추가하려면 컴포넌트를 만들고 아래 표에 한 줄 추가한다.
@@ -63,7 +64,8 @@ function Reactions({ reactions, myId, nameOf, onReact }) {
   );
 }
 
-function TextMessage({ message, mine, continued, unread, selected, editing, ctx }) {
+// body: 말풍선 안에 글 대신 그릴 것 (파일 카드 등). 없으면 글
+function TextMessage({ message, mine, continued, unread, selected, editing, ctx, body }) {
   const deleted = Boolean(message.deletedAt);
   const react = (emoji) => ctx.onReact(message, emoji);
   const pointerType = useRef('mouse'); // 마우스로 눌렀는지, 손가락(터치)으로 눌렀는지
@@ -128,7 +130,7 @@ function TextMessage({ message, mine, continued, unread, selected, editing, ctx 
                 }
               }}
             >
-              {message.content}
+              {body ?? message.content}
               {message.editedAt && <span className="msg-edited"> (수정됨)</span>}
             </div>
           )}
@@ -156,9 +158,15 @@ function SystemMessage({ message }) {
   return <div className="msg-system">{message.content}</div>;
 }
 
+// 파일 카드 (11단계): 말풍선은 일반 글과 같고(메뉴·반응·읽음), 안에 카드를 그린다
+function FileMessage(props) {
+  return <TextMessage {...props} body={<FileCard fileId={props.message.metadata?.fileId} />} />;
+}
+
 const RENDERERS = {
   text: TextMessage,
   system: SystemMessage,
+  file: FileMessage,
 };
 
 // continued: 같은 사람이 이어 보낸 글이면 프로필·이름 생략 / selected: 메뉴가 열린 글

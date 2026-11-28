@@ -7,6 +7,7 @@ import MessageInput from '../components/messages/MessageInput.jsx';
 import ReadersDialog from '../components/messages/ReadersDialog.jsx';
 import Dialog from '../components/common/Dialog.jsx';
 import PersonRow from '../components/users/PersonRow.jsx';
+import ShareFileDialog from './ShareFileDialog.jsx';
 
 // 같은 id는 한 번만, id 순서대로 (소켓으로 온 것과 API로 받은 것이 겹칠 수 있음)
 function mergeMessages(...lists) {
@@ -204,6 +205,18 @@ export default function ChatRoom({ id, onBack, onMinimize }) {
     [id],
   );
 
+  // 파일 공유 (11단계): 드라이브 파일을 카드 메시지로
+  const [sharing, setSharing] = useState(false);
+  const shareFile = useCallback(
+    async (fileId) => {
+      if (!socket.connected) return { ok: false, message: '연결이 끊겨 있어요. 잠시 후 다시 해 주세요.' };
+      const result = await emitAck('message:share-file', { roomId: id, fileId });
+      if (result.ok) setMessages((prev) => mergeMessages(prev, [result.message]));
+      return result;
+    },
+    [id],
+  );
+
   const loadOlder = async () => {
     if (!messages.length) return;
     setLoadingOlder(true);
@@ -281,7 +294,8 @@ export default function ChatRoom({ id, onBack, onMinimize }) {
           {notice} <button type="button" className="link-button" onClick={() => setNotice('')}>닫기</button>
         </p>
       )}
-      <MessageInput onSend={sendMessage} disabled={!connected} />
+      <MessageInput onSend={sendMessage} disabled={!connected} onAttach={() => setSharing(true)} />
+      {sharing && <ShareFileDialog onShare={shareFile} onClose={() => setSharing(false)} />}
       {readers && <ReadersDialog readers={readers} onClose={() => setReadersOf(null)} />}
       {confirmLeave && (
         <Dialog title="채팅방 나가기" onClose={() => setConfirmLeave(false)}>

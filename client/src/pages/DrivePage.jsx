@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { socket } from '../lib/socket.js';
 import { driveApi, downloadFile, fileIcon, formatDate, formatSize, rankOf, uploadToFolder } from '../lib/drive.js';
@@ -20,6 +20,9 @@ export default function DrivePage({ trash = false }) {
   const viewKey = trash ? 'trash' : invalid ? 'invalid' : String(folderId ?? 'root'); // 지금 보려는 화면
   const { token } = useAuth();
   const navigate = useNavigate();
+  // ?file=ID (채팅 파일 카드·파일 알림에서 옴) → 그 파일 줄을 강조하고 보이는 곳으로
+  const [searchParams] = useSearchParams();
+  const wantFile = Number(searchParams.get('file')) || null;
 
   const [tree, setTree] = useState([]); // 내가 볼 수 있는 폴더 [{ id, parentId, name, locked, level }]
   const [canCreateRoot, setCanCreateRoot] = useState(false); // 관리자만
@@ -285,7 +288,12 @@ export default function DrivePage({ trash = false }) {
                       </td>
                     </tr>
                   ) : (
-                    <tr key={`${item.kind}-${item.id}`} onContextMenu={(e) => openMenu(e, item)}>
+                    <tr
+                      key={`${item.kind}-${item.id}`}
+                      className={item.kind === 'file' && item.id === wantFile ? 'row-flash' : undefined}
+                      ref={item.kind === 'file' && item.id === wantFile ? (el) => el?.scrollIntoView({ block: 'center' }) : undefined}
+                      onContextMenu={(e) => openMenu(e, item)}
+                    >
                       <td className="name-cell">
                         {item.kind === 'folder' ? (
                           <Link to={`/drive/${item.id}`}>

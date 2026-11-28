@@ -52,14 +52,31 @@ export function UnreadProvider({ children }) {
       setToasts((prev) => [...prev.slice(-2), toast]); // 최대 3개
       setTimeout(() => dismiss(toast.id), TOAST_MS);
     };
+    // 파일 알림 (11단계): 내가 볼 수 있는 폴더에 누가 파일을 올림 (서버가 볼 수 있는 사람에게만 보냄)
+    const onFileAdded = ({ folder, files, by }) => {
+      if (!files?.length) return;
+      const first = files[0];
+      const toast = {
+        id: `file-${first.id}`,
+        kind: 'file',
+        roomName: `📁 ${folder.name}`,
+        author: by?.nickname ?? '누군가',
+        content: `${first.name}${files.length > 1 ? ` 외 ${files.length - 1}개` : ''}을(를) 올렸어요`,
+        link: `/drive/${folder.id}?file=${first.id}`,
+      };
+      setToasts((prev) => [...prev.slice(-2), toast]);
+      setTimeout(() => dismiss(toast.id), TOAST_MS);
+    };
     // 내가(다른 탭 포함) 그 방을 읽음 → 0
     const onRead = ({ roomId }) => setCounts((prev) => ({ ...prev, [roomId]: 0 }));
 
     socket.on('notify:message', onNotify);
     socket.on('room:read', onRead);
+    socket.on('drive:file-added', onFileAdded);
     return () => {
       socket.off('notify:message', onNotify);
       socket.off('room:read', onRead);
+      socket.off('drive:file-added', onFileAdded);
     };
   }, [dismiss]);
 
