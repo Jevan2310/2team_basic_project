@@ -6,7 +6,7 @@ export default function Avatar({ user, size = 36 }) {
   const style = { width: size, height: size, fontSize: Math.round(size * 0.42) };
   if (user?.role === 'bot') {
     return (
-      <span className="avatar avatar-bot" style={style} aria-hidden="true">
+      <span className="avatar avatar-bot" style={{ ...style, fontSize: Math.round(size * 0.6) }} aria-hidden="true">
         🤖
       </span>
     );

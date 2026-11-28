@@ -374,7 +374,7 @@ a { color: var(--primary); text-decoration: none; }
 .chat-drop-overlay span { padding: 10px 16px; border-radius: 999px; background: var(--surface); box-shadow: 0 4px 16px rgb(0 0 0 / 0.12); }
 
 /* 12단계 AI 봇 */
-.avatar-bot { background: #eef2ff; font-size: 0.6em; }
+.avatar-bot { background: #e0e7ff; }
 .bot-answer { display: flex; flex-direction: column; gap: 8px; }
 .bot-text { white-space: pre-wrap; }
 .bot-sources { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--border); }
