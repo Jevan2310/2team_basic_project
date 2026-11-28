@@ -8,6 +8,7 @@ import ReadersDialog from '../components/messages/ReadersDialog.jsx';
 import Dialog from '../components/common/Dialog.jsx';
 import PersonRow from '../components/users/PersonRow.jsx';
 import ShareFileDialog from './ShareFileDialog.jsx';
+import { DRAG_FILE, dragKindOf } from '../lib/drag.js';
 
 // 같은 id는 한 번만, id 순서대로 (소켓으로 온 것과 API로 받은 것이 겹칠 수 있음)
 function mergeMessages(...lists) {
@@ -206,7 +207,44 @@ export default function ChatRoom({ id, onBack, onMinimize }) {
   );
 
   // 파일 공유 (11단계): 드라이브 파일을 카드 메시지로
-  const [sharing, setSharing] = useState(false);
+  const [sharing, setSharing] = useState(null); // null 또는 { mode: 'pick' | 'upload', files }
+  const [dropHint, setDropHint] = useState(null); // 끌고 들어온 것: 'drive' | 'files'
+
+  // 끌어다 놓기: 드라이브 파일 → 바로 카드로 공유, 컴퓨터 파일 → 올릴 폴더를 고르는 창 (그 파일이 담긴 채로)
+  const dropProps = {
+    onDragOver: (e) => {
+      const kind = dragKindOf(e);
+      if (!kind) return;
+      e.preventDefault();
+      e.stopPropagation(); // 뒤의 드라이브 화면이 "이 폴더에 올리기"로 받지 않게
+      e.dataTransfer.dropEffect = 'copy';
+      if (dropHint !== kind) setDropHint(kind);
+    },
+    onDragLeave: (e) => {
+      if (!e.currentTarget.contains(e.relatedTarget)) setDropHint(null);
+    },
+    onDrop: async (e) => {
+      const kind = dragKindOf(e);
+      if (!kind) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setDropHint(null);
+      if (kind === 'files') {
+        const files = [...e.dataTransfer.files];
+        if (files.length) setSharing({ mode: 'upload', files });
+        return;
+      }
+      let data = null;
+      try {
+        data = JSON.parse(e.dataTransfer.getData(DRAG_FILE));
+      } catch {
+        // 모양이 다르면 무시
+      }
+      if (!Number.isInteger(data?.fileId)) return;
+      const result = await shareFile(data.fileId);
+      if (!result.ok) setNotice(result.message);
+    },
+  };
   const shareFile = useCallback(
     async (fileId) => {
       if (!socket.connected) return { ok: false, message: '연결이 끊겨 있어요. 잠시 후 다시 해 주세요.' };
@@ -256,7 +294,12 @@ export default function ChatRoom({ id, onBack, onMinimize }) {
   if (!room) return <div className="no-room">불러오는 중…</div>;
 
   return (
-    <div className="chat-room">
+    <div className="chat-room" {...dropProps}>
+      {dropHint && (
+        <div className="chat-drop-overlay" aria-hidden="true">
+          {dropHint === 'drive' ? '여기에 놓으면 이 방에 공유해요' : '여기에 놓으면 올릴 폴더를 고른 뒤 공유해요'}
+        </div>
+      )}
       <header className="room-header">
         <button type="button" className="back-link" onClick={onBack} aria-label="채팅방 목록으로">←</button>
         <h1>{room.name}</h1>
@@ -294,8 +337,8 @@ export default function ChatRoom({ id, onBack, onMinimize }) {
           {notice} <button type="button" className="link-button" onClick={() => setNotice('')}>닫기</button>
         </p>
       )}
-      <MessageInput onSend={sendMessage} disabled={!connected} onAttach={() => setSharing(true)} />
-      {sharing && <ShareFileDialog onShare={shareFile} onClose={() => setSharing(false)} />}
+      <MessageInput onSend={sendMessage} disabled={!connected} onAttach={() => setSharing({ mode: 'pick', files: [] })} />
+      {sharing && <ShareFileDialog initialMode={sharing.mode} initialFiles={sharing.files} onShare={shareFile} onClose={() => setSharing(null)} />}
       {readers && <ReadersDialog readers={readers} onClose={() => setReadersOf(null)} />}
       {confirmLeave && (
         <Dialog title="채팅방 나가기" onClose={() => setConfirmLeave(false)}>

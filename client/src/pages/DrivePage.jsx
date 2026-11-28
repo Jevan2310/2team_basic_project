@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth.js';
 import { socket } from '../lib/socket.js';
 import { driveApi, downloadFile, fileIcon, formatDate, formatSize, rankOf, uploadToFolder } from '../lib/drive.js';
+import { DRAG_FILE } from '../lib/drag.js';
 import FolderTree from '../components/drive/FolderTree.jsx';
 import NameDialog from '../components/drive/NameDialog.jsx';
 import MoveDialog from '../components/drive/MoveDialog.jsx';
@@ -293,6 +294,16 @@ export default function DrivePage({ trash = false }) {
                       className={item.kind === 'file' && item.id === wantFile ? 'row-flash' : undefined}
                       ref={item.kind === 'file' && item.id === wantFile ? (el) => el?.scrollIntoView({ block: 'center' }) : undefined}
                       onContextMenu={(e) => openMenu(e, item)}
+                      // 파일 줄을 끌어 채팅방에 놓으면 공유 (11단계)
+                      draggable={item.kind === 'file'}
+                      onDragStart={
+                        item.kind === 'file'
+                          ? (e) => {
+                              e.dataTransfer.setData(DRAG_FILE, JSON.stringify({ fileId: item.id, folderId: item.folderId, name: item.name }));
+                              e.dataTransfer.effectAllowed = 'copy';
+                            }
+                          : undefined
+                      }
                     >
                       <td className="name-cell">
                         {item.kind === 'folder' ? (
