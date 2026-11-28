@@ -6,10 +6,13 @@ const dateOf = (createdAt) => createdAt?.slice(0, 10) ?? '';
 const minutesOf = (createdAt) => (createdAt ? new Date(createdAt.replace(' ', 'T')).getTime() / 60000 : 0);
 
 // 같은 사람이 이어서 보낸 글(같은 날, 5분 이내)은 프로필·이름을 한 번만 보여 준다 (텔레그램·디스코드처럼)
+// 사람이 보낸 말풍선 메시지 (글·파일 카드). 시스템 안내는 빠짐
+const fromPerson = (m) => m?.type === 'text' || m?.type === 'file';
+
 function isContinued(m, prev) {
   return (
-    prev?.type === 'text' &&
-    m.type === 'text' &&
+    fromPerson(prev) &&
+    fromPerson(m) &&
     prev.user?.id === m.user?.id &&
     dateOf(prev.createdAt) === dateOf(m.createdAt) &&
     minutesOf(m.createdAt) - minutesOf(prev.createdAt) <= 5
@@ -105,7 +108,7 @@ export default function MessageList({ messages, newAfterId, hasMore, loadingOlde
           <MessageItem
             message={m}
             continued={isContinued(m, messages[i - 1])}
-            mine={m.type === 'text' && m.user?.id === myId}
+            mine={fromPerson(m) && m.user?.id === myId}
             unread={m.deletedAt ? 0 : (unreadCountOf?.(m) ?? 0)}
             selected={menu?.messageId === m.id}
             editing={editingId === m.id}
