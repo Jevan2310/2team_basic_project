@@ -18,6 +18,7 @@ export default function Explorer({
   onFileMenu,
   canUploadTo,
   onUploadDrop,
+  onUploadDenied,
   dragFileType,
   toTab,
 }) {
@@ -25,6 +26,22 @@ export default function Explorer({
   const [dropOn, setDropOn] = useState(null); // 컴퓨터 파일을 끌어 올리려는 폴더 id
 
   const isOsFileDrag = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+  // 올릴 수 없는 폴더: 놓기를 여기서 막는다 (안 막으면 위 폴더로 올라가 엉뚱한 곳에 올라감)
+  const deniedProps = {
+    onDragOver: (e) => {
+      if (!isOsFileDrag(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = 'none';
+      if (dropOn !== null) setDropOn(null);
+    },
+    onDrop: (e) => {
+      if (!isOsFileDrag(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onUploadDenied?.();
+    },
+  };
   const dropProps = (folderId) =>
     canUploadTo(folderId)
       ? {
@@ -45,7 +62,7 @@ export default function Explorer({
             onUploadDrop(folderId, e.dataTransfer.files);
           },
         }
-      : {};
+      : deniedProps;
 
   const pad = (depth) => ({ paddingLeft: 6 + depth * 14 });
 

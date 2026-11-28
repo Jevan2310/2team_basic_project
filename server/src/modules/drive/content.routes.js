@@ -24,6 +24,14 @@ const uploadOne = multer({
   }),
   limits: { fileSize: config.maxFileMb * 1024 * 1024, files: 1 },
 }).single('file');
+// 파일을 둘 이상 보내면 multer 의 공용 문구("20개까지")가 나가므로 여기서 맞는 문구로
+const uploadOneChecked = (req, res, next) =>
+  uploadOne(req, res, (err) => {
+    if (err instanceof multer.MulterError && (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE')) {
+      return next(new drive.DriveError(400, '저장할 파일은 하나만 보내 주세요.'));
+    }
+    return next(err);
+  });
 
 // PUT /api/drive/files/:id/content (multipart: baseVersion, file) → { file: { id, size, updatedAt, version } }  (편집 권한)
 // baseVersion: 편집기를 열 때 받은 판(내려받기 응답의 X-File-Version). 그사이 누가 먼저 저장했으면 409 (덮어쓰기 방지)
@@ -36,7 +44,7 @@ router.put(
     await drive.findFile(req.user, id, 'edit'); // 디스크에 받기 전에 권한부터
     next();
   },
-  uploadOne,
+  uploadOneChecked,
   async (req, res) => {
     if (!req.file) return res.status(400).json({ message: '저장할 내용이 없어요.' });
     let oldStored;

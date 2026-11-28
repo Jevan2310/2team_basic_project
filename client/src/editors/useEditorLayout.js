@@ -116,8 +116,14 @@ function validTree(node, depth = 0) {
 
 function sanitize(raw) {
   try {
-    let groups = (raw?.groups ?? []).slice(0, MAX_GROUPS).map((g) => {
-      const tabs = (g.tabs ?? []).filter((t) => t?.key && (t.kind === 'trash' || (t.kind === 'file' && Number.isInteger(t.fileId) && Number.isInteger(t.folderId))));
+    // 같은 칸 id·같은 탭이 두 번 들어 있으면 앞의 것만 (화면에 같은 것이 두 번 그려지지 않게)
+    const seenGroups = new Set();
+    const rawGroups = (Array.isArray(raw?.groups) ? raw.groups : []).filter((g) => g && !seenGroups.has(String(g.id)) && seenGroups.add(String(g.id)));
+    let groups = rawGroups.slice(0, MAX_GROUPS).map((g) => {
+      const seenTabs = new Set();
+      const tabs = (Array.isArray(g.tabs) ? g.tabs : [])
+        .filter((t) => t?.key && (t.kind === 'trash' || (t.kind === 'file' && Number.isInteger(t.fileId) && Number.isInteger(t.folderId))))
+        .filter((t) => !seenTabs.has(t.key) && seenTabs.add(t.key));
       return { id: String(g.id), tabs, active: tabs.some((t) => t.key === g.active) ? g.active : (tabs[0]?.key ?? null) };
     });
     const ids = groups.map((g) => g.id);

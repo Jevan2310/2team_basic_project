@@ -18,13 +18,14 @@ export default function FileViewer(props) {
 const fileMeta = (file) => [formatSize(file.size), formatDate(file.updatedAt), file.uploadedBy?.nickname].filter(Boolean).join(' · ');
 
 // gone: 이 파일이 원래 폴더 목록에서 사라짐 (옮겨졌거나 지워졌거나 권한이 바뀜) — 고치던 중이면 내용을 지키려고 편집기는 그대로 둠
-function EditorHost({ file, editor, canEdit, token, focused, onDirtyChange, gone }) {
+function EditorHost({ file, editor, canEdit, token, focused, visible, onDirtyChange, gone }) {
   const [blob, setBlob] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [loadKey, setLoadKey] = useState(0); // 바꾸면 내용을 다시 받아 편집기를 새로 그림
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState('');
+  const [conflict, setConflict] = useState(false); // 저장하려는데 다른 곳에서 먼저 저장함 (409)
   const [known, setKnown] = useState(file.updatedAt); // 내가 본(또는 내가 저장한) 마지막 수정 시각 (판을 모를 때만 씀)
   const [openedVersion, setOpenedVersion] = useState(null); // 연 내용의 판 (화면 표시용, 저장 확인은 baseRef)
   const saverRef = useRef(null);
@@ -72,6 +73,7 @@ function EditorHost({ file, editor, canEdit, token, focused, onDirtyChange, gone
   }, []);
 
   const reload = () => {
+    setConflict(false);
     setBlob(null);
     setLoadError('');
     setDirty(false);
@@ -83,6 +85,7 @@ function EditorHost({ file, editor, canEdit, token, focused, onDirtyChange, gone
   const save = useCallback(async () => {
     if (readOnly || saving || !saverRef.current) return;
     setSaving(true);
+    setConflict(false);
     setStatus('저장하는 중…');
     const editsAtStart = editsRef.current;
     try {
@@ -93,6 +96,7 @@ function EditorHost({ file, editor, canEdit, token, focused, onDirtyChange, gone
       form.append('file', out, file.name);
       const res = await fetch(`/api/drive/files/${file.id}/content`, { method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: form });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 409) setConflict(true);
       if (!res.ok) throw new Error(data.message ?? `저장하지 못했어요 (${res.status})`);
       baseRef.current = data.file.version;
       setOpenedVersion(data.file.version);
@@ -104,7 +108,7 @@ function EditorHost({ file, editor, canEdit, token, focused, onDirtyChange, gone
         setStatus('저장했어요 — 저장하는 동안 고친 내용은 아직 저장 안 됨');
       }
     } catch (err) {
-      console.error('[editor save]', err);
+      if (!err.cancelled) console.error('[editor save]', err);
       setStatus(err.message);
     } finally {
       setSaving(false);
@@ -131,6 +135,22 @@ function EditorHost({ file, editor, canEdit, token, focused, onDirtyChange, gone
     };
   }, [save, dirty, focused]);
 
+  // 다른 곳에서 먼저 저장해 내 것을 저장할 수 없을 때: 내가 고친 내용을 따로 파일로 받아 둔다 (새 내용을 불러오면 사라지므로)
+  const keepMine = async () => {
+    try {
+      const out = await saverRef.current?.();
+      if (!out) return;
+      const url = URL.createObjectURL(out);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.name.replace(/(\.[^.]+)?$/, (ext) => ` (내 수정본)${ext}`);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (err) {
+      setStatus(err.message);
+    }
+  };
+
   const why = !editor.canSave ? '이 형식은 아직 보기만 돼요' : !canEdit ? '편집 권한이 없어 보기만 돼요' : '';
   const Editor = editor.Component;
 
@@ -155,9 +175,15 @@ function EditorHost({ file, editor, canEdit, token, focused, onDirtyChange, gone
           이 파일이 원래 폴더에서 사라졌어요 (옮겨졌거나 지워졌거나 권한이 바뀜). 고친 내용이 있으면 저장을 눌러 보고, 안 되면 내용을 따로 옮겨 두세요.
         </p>
       )}
-      {changedOutside && (
+      {(changedOutside || conflict) && (
         <p className="viewer-banner" role="status">
           이 파일이 다른 곳(다른 칸이나 다른 사람)에서 저장됐어요.{dirty ? ' 지금 고친 내용과 겹칠 수 있어요.' : ''}{' '}
+          {dirty && (
+            <>
+              <button type="button" className="link-button" onClick={keepMine}>내 고친 내용 따로 받기</button>
+              {' · '}
+            </>
+          )}
           <button type="button" className="link-button" onClick={reload}>새 내용 불러오기</button>
           {dirty && <span className="muted"> (고친 내용은 사라져요)</span>}
         </p>
@@ -169,10 +195,12 @@ function EditorHost({ file, editor, canEdit, token, focused, onDirtyChange, gone
         {!loadError && blob && (
           <EditorBoundary key={loadKey}>
             <Suspense fallback={<p className="muted viewer-message">편집기를 불러오는 중…</p>}>
-              <Editor blob={blob} file={file} readOnly={readOnly} saverRef={saverRef} onDirty={onDirty} />
+              <Editor blob={blob} file={file} readOnly={readOnly} saverRef={saverRef} onDirty={onDirty} visible={visible} />
             </Suspense>
           </EditorBoundary>
         )}
+        {/* 저장하는 동안은 편집을 막음 (저장 중에 고친 내용이 "저장됨"으로 섞이지 않게) */}
+        {saving && <div className="saving-shield" aria-hidden="true" />}
       </div>
     </div>
   );

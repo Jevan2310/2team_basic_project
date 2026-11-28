@@ -47,16 +47,34 @@ router.get('/download/:token', async (req, res) => {
   const { userId, fileId, inline } = verifyDownload(req.params.token);
   const user = await findUserById(userId);
   if (!user) throw new drive.DriveError(410, '잘못된 내려받기 주소예요.');
-  const file = await drive.findFile(user, fileId, 'view'); // 받는 순간 권한을 다시 확인
+  let file = await drive.findFile(user, fileId, 'view'); // 받는 순간 권한을 다시 확인
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('Cache-Control', 'private, no-store');
   // 이 주소를 브라우저에서 바로 열어도 파일 안의 스크립트가 우리 사이트 권한으로 돌지 못하게 (HTML·SVG 로 로그인 정보 훔치기 방지)
   res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");
-  res.set('X-File-Version', versionOf(file.storedName)); // [편집기 시험판 A] 편집기가 저장할 때 "이 판을 고쳤다"고 알려 줌
-  const send = inline
-    ? (cb) => res.sendFile(drive.storedPath(file.storedName), { headers: { 'Content-Type': inlineType(file.mimeType), 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(file.name)}` } }, cb)
-    : (cb) => res.download(drive.storedPath(file.storedName), file.name, { dotfiles: 'allow' }, cb);
-  send((err) => {
+  const send = (cb) => {
+    res.set('X-File-Version', versionOf(file.storedName)); // [편집기 시험판 A] 편집기가 저장할 때 "이 판을 고쳤다"고 알려 줌
+    return inline
+      ? res.sendFile(drive.storedPath(file.storedName), { headers: { 'Content-Type': inlineType(file.mimeType), 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(file.name)}` } }, cb)
+      : res.download(drive.storedPath(file.storedName), file.name, { dotfiles: 'allow' }, cb);
+  };
+  let retried = false;
+  const done = async (err) => {
+    // [편집기 시험판 A] 그 사이 편집기가 새 내용으로 바꿔 끼워 예전 파일이 지워졌으면 → 한 번만 다시 찾아 새 내용을 보냄
+    if (err && !res.headersSent && err.code === 'ENOENT' && !retried) {
+      retried = true;
+      try {
+        const fresh = await drive.findFile(user, fileId, 'view');
+        if (fresh.storedName !== file.storedName) {
+          file = fresh;
+          return send(done);
+        }
+      } catch (e) {
+        if (e instanceof drive.DriveError) return res.status(e.status).json({ message: e.message });
+        console.error(e);
+        return res.status(500).json({ message: '파일을 보내지 못했어요.' });
+      }
+    }
     if (!err) {
       // 다 보낸 뒤에만 기록
       drive.logActivity(user.id, 'download', { folderId: file.folderId, fileId: file.id, detail: { name: file.name } }).catch(console.error);
@@ -66,7 +84,8 @@ router.get('/download/:token', async (req, res) => {
     if (err.code === 'ENOENT' || err.status === 404) return res.status(404).json({ message: '파일 내용이 서버에 없어요. 관리자에게 알려 주세요.' });
     console.error(err);
     res.status(500).json({ message: '파일을 보내지 못했어요.' });
-  });
+  };
+  send(done);
 });
 
 // 이 아래는 모두 로그인 필요

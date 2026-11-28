@@ -6,7 +6,7 @@ import pdfCss from 'pdfjs-dist/web/pdf_viewer.css?inline';
 // PDF: Mozilla PDF.js (Apache-2.0) — 보기 + 형광펜·글상자·그리기 주석, 저장하면 주석이 PDF 안에 들어간다
 // (원래 글자를 고쳐 쓰는 편집은 아님)
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
-const { AnnotationEditorType } = pdfjsLib;
+const { AnnotationEditorType, AnnotationMode } = pdfjsLib;
 
 // pdf_viewer.mjs 는 globalThis.pdfjsLib 를 읽으므로, 넣어 둔 뒤에 불러온다
 let viewerModule;
@@ -50,15 +50,18 @@ export default function PdfEditor({ blob, readOnly, saverRef, onDirty }) {
     let task;
     let resizeObserver;
     (async () => {
-      const { EventBus, PDFLinkService, PDFViewer } = await loadViewer();
+      const { EventBus, PDFLinkService, PDFViewer, LinkTarget } = await loadViewer();
       if (cancelled) return;
       const eventBus = new EventBus();
-      const linkService = new PDFLinkService({ eventBus });
+      // 바깥 링크는 새 탭으로 (앱 화면이 다른 곳으로 가지 않게), 새 탭이 우리 화면을 건드리지 못하게 noopener
+      const linkService = new PDFLinkService({ eventBus, externalLinkTarget: LinkTarget.BLANK, externalLinkRel: 'noopener noreferrer nofollow' });
       const viewer = new PDFViewer({
         container: containerRef.current,
         eventBus,
         linkService,
         annotationEditorMode: readOnly ? AnnotationEditorType.DISABLE : AnnotationEditorType.NONE,
+        // 보기만일 때는 양식 칸도 글자로만 (눌러서 고칠 수 없게 → "저장 안 됨"이 뜨지 않음)
+        annotationMode: readOnly ? AnnotationMode.ENABLE : AnnotationMode.ENABLE_FORMS,
       });
       linkService.setViewer(viewer);
       viewerRef.current = viewer;
@@ -75,7 +78,7 @@ export default function PdfEditor({ blob, readOnly, saverRef, onDirty }) {
       const doc = await task.promise;
       if (cancelled) return doc.destroy();
       docRef.current = doc;
-      doc.annotationStorage.onSetModified = () => onDirty();
+      if (!readOnly) doc.annotationStorage.onSetModified = () => onDirty();
       viewer.setDocument(doc);
       linkService.setDocument(doc);
       setPages({ now: 1, total: doc.numPages });
@@ -102,9 +105,13 @@ export default function PdfEditor({ blob, readOnly, saverRef, onDirty }) {
 
   const pickMode = (next) => {
     const viewer = viewerRef.current;
-    if (!viewer) return;
-    viewer.annotationEditorMode = { mode: next };
-    setMode(next);
+    if (!viewer?.pdfDocument) return; // 아직 다 열리지 않음
+    try {
+      viewer.annotationEditorMode = { mode: next };
+      setMode(next);
+    } catch (err) {
+      console.error('[pdf mode]', err);
+    }
   };
   const zoom = (factor) => {
     const viewer = viewerRef.current;
@@ -117,7 +124,7 @@ export default function PdfEditor({ blob, readOnly, saverRef, onDirty }) {
       <div className="pdf-toolbar">
         {!readOnly &&
           MODES.map((m) => (
-            <button key={m.mode} type="button" className={mode === m.mode ? 'active' : ''} aria-pressed={mode === m.mode} onClick={() => pickMode(m.mode)}>
+            <button key={m.mode} type="button" className={mode === m.mode ? 'active' : ''} aria-pressed={mode === m.mode} disabled={!pages.total} onClick={() => pickMode(m.mode)}>
               {m.label}
             </button>
           ))}

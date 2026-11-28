@@ -226,6 +226,10 @@ a { color: var(--primary); text-decoration: none; }
 .tree-row.file .tree-main { cursor: pointer; }
 .tree-more { visibility: hidden; border: none; background: none; color: var(--muted); padding: 0 6px; font-size: 16px; line-height: 1; cursor: pointer; border-radius: 4px; }
 .tree-row:hover .tree-more, .tree-row.active .tree-more, .tree-more:focus-visible { visibility: visible; }
+/* 마우스를 올릴 수 없는 기기(휴대폰·태블릿)는 ⋯ 를 늘 보여 줌 */
+@media (hover: none) { .tree-more { visibility: visible; } }
+/* 휴대폰에서 탐색기 칸이 숨어 있을 때 쓰는 알림 (넓은 화면에서는 탐색기 칸 안의 알림만) */
+.drive-notice-float { display: none; }
 .tree-more:hover { background: #e3e7ed; }
 .tree-children { animation: slide-down-in 0.16s ease-out; }
 .tree-note { font-size: 13px; color: var(--muted); padding: 3px 4px 3px 0; margin: 0; }
@@ -284,6 +288,7 @@ a { color: var(--primary); text-decoration: none; }
   .drive-layout.show-explorer .drive-main { display: none; }
   .hide-sm { display: none !important; }
   .only-sm { display: inline-flex; }
+  .drive-layout:not(.show-explorer) .drive-notice-float { display: block; position: fixed; top: 92px; left: 8px; right: 8px; margin: 0; z-index: 30; box-shadow: 0 4px 16px rgb(0 0 0 / 0.15); }
   .name-cell { width: auto; }
 }
 

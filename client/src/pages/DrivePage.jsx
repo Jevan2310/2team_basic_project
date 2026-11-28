@@ -45,7 +45,11 @@ export default function DrivePage({ trash = false }) {
   const [tree, setTree] = useState(null); // 내가 볼 수 있는 폴더 [{ id, parentId, name, locked, level }] (null = 아직)
   const [canCreateRoot, setCanCreateRoot] = useState(false);
   const [folderData, setFolderData] = useState(() => new Map()); // 폴더 id → { files, myLevel, v } 또는 { error, v }
-  const [toggled, setToggled] = useState(() => new Map(readJson(`drive.tree.${uid}`, []))); // 사람이 직접 펼치거나 접은 폴더
+  const [toggled, setToggled] = useState(() => {
+    // 사람이 직접 펼치거나 접은 폴더. 저장값이 깨졌으면(배열이 아님) 무시
+    const saved = readJson(`drive.tree.${uid}`, []);
+    return new Map(Array.isArray(saved) ? saved.filter((e) => Array.isArray(e) && e.length === 2) : []);
+  });
   const [sidebarWidth, setSidebarWidth] = useState(() => readJson(`drive.sidebar.${uid}`, 280));
   const [reloadKey, setReloadKey] = useState(0);
   const [notice, setNotice] = useState('');
@@ -66,13 +70,18 @@ export default function DrivePage({ trash = false }) {
 
   // ── 폴더 나무 ──
   useEffect(() => {
+    let stale = false; // 더 새 요청이 나가면 이 응답은 버림 (늦게 온 예전 나무가 새 나무를 덮지 않게)
     driveApi
       .tree(token)
       .then((d) => {
+        if (stale) return;
         setTree(d.folders);
         setCanCreateRoot(d.canCreateRoot);
       })
-      .catch((err) => setNotice(`폴더 목록을 불러오지 못했어요. (${err.message})`));
+      .catch((err) => !stale && setNotice(`폴더 목록을 불러오지 못했어요. (${err.message})`));
+    return () => {
+      stale = true;
+    };
   }, [token, reloadKey]);
 
   const folderById = useMemo(() => new Map((tree ?? []).map((f) => [f.id, f])), [tree]);
@@ -101,7 +110,10 @@ export default function DrivePage({ trash = false }) {
 
   // ── 폴더 안 파일: 펼친 폴더 + 열린 탭의 폴더만 받아 온다 ──
   const tabFolderIds = layout.groups.flatMap((g) => g.tabs.filter((t) => t.kind === 'file').map((t) => t.folderId));
-  const neededKey = [...new Set([...(tree ?? []).filter((f) => isOpen(f.id)).map((f) => f.id), ...tabFolderIds])]
+  // ?file=ID 로 왔으면 그 폴더가 접혀 있어도 내용을 받아야 파일을 찾을 수 있음
+  const wantFile = Number(searchParams.get('file')) || null;
+  const wantFolder = wantFile && selectedFolderId ? [selectedFolderId] : [];
+  const neededKey = [...new Set([...(tree ?? []).filter((f) => isOpen(f.id)).map((f) => f.id), ...tabFolderIds, ...wantFolder])]
     .sort((a, b) => a - b)
     .join(',');
   useEffect(() => {
@@ -152,12 +164,12 @@ export default function DrivePage({ trash = false }) {
   }, [trash, dispatch, navigate]);
 
   // ?file=ID → 고른 폴더에서 그 파일을 찾아 연다 (채팅의 파일 카드 등에서 오는 주소)
-  const wantFile = Number(searchParams.get('file')) || null;
   const selectedData = selectedFolderId ? folderData.get(selectedFolderId) : null;
   useEffect(() => {
     if (!wantFile || !selectedData) return;
     const file = selectedData.files?.find((f) => f.id === wantFile);
     if (file) dispatch({ type: 'open', tab: fileTab(file) });
+    else queueMicrotask(() => setNotice('그 파일을 찾을 수 없어요. 옮겨졌거나 지워졌거나, 볼 권한이 없어요.')); // 알림만 (주소는 아래에서 비움)
     setSearchParams({}, { replace: true });
   }, [wantFile, selectedData, dispatch, setSearchParams]);
 
@@ -269,7 +281,7 @@ export default function DrivePage({ trash = false }) {
     const name = file?.name ?? tab.name;
     return { label: name, icon: fileIcon(name), title: `${pathName(tab.folderId)} › ${name}`, missing: Boolean(data && !file) };
   };
-  const renderTab = (tab, { focused, onDirtyChange }) => {
+  const renderTab = (tab, { focused, visible, onDirtyChange }) => {
     if (tab.kind === 'trash') {
       return (
         <TrashView
@@ -296,7 +308,7 @@ export default function DrivePage({ trash = false }) {
       );
     }
     const canEdit = found ? rankOf(data.myLevel) >= 2 : dirtyTab; // 모를 때: 고치던 중이면 편집 상태 유지
-    return <FileViewer key={file.id} file={file} canEdit={canEdit} token={token} focused={focused} onDirtyChange={onDirtyChange} gone={Boolean(data && !found)} />;
+    return <FileViewer key={file.id} file={file} canEdit={canEdit} token={token} focused={focused} visible={visible} onDirtyChange={onDirtyChange} gone={Boolean(data && !found)} />;
   };
 
   // ── 왼쪽 칸 너비 조절 ──
@@ -403,6 +415,7 @@ export default function DrivePage({ trash = false }) {
               onFileMenu={(e, f) => openMenu(e, { ...f, kind: 'file' })}
               canUploadTo={canUploadTo}
               onUploadDrop={startUpload}
+              onUploadDenied={() => setNotice('그 폴더에는 올릴 권한이 없어요.')}
               dragFileType={DRAG_FILE}
               toTab={fileTab}
             />
@@ -427,6 +440,11 @@ export default function DrivePage({ trash = false }) {
             <button type="button" className="tab-bar-button only-sm" aria-label="탐색기 열기" onClick={() => setDrawer(true)}>☰</button>
           }
         />
+        {notice && (
+          <p className="drive-notice drive-notice-float" role="status">
+            {notice} <button type="button" className="link-button" onClick={() => setNotice('')}>닫기</button>
+          </p>
+        )}
       </main>
 
       <input

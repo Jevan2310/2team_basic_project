@@ -396,7 +396,8 @@ export async function purgeFolder(user, id) {
     requireInTrash(user, ctx, id, 'manage');
     const tree = subtree(ctx.folders, id);
     const ids = tree.map((t) => t.id);
-    const [files] = await conn.query('SELECT stored_name AS storedName FROM files WHERE folder_id IN (?)', [ids]);
+    // FOR UPDATE: 편집기가 저장하는 중이면 끝날 때까지 기다렸다가 바뀐 저장 이름을 읽음 (예전 이름을 읽으면 새 파일이 디스크에 남음)
+    const [files] = await conn.query('SELECT stored_name AS storedName FROM files WHERE folder_id IN (?) FOR UPDATE', [ids]);
     await conn.query('DELETE FROM files WHERE folder_id IN (?)', [ids]);
     const maxDepth = Math.max(...tree.map((t) => t.depth));
     for (let depth = maxDepth; depth >= 0; depth--) {
@@ -410,11 +411,16 @@ export async function purgeFolder(user, id) {
 }
 
 export async function purgeFile(user, id) {
-  const row = await findFileRow(id);
-  if (!row?.deletedAt) throw new DriveError(404, '휴지통에 없는 파일이에요.');
-  requireInTrash(user, await loadContext(), row.folderId, 'manage');
-  await pool.query('DELETE FROM files WHERE id = ?', [id]);
-  await removeStored([row.storedName]);
+  const row = await withTx(async (conn) => {
+    // 줄을 잠그고 읽음 → 저장 중인 편집기가 있으면 끝난 뒤의 저장 이름으로 지움
+    const [[locked]] = await conn.query('SELECT id FROM files WHERE id = ? FOR UPDATE', [id]);
+    const found = locked ? await findFileRow(id, conn) : null;
+    if (!found?.deletedAt) throw new DriveError(404, '휴지통에 없는 파일이에요.');
+    requireInTrash(user, await loadContext(conn), found.folderId, 'manage');
+    await conn.query('DELETE FROM files WHERE id = ?', [id]);
+    return found;
+  });
+  await removeStored([row.storedName]); // DB 반영이 끝난 뒤에 디스크 파일 삭제
   return toFile(row);
 }
 

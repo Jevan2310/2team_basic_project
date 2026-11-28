@@ -67,6 +67,7 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
       if (isSaveKey(e)) e.preventDefault();
       if (isSplitKey(e)) {
         e.preventDefault();
+        if (document.querySelector('[role="dialog"]')) return; // 대화창이 떠 있으면 뒤 화면을 나누지 않음
         dispatch({ type: 'split', side: e.shiftKey ? 'down' : 'right' });
       }
     };
@@ -204,9 +205,20 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
                 role="tablist"
                 onDragOver={(e) => onGroupDragOver(e, g.id, 'tabs')}
                 onDragLeave={onGroupDragLeave}
-                onDrop={(e) => onGroupDrop(e, g.id, 'tabs')}
+                onDrop={(e) => onGroupDrop(e, g.id, 'tabs', g.tabs.length)}
               >
                 {leftSlot /* 휴대폰 ☰ (탐색기 열기) — 넓은 화면에서는 숨김 */}
+                {/* 휴대폰은 칸을 하나만 보여 주므로, 컴퓨터에서 나눠 둔 다른 칸으로 가는 버튼 */}
+                {order.length > 1 && (
+                  <button
+                    type="button"
+                    className="tab-bar-button only-sm"
+                    aria-label={`다른 칸 보기 (지금 ${order.indexOf(g.id) + 1}/${order.length})`}
+                    onClick={() => dispatch({ type: 'focusGroup', groupId: order[(order.indexOf(g.id) + 1) % order.length] })}
+                  >
+                    ⇆ {order.indexOf(g.id) + 1}/{order.length}
+                  </button>
+                )}
                 {g.tabs.map((t, ti) => {
                   const info = tabInfo(t);
                   const isDirty = dirty[dirtyKey(g.id, t.key)];
