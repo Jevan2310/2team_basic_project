@@ -190,7 +190,7 @@ export default function ChatRoom({ id, onBack, onMinimize }) {
         onSend={sendMessage}
         disabled={!connected}
         onAttach={() => setSharing({ mode: 'pick', files: [] })}
-        placeholder={isBotRoom ? '봇에게 질문하기 (예: 연차 신청 어떻게 해?)' : '메시지 입력 (@봇 질문 → 전체 공개 문서에서 답해요)'}
+        placeholder={isBotRoom ? '봇에게 질문하기' : '메시지 입력 (@봇 질문 가능)'}
       />
       {sharing && <ShareFileDialog initialMode={sharing.mode} initialFiles={sharing.files} onShare={shareFile} onClose={() => setSharing(null)} />}
       {readers && <ReadersDialog readers={readers} onClose={() => setReadersOf(null)} />}

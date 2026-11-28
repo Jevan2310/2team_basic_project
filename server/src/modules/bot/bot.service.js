@@ -137,7 +137,11 @@ async function askClaude(question, chunks, notFound) {
 // AI 키가 없을 때: 찾은 조각 앞부분을 그대로 보여 줌
 function searchOnlyAnswer(chunks) {
   const lines = chunks.slice(0, 3).map((c, i) => {
-    const body = c.content.replace(/^\[[^\]\n]*\]\n/, '').replace(/\s+/g, ' ').slice(0, 160);
+    const body = c.content
+      .replace(/^\[[^\]\n]*\]\n/, '') // 첫 줄 [파일 이름]
+      .replace(/^#{1,6}\s+/gm, '') // 마크다운 제목 기호
+      .replace(/\s+/g, ' ')
+      .slice(0, 160);
     return `${i + 1}. ${c.name}\n   "${body}${body.length >= 160 ? '…' : ''}"`;
   });
   return `찾은 문서예요. (AI 답변은 서버에 AI 키를 넣으면 켜져요)\n${lines.join('\n')}`;
