@@ -16,6 +16,7 @@ export default function PermissionDialog({ folderId, token, onClose, onSaved }) 
   const [users, setUsers] = useState([]);
   const [inherit, setInherit] = useState(true);
   const [botEnabled, setBotEnabled] = useState(false);
+  const [botFromParent, setBotFromParent] = useState(false);
   const [grants, setGrants] = useState([]); // [{ type, user?, department?, level }]
   const [add, setAdd] = useState({ type: 'user', target: '', level: 'view' });
   const [error, setError] = useState('');
@@ -29,6 +30,7 @@ export default function PermissionDialog({ folderId, token, onClose, onSaved }) 
         setData(p);
         setInherit(p.folder.inherit);
         setBotEnabled(p.folder.botEnabled);
+        setBotFromParent(Boolean(p.folder.botFromParent));
         setGrants(p.grants);
         setUsers(u.users);
       })
@@ -168,10 +170,14 @@ export default function PermissionDialog({ folderId, token, onClose, onSaved }) 
           </section>
 
           <label className="perm-check">
-            <input type="checkbox" checked={botEnabled} onChange={(e) => setBotEnabled(e.target.checked)} />
+            <input type="checkbox" checked={botEnabled || botFromParent} disabled={botFromParent} onChange={(e) => setBotEnabled(e.target.checked)} />
             <span>
-              봇이 이 폴더 문서를 읽어도 됨
-              <small>AI 봇(12단계)이 질문에 답할 때 이 폴더 문서를 참고해요. 문서 일부가 외부 AI 서비스로 전송돼요.</small>
+              봇이 이 폴더(와 하위 폴더) 문서를 읽어도 됨
+              <small>
+                {botFromParent
+                  ? '위 폴더에서 이미 허용돼 있어요. 끄려면 위 폴더에서 끄거나, 이 폴더의 권한 상속을 끊으세요.'
+                  : '봇은 질문한 사람이 볼 수 있는 문서만 참고해요. 상속을 끊은 🔒 하위 폴더는 따로 켜야 해요. 문서 일부가 외부 AI 서비스(Anthropic)로 전송돼요.'}
+              </small>
             </span>
           </label>
 

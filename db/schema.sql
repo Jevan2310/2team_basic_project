@@ -7,6 +7,8 @@ CREATE DATABASE IF NOT EXISTS team_chat
 USE team_chat;
 
 DROP TABLE IF EXISTS schema_migrations;
+DROP TABLE IF EXISTS file_chunks;
+DROP TABLE IF EXISTS bot_index;
 DROP TABLE IF EXISTS folder_permissions;
 DROP TABLE IF EXISTS file_activity;
 DROP TABLE IF EXISTS files;
@@ -43,10 +45,13 @@ CREATE TABLE users (
 CREATE TABLE rooms (
   id          INT AUTO_INCREMENT PRIMARY KEY,
   name        VARCHAR(50) NOT NULL,
-  type        VARCHAR(20) NOT NULL DEFAULT 'group',        -- 확장 칸: group / direct / notice …
+  type        VARCHAR(20) NOT NULL DEFAULT 'group',        -- group 단체방 / bot 봇 1:1 방 (확장: direct / notice …)
   created_by  INT NULL,                                    -- 만든 사람 (기본 방은 NULL)
+  owner_id    INT NULL,                                    -- 봇 1:1 방의 주인 (사람 한 명당 하나)
   created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+  FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT fk_rooms_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE,
+  UNIQUE KEY uq_rooms_bot_owner (type, owner_id)
 );
 
 -- 방 참여자 + 어디까지 읽었는지 (읽음 표시·안 읽은 개수의 기준)
@@ -163,6 +168,27 @@ CREATE TABLE folder_permissions (
 
 -- DB 변경 기록 (npm run db:migrate 가 씀). 이 schema.sql 에는 아래 파일들 내용이 이미 들어 있으므로 "한 것"으로 기록해 둔다.
 -- ⚠️ db/migrations 에 새 파일을 추가하면: 그 내용을 이 파일에도 반영하고, 아래 INSERT 에 한 줄 추가할 것
+-- 12단계 봇: 봇이 읽은 파일 기록 + 파일에서 뽑은 글 조각 (한국어 검색이 되게 ngram 전문 검색 색인)
+CREATE TABLE bot_index (
+  file_id      INT PRIMARY KEY,
+  stored_name  CHAR(32) NOT NULL,                         -- 이 내용으로 만들었음 (편집기로 저장하면 바뀜)
+  name         VARCHAR(255) NOT NULL,                     -- 이 이름으로 만들었음
+  status       VARCHAR(20) NOT NULL,                      -- ok / empty / unsupported / error
+  chunk_count  INT NOT NULL DEFAULT 0,
+  indexed_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (file_id) REFERENCES files(id) ON DELETE CASCADE
+);
+
+CREATE TABLE file_chunks (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  file_id      INT NOT NULL,
+  chunk_index  INT NOT NULL,
+  content      TEXT NOT NULL,
+  FOREIGN KEY (file_id) REFERENCES files(id) ON DELETE CASCADE,
+  UNIQUE KEY uq_chunk (file_id, chunk_index),
+  FULLTEXT KEY ft_chunk (content) WITH PARSER ngram
+);
+
 CREATE TABLE schema_migrations (
   version     VARCHAR(20) PRIMARY KEY,
   name        VARCHAR(255) NOT NULL,
@@ -172,4 +198,5 @@ INSERT INTO schema_migrations (version, name) VALUES
   ('007', '007_메시지_수정_삭제_반응.sql'),
   ('008', '008_프로필_사진.sql'),
   ('009', '009_부서목록_공유드라이브.sql'),
-  ('010', '010_폴더_권한.sql');
+  ('010', '010_폴더_권한.sql'),
+  ('011', '011_봇.sql');

@@ -22,3 +22,8 @@ UNION ALL SELECT id, 'department', NULL, '경영지원팀', 'dept:경영지원�
 UNION ALL SELECT id, 'department', NULL, '개발팀',     'dept:개발팀',     'edit' FROM folders WHERE id = 3 AND name = '개발팀'
 UNION ALL SELECT id, 'department', NULL, '디자인팀',   'dept:디자인팀',   'edit' FROM folders WHERE id = 4 AND name = '디자인팀'
 UNION ALL SELECT id, 'department', NULL, '인사팀',     'dept:인사팀',     'edit' FROM folders WHERE id = 5 AND name = '인사팀';
+
+-- 12단계 봇 계정 (로그인할 수 없음: 비밀번호 자리가 bcrypt 모양이 아니고, 로그인 코드도 role=bot 을 거절)
+INSERT INTO users (username, password_hash, nickname, role) VALUES ('bot', '!', '드라이브 봇', 'bot');
+-- 봇이 읽어도 되는 폴더: 공통(전체가 보는 규정·양식)만 켜 둔다. 나머지는 폴더 관리자가 권한 창에서 켬
+UPDATE folders SET bot_enabled = TRUE WHERE id = 1 AND name = '공통';

@@ -7,13 +7,16 @@ import * as drive from './drive.service.js';
 import { uploadFiles, uploadErrorMessage } from './upload.js';
 import { signDownload, verifyDownload, LINK_SECONDS } from './downloadLink.js';
 import contentRoutes, { versionOf } from './content.routes.js'; // [편집기 시험판 A]
+import { scheduleIndexSync } from '../bot/indexer.js';
 
 // 공유 드라이브 API. 권한 확인은 모두 drive.service → permissions.assertCan 에서 (S1)
 const router = Router();
 
 // 드라이브가 바뀌면 접속한 모두에게 "바뀌었다"만 알림 → 각자 화면이 다시 불러옴 (자기 권한으로 볼 수 있는 것만 받음)
 // (어느 폴더가 바뀌었는지는 보내지 않는다: 못 보는 폴더 정보가 새지 않게)
+// 봇이 찾는 조각도 이때 맞춘다 (12단계)
 const changed = () => {
+  scheduleIndexSync();
   try {
     getIo().emit('drive:changed', {});
   } catch {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 // Enter = 보내기, Shift+Enter = 줄바꿈. onAttach: 📎 (파일 공유 창 열기)
-export default function MessageInput({ onSend, disabled, onAttach }) {
+export default function MessageInput({ onSend, disabled, onAttach, placeholder = '메시지 입력' }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -44,7 +44,7 @@ export default function MessageInput({ onSend, disabled, onAttach }) {
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder={disabled ? '연결 중…' : '메시지 입력'}
+          placeholder={disabled ? '연결 중…' : placeholder}
           title="Enter 보내기, Shift+Enter 줄바꿈"
           rows={1}
           maxLength={2000}

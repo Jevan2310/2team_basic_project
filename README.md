@@ -19,6 +19,7 @@ KDT 풀스택 4회차 기본 프로젝트 2팀 · 주제: **실시간 채팅 웹
 | 9 | 공유 드라이브 기본: 폴더 트리, 파일 올리기(여러 개·끌어다 놓기)·내려받기·이름 바꾸기·옮기기, 휴지통, 활동 기록 / 부서 목록 | ✅ |
 | 10 | 드라이브 권한: 폴더별 보기·편집·관리 (사람·부서·전체), 위 폴더에서 상속·끊기(🔒), 관리자 / 내려받기 서명 주소 | ✅ |
 | 11 | 채팅 연결: 📎 파일 카드 메시지(드라이브에서 고르기·컴퓨터에서 올려서 공유, **여는 사람 권한**으로 🔒), 파일 알림(그 폴더를 볼 수 있는 사람에게만) | ✅ |
+| 12 | AI 봇: 🤖 봇 1:1 방·단체방 `@봇`, 드라이브 문서에서 찾아 Claude 가 답 + 출처 카드, **볼 수 있는 문서만**(봇 허용 폴더), 키 없으면 찾은 문서만 | ✅ |
 | 🧪 | 편집기 시험판 A (`try/editor-a` 브랜치): VS Code 같은 화면(왼쪽 폴더·파일 탐색기, 가운데 탭·좌우/위아래 최대 6칸 나누기), 글·사진·PDF·엑셀 편집, 워드·PPT·svg 보기 — `client/src/editors/README.md` | 시험 중 |
 
 ## 화면
@@ -112,6 +113,7 @@ npm run db:migrate               # 아직 안 한 DB 변경만 번호 순서대�
 cd server
 cp .env.example .env      # Windows: copy .env.example .env
 # .env 의 DB_USER / DB_PASSWORD 를 내 MySQL 계정으로 고친다 (root 써도 됨)
+# (선택) AI 봇 답을 켜려면 .env 에 ANTHROPIC_API_KEY (없으면 봇이 찾은 문서만 보여 줌). 키는 GitHub 에 올리지 않기
 npm install
 npm run seed:users        # 테스트 계정 4개 (아래 표)
 npm run dev               # http://localhost:3000/api/health

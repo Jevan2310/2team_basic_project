@@ -309,6 +309,44 @@ export async function viewersOf(folderId, userIds) {
   };
 }
 
+// ── 봇 (12단계) ──
+// 봇이 읽어도 되는 폴더: 이 폴더나 위 폴더에 "봇 허용"이 켜져 있음. 권한처럼 상속을 끊은 폴더(🔒)에서 멈춘다
+function botEnabledIn(map, id) {
+  for (let cur = map.get(id), steps = 0; cur && steps < 1000; cur = map.get(cur.parentId), steps++) {
+    if (cur.botEnabled) return true;
+    if (!cur.inherit) return false;
+  }
+  return false;
+}
+
+// 봇이 조각을 만들어 둘 파일: 휴지통 아님 + 봇 허용 폴더 (권한은 질문할 때 따로 거른다)
+export async function botReadableFiles() {
+  const ctx = await loadContext();
+  const [rows] = await pool.query(
+    `SELECT id, folder_id AS folderId, original_name AS name, stored_name AS storedName, size_bytes AS size
+       FROM files WHERE deleted_at IS NULL`,
+  );
+  return rows.filter((f) => !isHidden(ctx.folders, f.folderId) && botEnabledIn(ctx.folders, f.folderId));
+}
+
+// 봇이 답할 때 쓸 수 있는 폴더 id 목록
+// - userIds: 이 사람들 "모두"가 볼 수 있는 폴더 (봇 1:1 방 = 묻는 사람 한 명)
+// - everyone: 모든 직원이 볼 수 있는 폴더만 (단체방. 누구나 들어와 지난 대화를 볼 수 있어서)
+// 부서·역할은 DB 에서 지금 값으로 다시 읽는다 (접속할 때 기억해 둔 값이면 그사이 바뀐 권한이 반영 안 됨)
+export async function botFolderIdsFor(userIds, { everyone = false } = {}) {
+  const ctx = await loadContext();
+  let users;
+  if (everyone) users = [{ id: 0, role: 'user', department: null }]; // 부서 없는 아무 직원 = "전체"에 준 권한만 통과
+  else {
+    if (!userIds.length) return [];
+    [users] = await pool.query('SELECT id, role, department FROM users WHERE id IN (?)', [userIds]);
+    if (users.length !== new Set(userIds).size) return []; // 없는 사람이 섞였으면 아무것도 안 씀 (안전하게)
+  }
+  return [...ctx.folders.keys()].filter(
+    (id) => !isHidden(ctx.folders, id) && botEnabledIn(ctx.folders, id) && users.every((u) => rankIn(u, id, ctx.folders, ctx.perms) >= 1),
+  );
+}
+
 // 올리기 전 확인: 그 폴더에 편집 권한
 export async function assertCanUpload(user, folderId) {
   requireFolder(user, await loadContext(), folderId, 'edit');
@@ -466,7 +504,14 @@ function describePermissions(user, ctx, id) {
     }
   }
   return {
-    folder: { id, name: folder.name, inherit: folder.inherit, botEnabled: folder.botEnabled, isRoot: folder.parentId === null },
+    folder: {
+      id,
+      name: folder.name,
+      inherit: folder.inherit,
+      botEnabled: folder.botEnabled,
+      botFromParent: folder.inherit && botEnabledIn(ctx.folders, folder.parentId), // 위 폴더에서 이미 봇 허용 (12단계)
+      isRoot: folder.parentId === null,
+    },
     grants: (ctx.perms.get(id) ?? []).map(toGrant),
     inherited,
     myLevel: levelName(rankIn(user, id, ctx.folders, ctx.perms)),

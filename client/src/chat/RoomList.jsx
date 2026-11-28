@@ -55,6 +55,23 @@ export default function RoomList({ onSelect }) {
     };
   }, [user.id]);
 
+  // 봇 1:1 방 (12단계): 아직 없으면 맨 위에 "봇에게 묻기" 버튼 → 누르면 만들고 들어감
+  const hasBotRoom = rooms.some((r) => r.type === 'bot');
+  const [openingBot, setOpeningBot] = useState(false);
+  const openBotRoom = async () => {
+    setOpeningBot(true);
+    setError('');
+    try {
+      const { room } = await api('/bot/room', { method: 'POST', token });
+      setRooms((prev) => (prev.some((r) => r.id === room.id) ? prev : [{ ...room, joined: true, memberCount: 1 }, ...prev]));
+      onSelect(room.id);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setOpeningBot(false);
+    }
+  };
+
   const onCreate = async (e) => {
     e.preventDefault();
     const name = newName.trim();
@@ -86,6 +103,13 @@ export default function RoomList({ onSelect }) {
       </form>
       {error && <p className="form-error sidebar-error">{error}</p>}
 
+      {!loading && !hasBotRoom && (
+        <button type="button" className="room-item bot-room-start" onClick={openBotRoom} disabled={openingBot}>
+          <span className="room-name">🤖 봇에게 묻기</span>
+          <span className="room-meta">드라이브 문서에서 찾아 답해요</span>
+        </button>
+      )}
+
       {loading ? (
         <p className="muted sidebar-empty">불러오는 중…</p>
       ) : rooms.length === 0 ? (
@@ -98,8 +122,14 @@ export default function RoomList({ onSelect }) {
                 <span className="room-name">{room.name}</span>
                 <span className="room-meta">
                   {counts[room.id] > 0 && <span className="badge-unread">{counts[room.id] > 99 ? '99+' : counts[room.id]}</span>}
-                  {room.joined && <span className="badge-joined">참여 중</span>}
-                  <span>👥 {room.memberCount}</span>
+                  {room.type === 'bot' ? (
+                    <span>나만 보는 방</span>
+                  ) : (
+                    <>
+                      {room.joined && <span className="badge-joined">참여 중</span>}
+                      <span>👥 {room.memberCount}</span>
+                    </>
+                  )}
                 </span>
               </button>
             </li>

@@ -83,7 +83,7 @@ export default function MessageMenu({ message, mine, anchor, onClose, ctx }) {
             ))}
           </div>
           <button type="button" role="menuitem" onClick={() => run(() => ctx.onShowReaders(message))}>👀 읽음 확인</button>
-          {message.type === 'text' && (
+          {(message.type === 'text' || message.type === 'bot') && (
             <button type="button" role="menuitem" onClick={() => run(() => copyText(message.content))}>📋 복사</button>
           )}
           {mine && message.type === 'text' && (

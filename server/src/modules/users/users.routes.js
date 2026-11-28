@@ -21,7 +21,7 @@ function announce(user) {
 // GET /api/users → { users: [{ id, nickname, department, role, avatarUrl }] }  (권한 줄 때 사람 고르기용, 공개 정보만)
 router.get('/', async (req, res) => {
   const [rows] = await pool.query(
-    'SELECT id, nickname, department, role, avatar_url AS avatarUrl FROM users ORDER BY department IS NULL, department, nickname',
+    "SELECT id, nickname, department, role, avatar_url AS avatarUrl FROM users WHERE role <> 'bot' ORDER BY department IS NULL, department, nickname",
   );
   res.json({ users: rows.map(publicProfile) });
 });

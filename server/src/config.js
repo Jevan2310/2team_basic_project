@@ -23,4 +23,10 @@ export const config = {
   // 공유 드라이브 파일 저장 폴더: server/storage/files (GitHub에 올리지 않음, 주소로 바로 열 수 없음)
   storageDir: process.env.STORAGE_DIR ?? fileURLToPath(new URL('../storage/files', import.meta.url)),
   maxFileMb: Number(process.env.MAX_FILE_MB ?? 50), // 드라이브 파일 하나 최대 크기
+  // 12단계 AI 봇. 키가 없으면 AI 없이 "찾은 문서"만 보여 준다. 키는 이 .env 에만 (화면 코드·GitHub 금지)
+  bot: {
+    apiKey: process.env.ANTHROPIC_API_KEY || null,
+    model: process.env.BOT_MODEL || 'claude-opus-5-5',
+    effort: process.env.BOT_EFFORT || 'low', // low / medium / high — 높을수록 깊게 생각하지만 느리고 비쌈
+  },
 };

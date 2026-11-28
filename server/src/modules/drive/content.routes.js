@@ -8,6 +8,7 @@ import { withTx } from '../../db.js';
 import { config } from '../../config.js';
 import { getIo } from '../../socket/io.js';
 import * as drive from './drive.service.js';
+import { scheduleIndexSync } from '../bot/indexer.js';
 
 const router = Router();
 
@@ -80,6 +81,7 @@ router.put(
     await drive
       .logActivity(req.user.id, 'edit', { fileId: after.id, folderId: after.folderId, detail: { name: after.name, size: Number(after.size) } })
       .catch(console.error);
+    scheduleIndexSync(); // 12단계 봇: 바뀐 내용으로 조각 다시 만들기
     try {
       getIo().emit('drive:changed', {});
     } catch {
