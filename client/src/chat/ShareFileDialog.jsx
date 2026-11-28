@@ -7,14 +7,15 @@ import { driveApi, fileIcon, formatSize, groupByParent, rankOf, uploadToFolder }
 // - 드라이브에서 고르기: 내가 볼 수 있는 폴더 → 파일을 골라 카드로 보냄
 // - 컴퓨터에서 올리기: 내가 편집할 수 있는 폴더에 올린 뒤 바로 카드로 보냄
 // onShare(fileId) → { ok, message }
-export default function ShareFileDialog({ onShare, onClose }) {
+// initialMode·initialFiles: 채팅방에 컴퓨터 파일을 끌어다 놓았을 때 '올려서 공유'에 그 파일이 담긴 채로 연다
+export default function ShareFileDialog({ onShare, onClose, initialMode = 'pick', initialFiles = [] }) {
   const { token } = useAuth();
-  const [mode, setMode] = useState('pick'); // 'pick' | 'upload'
+  const [mode, setMode] = useState(initialMode); // 'pick' | 'upload'
   const [folders, setFolders] = useState(null);
   const [folderId, setFolderId] = useState(null);
   const [contents, setContents] = useState({ folderId: null, files: null, error: '' });
   const [picked, setPicked] = useState(null);
-  const [localFiles, setLocalFiles] = useState([]);
+  const [localFiles, setLocalFiles] = useState(initialFiles);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState('');

@@ -14,7 +14,9 @@ import { MAX_GROUPS, computeRects, leaves, sizesAt } from './useEditorLayout.js'
 // - 탭 내용은 닫을 때까지 살려 둔다(숨김) → 다른 탭을 봤다 와도 고치던 내용이 그대로
 // renderTab(tab, { groupId, focused, visible, onDirtyChange }) 로 탭 내용을, tabInfo(tab) → { label, icon, title } 로 탭 이름을 받는다
 export const DRAG_TAB = 'application/x-drive-tab';
-export const DRAG_FILE = 'application/x-drive-file';
+import { DRAG_FILE } from '../lib/drag.js';
+
+export { DRAG_FILE }; // 드라이브 파일 끌기 (가운데 칸에 놓으면 열기, 채팅방에 놓으면 공유) — 정의는 lib/drag.js 한 곳
 // 끌어다 놓을 때 칸 끝 → 그쪽에 새 칸 (안내 글자)
 const SIDES = { right: '오른쪽에 나누기', left: '왼쪽에 나누기', down: '아래에 나누기', up: '위에 나누기' };
 
