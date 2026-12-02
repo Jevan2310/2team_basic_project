@@ -1,0 +1,243 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../auth/useAuth.js';
+import { api } from '../lib/api.js';
+import MessageList from '../components/messages/MessageList.jsx';
+import MessageInput from '../components/messages/MessageInput.jsx';
+import ReadersDialog from '../components/messages/ReadersDialog.jsx';
+import Dialog from '../components/common/Dialog.jsx';
+import PersonRow from '../components/users/PersonRow.jsx';
+import ShareFileDialog from './ShareFileDialog.jsx';
+import { useRoomMessages } from './useRoomMessages.js';
+import { DRAG_FILE, DRAG_FOLDER, dragKindOf } from '../lib/drag.js';
+import CardComposer from '../workspace/CardComposer.jsx';
+import { SLASH_COMMANDS, buildCard } from '../workspace/cards.js';
+import { useDemo } from '../workspace/demoData.js';
+
+// 채팅 팝업 안의 대화 화면. 방이 바뀌면 부모가 key 를 바꿔 화면 상태를 처음부터 새로 만든다.
+// 데이터(불러오기·실시간·읽음·보내기)는 useRoomMessages 가 맡고, 여기서는 그리기와 창·안내만.
+// onBack: 방 목록으로, onMinimize: 팝업 내리기
+// embedded (초안): 메인(메신저) 화면 가운데에 그릴 때 — ← · — 버튼 대신 headerExtra(📁 드라이브 등)를 둔다
+export default function ChatRoom({ id, onBack, onMinimize, embedded = false, headerExtra = null }) {
+  const { user, token } = useAuth();
+  const {
+    room,
+    members,
+    messages,
+    hasMore,
+    newAfterId,
+    loadingOlder,
+    error,
+    connected,
+    botTyping,
+    unreadCountOf,
+    readersOf: readersFor,
+    send: sendMessage,
+    shareFile,
+    shareFolder,
+    sendCard,
+    react,
+    remove,
+    edit,
+    loadOlder: fetchOlder,
+    leave,
+  } = useRoomMessages(id, { onGone: onBack });
+  const [showMembers, setShowMembers] = useState(false);
+  const [readersOf, setReadersOf] = useState(null); // 읽음 확인 창을 연 메시지
+  const [notice, setNotice] = useState(''); // 수정·삭제·반응 실패 안내
+  const readers = useMemo(() => (readersOf ? readersFor(readersOf) : null), [readersOf, readersFor]);
+
+  // 봇 1:1 방 (12단계): 나가기·참여자 없음. AI 키가 없으면 "찾은 문서만" 안내
+  const isBotRoom = room?.type === 'bot';
+  const [botStatus, setBotStatus] = useState(null);
+  useEffect(() => {
+    if (!isBotRoom) return;
+    let cancelled = false;
+    api('/bot/status', { token })
+      .then((s) => !cancelled && setBotStatus(s))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isBotRoom, token]);
+
+  // 메시지 메뉴(수정·삭제·반응)가 쓰는 것들. 결과는 서버가 message:updated 로도 보내지만, 내 화면은 ack 로 바로 반영
+  const messageCtx = useMemo(() => {
+    const byId = new Map(members.map((m) => [m.id, m.nickname]));
+    const tell = (result) => setNotice(result.ok ? '' : result.message);
+    return {
+      myId: user.id,
+      nameOf: (userId) => byId.get(userId) ?? '나간 사람',
+      onReact: async (message, emoji) => tell(await react(message, emoji)),
+      onDelete: async (message) => tell(await remove(message)),
+      onEdit: edit, // 결과는 수정칸이 보여 줌
+      onShowReaders: setReadersOf,
+    };
+  }, [members, user.id, react, remove, edit]);
+
+  // 파일 공유 (11단계): 드라이브 파일을 카드 메시지로
+  const [sharing, setSharing] = useState(null); // null 또는 { mode: 'pick' | 'upload', files }
+
+  // "/" 명령 (초안): 휴가·회의실·주간보고·공지 카드 만들기 창
+  const demo = useDemo();
+  const [composer, setComposer] = useState(null);
+  const submitCard = async (values) => {
+    const result = await sendCard(buildCard(composer, values, user));
+    if (result.ok) demo?.apply(composer, values, user);
+    return result;
+  };
+  const [dropHint, setDropHint] = useState(null); // 끌고 들어온 것: 'drive' | 'files'
+
+  // 끌어다 놓기: 드라이브 파일 → 바로 카드로 공유, 컴퓨터 파일 → 올릴 폴더를 고르는 창 (그 파일이 담긴 채로)
+  const dropProps = {
+    onDragOver: (e) => {
+      const kind = dragKindOf(e);
+      if (!kind) return;
+      e.preventDefault();
+      e.stopPropagation(); // 뒤의 드라이브 화면이 "이 폴더에 올리기"로 받지 않게
+      e.dataTransfer.dropEffect = 'copy';
+      if (dropHint !== kind) setDropHint(kind);
+    },
+    onDragLeave: (e) => {
+      if (!e.currentTarget.contains(e.relatedTarget)) setDropHint(null);
+    },
+    onDrop: async (e) => {
+      const kind = dragKindOf(e);
+      if (!kind) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setDropHint(null);
+      if (kind === 'files') {
+        const files = [...e.dataTransfer.files];
+        if (files.length) setSharing({ mode: 'upload', files });
+        return;
+      }
+      let data = null;
+      try {
+        data = JSON.parse(e.dataTransfer.getData(kind === 'folder' ? DRAG_FOLDER : DRAG_FILE));
+      } catch {
+        // 모양이 다르면 무시
+      }
+      if (kind === 'folder') {
+        if (!Number.isInteger(data?.folderId)) return;
+        const result = await shareFolder(data.folderId);
+        if (!result.ok) setNotice(result.message);
+        return;
+      }
+      if (!Number.isInteger(data?.fileId)) return;
+      const result = await shareFile(data.fileId);
+      if (!result.ok) setNotice(result.message);
+    },
+  };
+
+  // 1. 실패해도 방 화면은 그대로 두고 짧게 안내 → 버튼을 다시 누르면 됨
+  const loadOlder = async () => {
+    const result = await fetchOlder();
+    if (!result.ok) setNotice(`이전 대화를 불러오지 못했어요. 다시 눌러 주세요. (${result.message})`);
+  };
+
+  // 2. 나가기는 한 번 묻고 진행 (— 버튼 바로 옆이라 잘못 누르기 쉬움)
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const onLeave = async () => {
+    setConfirmLeave(false);
+    const result = await leave();
+    if (result.ok) onBack();
+    else setNotice(`나가지 못했어요. (${result.message})`);
+  };
+
+  if (error) {
+    return (
+      <div className="no-room">
+        <button type="button" className="widget-icon-button no-room-close" onClick={onMinimize} aria-label="채팅 창 내리기">—</button>
+        <p className="form-error">{error}</p>
+        <button type="button" className="link-button" onClick={onBack}>← 채팅방 목록</button>
+      </div>
+    );
+  }
+  if (!room) return <div className="no-room">불러오는 중…</div>;
+
+  return (
+    <div className="chat-room" {...dropProps}>
+      {dropHint && (
+        <div className="chat-drop-overlay" aria-hidden="true">
+          <span>
+            {dropHint === 'drive'
+              ? '📎 여기에 놓으면 이 방에 공유해요'
+              : dropHint === 'folder'
+                ? '📁 여기에 놓으면 폴더 카드로 공유해요'
+                : '⬆ 여기에 놓으면 올릴 폴더를 고른 뒤 공유해요'}
+          </span>
+        </div>
+      )}
+      <header className="room-header">
+        {!embedded && <button type="button" className="back-link" onClick={onBack} aria-label="채팅방 목록으로">←</button>}
+        <h1>{isBotRoom ? room.name : `# ${room.name}`}</h1>
+        {!isBotRoom && (
+          <>
+            <button type="button" className="link-button" onClick={() => setShowMembers((v) => !v)} aria-expanded={showMembers}>
+              👥 {members.length}
+            </button>
+            <button type="button" className="link-button danger" onClick={() => setConfirmLeave(true)}>나가기</button>
+          </>
+        )}
+        {headerExtra}
+        {!embedded && <button type="button" className="widget-icon-button" onClick={onMinimize} aria-label="채팅 창 내리기">—</button>}
+      </header>
+
+      {/* 참여자 목록: 항상 그려 두고 높이만 0 ↔ 내용 높이로 바꿔서 열고 닫을 때 부드럽게 미끄러지게 */}
+      <div className={`members-drawer ${showMembers ? 'open' : ''}`} inert={!showMembers}>
+        <div className="members-drawer-inner">
+          <section className="members person-list" aria-label="참여자">
+            {members.map((m) => (
+              <PersonRow key={m.id} user={m} size={32} />
+            ))}
+          </section>
+        </div>
+      </div>
+
+      {!connected && <p className="conn-warning">연결이 끊겼어요. 다시 연결하는 중…</p>}
+
+      <MessageList
+        messages={messages}
+        newAfterId={newAfterId}
+        hasMore={hasMore}
+        loadingOlder={loadingOlder}
+        onLoadOlder={loadOlder}
+        unreadCountOf={unreadCountOf}
+        ctx={messageCtx}
+      />
+      {notice && (
+        <p className="conn-warning" role="alert">
+          {notice} <button type="button" className="link-button" onClick={() => setNotice('')}>닫기</button>
+        </p>
+      )}
+      {isBotRoom && botStatus && !botStatus.ai && (
+        <p className="bot-status-note">AI 키가 아직 없어 찾은 문서만 보여 줘요. (서버 .env 의 ANTHROPIC_API_KEY)</p>
+      )}
+      {botTyping && <p className="bot-typing" role="status">🤖 봇이 문서를 찾아 답을 만드는 중…</p>}
+      <MessageInput
+        onSend={sendMessage}
+        disabled={!connected}
+        onAttach={() => setSharing({ mode: 'pick', files: [] })}
+        placeholder={isBotRoom ? '봇에게 질문하기' : '메시지 입력 ( / 명령 · @봇 질문)'}
+        commands={isBotRoom ? [] : SLASH_COMMANDS}
+        onCommand={setComposer}
+      />
+      {composer && <CardComposer kind={composer} onSubmit={submitCard} onClose={() => setComposer(null)} />}
+      {sharing && <ShareFileDialog initialMode={sharing.mode} initialFiles={sharing.files} onShare={shareFile} onClose={() => setSharing(null)} />}
+      {readers && <ReadersDialog readers={readers} onClose={() => setReadersOf(null)} />}
+      {confirmLeave && (
+        <Dialog title="채팅방 나가기" onClose={() => setConfirmLeave(false)}>
+          <p>
+            <strong>{room.name}</strong>에서 나갈까요?
+            <br />
+            <span className="muted">나가면 이 방의 새 메시지를 받지 않아요. 목록에서 다시 들어올 수 있어요.</span>
+          </p>
+          <div className="dialog-buttons">
+            <button type="button" onClick={() => setConfirmLeave(false)}>취소</button>
+            <button type="button" className="danger-fill" onClick={onLeave}>나가기</button>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,119 @@
+import { useState } from 'react';
+
+// Enter = 보내기, Shift+Enter 줄바꿈. onAttach: 📎 (파일 공유 창 열기)
+// commands (초안): "/" 로 시작하면 위에 명령 목록 → 고르면 onCommand(id) (휴가 신청·회의실 예약 등 카드 만들기 창)
+//   insert 가 있는 명령은 입력칸에 그 글을 넣어 준다 (예: "@봇 ")
+export default function MessageInput({ onSend, disabled, onAttach, placeholder = '메시지 입력', commands = [], onCommand }) {
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [active, setActive] = useState(0); // 명령 목록에서 고른 줄
+
+  // "/휴" 처럼 / 로 시작하고 띄어쓰기가 없을 때만 명령 목록
+  const query = text.startsWith('/') && !/\s/.test(text) ? text.slice(1) : null;
+  const matches = query === null ? [] : commands.filter((c) => c.cmd.slice(1).startsWith(query) || c.label.includes(query));
+  const showMenu = matches.length > 0;
+
+  const pick = (c) => {
+    setActive(0);
+    if (c.insert) {
+      setText(c.insert);
+      return;
+    }
+    setText('');
+    onCommand?.(c.id);
+  };
+
+  // 3. 보내는 순간 입력칸을 비우고(그동안 새로 쓰는 글은 그대로 남음), 실패하면 보낸 글을 되돌려 놓는다
+  const send = async () => {
+    const content = text.trim();
+    if (!content || sending) return;
+    setSending(true);
+    setError('');
+    setText('');
+    const result = await onSend(content);
+    setSending(false);
+    if (!result.ok) {
+      setError(result.message);
+      setText((typed) => (typed ? typed : content)); // 그사이 새로 쓴 게 없으면 보낸 글 복구
+    }
+  };
+
+  const onKeyDown = (e) => {
+    // 한글 입력 중(조합 중) Enter는 글자 확정용이라 무시.
+    // Safari 는 조합을 끝내는 Enter 에서 isComposing 이 false 라 keyCode 229 로 한 번 더 확인
+    const composing = e.nativeEvent.isComposing || e.keyCode === 229;
+    if (showMenu && !composing) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const step = e.key === 'ArrowDown' ? 1 : -1;
+        setActive((i) => (i + step + matches.length) % matches.length);
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        pick(matches[Math.min(active, matches.length - 1)]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setText('');
+        return;
+      }
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !composing) {
+      e.preventDefault();
+      send();
+    }
+  };
+
+  return (
+    <div className="msg-input">
+      {error && <p className="form-error">{error}</p>}
+      {showMenu && (
+        <ul className="slash-menu" role="listbox" aria-label="명령">
+          {matches.map((c, i) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={i === active}
+                className={i === active ? 'active' : ''}
+                onMouseDown={(e) => e.preventDefault()} // 입력칸 포커스 유지
+                onClick={() => pick(c)}
+              >
+                <span className="slash-icon" aria-hidden="true">{c.icon}</span>
+                <span className="slash-cmd">{c.cmd}</span>
+                <span className="slash-desc">{c.desc}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="msg-input-row">
+        {onAttach && (
+          <button type="button" className="msg-attach" onClick={onAttach} disabled={disabled} title="드라이브 파일 공유" aria-label="파일 공유">
+            📎
+          </button>
+        )}
+        <textarea
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setActive(0);
+          }}
+          onKeyDown={onKeyDown}
+          placeholder={disabled ? '연결 중…' : placeholder}
+          title="Enter 보내기, Shift+Enter 줄바꿈, / 명령"
+          rows={1}
+          maxLength={2000}
+          disabled={disabled}
+          aria-label="메시지 입력"
+        />
+        <button type="button" onClick={send} disabled={disabled || sending || !text.trim()}>
+          보내기
+        </button>
+      </div>
+    </div>
+  );
+}
