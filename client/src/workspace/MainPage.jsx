@@ -1,0 +1,110 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import ChatRoom from '../chat/ChatRoom.jsx';
+import { useChatWidget } from '../chat/useChatWidget.js';
+import Sidebar from './Sidebar.jsx';
+import { MENUS } from './menus.js';
+import Home from './Home.jsx';
+import DrivePanel from './DrivePanel.jsx';
+import RoomInfo from './RoomInfo.jsx';
+import { NoticePage, ApprovalPage, MeetingPage, CalendarPage, ReportPage, RequestPage } from './FeaturePages.jsx';
+import { useRooms } from './useRooms.js';
+import './workspace.css';
+
+// 메인 페이지 = 메신저 (초안, TeamTalk 시안 구조): 왼쪽 메뉴 · 가운데 (오늘 / 채널 대화 / 업무 메뉴) · 오른쪽 패널
+//   /            오늘 (홈 대시보드)
+//   /rooms/:id   채널 대화 + 오른쪽 정보·📁 드라이브 패널
+//   /w/:menu     업무 메뉴 (시연)
+// 폴더 관리·편집기는 /drive 페이지 (거기서는 채팅이 오른쪽 아래 💬)
+const PAGES = { notice: NoticePage, approval: ApprovalPage, meeting: MeetingPage, calendar: CalendarPage, report: ReportPage, request: RequestPage };
+
+export default function MainPage() {
+  const { roomId: roomParam, menu } = useParams();
+  const roomId = roomParam ? Number(roomParam) : null;
+  const navigate = useNavigate();
+  const roomsApi = useRooms();
+  const { setInlineRoomId } = useChatWidget();
+  const [panel, setPanel] = useState('drive'); // 대화 오른쪽 패널: 'info' | 'drive' | null(닫힘)
+  const [navOpen, setNavOpen] = useState(false); // 휴대폰: 왼쪽 메뉴 열림
+  const [toastText, setToastText] = useState('');
+  const timer = useRef(null);
+
+  // 가운데에 떠 있는 방 → 알림·안 읽은 수 계산에서 "보고 있는 방"
+  useEffect(() => {
+    setInlineRoomId(roomId);
+    if (roomId) roomsApi.markJoined(roomId);
+    return () => setInlineRoomId(null);
+  }, [roomId, setInlineRoomId, roomsApi.markJoined]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toast = useCallback((text) => {
+    setToastText(text);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setToastText(''), 2600);
+  }, []);
+  const onProto = useCallback((name) => toast(`🚧 "${name}" — 화면만 있는 다음 단계 기능이에요`), [toast]);
+
+  const joinedChannels = roomsApi.rooms.filter((r) => r.joined && r.type !== 'bot');
+  const room = roomsApi.rooms.find((r) => r.id === roomId);
+  const isBot = room?.type === 'bot';
+  const Page = menu ? PAGES[menu] : null;
+  const menuLabel = MENUS.find((m) => m.key === menu)?.label;
+
+  let center;
+  if (roomId) {
+    const extra = !isBot && (
+      <span className="tt-room-tools">
+        <button type="button" className={panel === 'info' ? 'active' : ''} onClick={() => setPanel(panel === 'info' ? null : 'info')} aria-pressed={panel === 'info'}>
+          ℹ️ 정보
+        </button>
+        <button type="button" className={panel === 'drive' ? 'active' : ''} onClick={() => setPanel(panel === 'drive' ? null : 'drive')} aria-pressed={panel === 'drive'}>
+          📁 드라이브
+        </button>
+      </span>
+    );
+    center = (
+      <div className="tt-chat">
+        <ChatRoom key={roomId} id={roomId} embedded headerExtra={extra} onBack={() => navigate('/')} onMinimize={() => navigate('/')} />
+        {/* 물풍선: 패널이 닫혀 있을 때 대화 오른쪽 아래에 떠 있다 → 누르면 드라이브 패널이 옆에 붙어 열림 (메시지를 가리지 않음) */}
+        {!isBot && !panel && (
+          <button type="button" className="tt-bubble" onClick={() => setPanel('drive')} title="드라이브 열기 — 파일·폴더를 끌어다 공유">
+            📁
+          </button>
+        )}
+      </div>
+    );
+  } else if (Page) {
+    center = <Page rooms={joinedChannels} toast={toast} />;
+  } else if (menu) {
+    center = <p className="tt-page muted">없는 메뉴예요.</p>;
+  } else {
+    center = <Home rooms={roomsApi.rooms} />;
+  }
+
+  return (
+    <div className={`tt-app ${roomId && panel && !isBot ? 'with-panel' : ''}`}>
+      <button type="button" className="tt-nav-toggle" onClick={() => setNavOpen(true)} aria-label="메뉴 열기">
+        ☰ {room ? `# ${room.name}` : (menuLabel ?? '오늘')}
+      </button>
+      {navOpen && <div className="tt-scrim" onClick={() => setNavOpen(false)} />}
+      <Sidebar roomsApi={roomsApi} onProto={onProto} open={navOpen} onClose={() => setNavOpen(false)} />
+      <main className="tt-main">{center}</main>
+      {roomId && panel && !isBot && (
+        <aside className="tt-panel" aria-label={panel === 'drive' ? '드라이브' : '채널 정보'}>
+          <header>
+            <div className="tt-tabs small">
+              <button type="button" className={panel === 'info' ? 'active' : ''} onClick={() => setPanel('info')}>ℹ️ 정보</button>
+              <button type="button" className={panel === 'drive' ? 'active' : ''} onClick={() => setPanel('drive')}>📁 드라이브</button>
+            </div>
+            <button type="button" className="tt-icon-btn" onClick={() => setPanel(null)} aria-label="패널 닫기">✕</button>
+          </header>
+          {panel === 'drive' ? <DrivePanel roomId={roomId} roomName={room?.name ?? ''} /> : <RoomInfo roomId={roomId} />}
+        </aside>
+      )}
+      {toastText && (
+        <div className="tt-toast" role="status">
+          {toastText}
+        </div>
+      )}
+    </div>
+  );
+}

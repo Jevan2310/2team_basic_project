@@ -1,0 +1,260 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../lib/api.js';
+import { socket, useSocketConnected, emitAck } from '../lib/socket.js';
+import { useAuth } from '../auth/useAuth.js';
+
+// 같은 id는 한 번만, id 순서대로 (소켓으로 온 것과 API로 받은 것이 겹칠 수 있음)
+export function mergeMessages(...lists) {
+  const byId = new Map();
+  lists.flat().forEach((m) => byId.set(m.id, m));
+  return [...byId.values()].sort((a, b) => a.id - b.id);
+}
+
+// 채팅방 하나의 데이터: 들어가기 · 최근/이전 대화 불러오기 · 실시간 듣기 · 다시 연결 · 읽음 보고 · 보내기/바꾸기.
+// 화면(ChatRoom)은 이 값을 그리기만 한다. 12단계 봇 메시지도 같은 message:new 로 들어와 여기서 합쳐진다.
+// onGone: 방이 없어졌을 때(404) 부를 함수 (팝업은 방 목록으로 돌아감)
+// 보내기·바꾸기·불러오기는 모두 { ok, message } 를 돌려준다 (실패 안내는 화면이 정함)
+export function useRoomMessages(id, { onGone }) {
+  const { token } = useAuth();
+  const connected = useSocketConnected();
+  const [room, setRoom] = useState(null);
+  const [members, setMembers] = useState([]);
+  const [messages, setMessages] = useState([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [newAfterId, setNewAfterId] = useState(null); // 이 id 뒤로 온 메시지는 슬라이드 효과
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [error, setError] = useState('');
+  const [botTyping, setBotTyping] = useState(false); // 12단계: 봇이 답을 만드는 중
+
+  // 다시 연결됐을 때 "여기 뒤로 온 것"을 받아 오는 기준 (onConnect 안에서 최신 값을 쓰려고 ref)
+  const lastIdRef = useRef(0);
+  useEffect(() => {
+    lastIdRef.current = messages.at(-1)?.id ?? 0;
+  }, [messages]);
+
+  // 방에 들어오면: 참여 → 소켓 방 입장 → 방 정보·참여자·최근 메시지
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        await api(`/rooms/${id}/join`, { method: 'POST', token });
+        if (cancelled) return; // 그사이 다른 방으로 옮겼으면 이 방 소켓 그룹에 들어가지 않음
+        if (socket.connected) await emitAck('room:join', { roomId: id });
+        const [detail, history] = await Promise.all([
+          api(`/rooms/${id}`, { token }),
+          api(`/rooms/${id}/messages`, { token }),
+        ]);
+        if (cancelled) return;
+        setRoom(detail.room);
+        setMembers(detail.members);
+        setMessages((prev) => mergeMessages(history.messages, prev));
+        setNewAfterId(history.messages.at(-1)?.id ?? 0);
+        setHasMore(history.hasMore);
+      } catch (err) {
+        if (cancelled) return;
+        // 팝업이 기억하던 방이 지워졌거나 없으면 오류 화면 대신 방 목록으로
+        if (err.status === 404) return onGone();
+        setError(err.message);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      socket.emit('room:leave', { roomId: id });
+    };
+  }, [id, token, onGone]);
+
+  // 실시간: 새 메시지, 메시지 변경(수정·삭제·반응), 참여자 변화, 소켓 재연결 (연결 상태 표시는 useSocketConnected)
+  useEffect(() => {
+    // 새 메시지든 바뀐 메시지든 같은 id 는 새것으로 바꿔 끼우면 된다
+    const onNew = (message) => {
+      if (message.roomId === id) setMessages((prev) => mergeMessages(prev, [message]));
+    };
+    const onMembers = ({ roomId: changedId, change, user: who }) => {
+      if (changedId !== id) return;
+      setMembers((prev) =>
+        change === 'join'
+          ? prev.some((m) => m.id === who.id)
+            ? prev
+            : [...prev, { ...who, lastReadMessageId: who.lastReadMessageId ?? 0 }] // 서버가 알려 준 실제 책갈피 (들어온 순간의 마지막 메시지)
+          : prev.filter((m) => m.id !== who.id),
+      );
+    };
+    // 누가 어디까지 읽었는지 바뀜 → 메시지 옆 숫자 다시 계산
+    const onReadUpdate = ({ roomId: changedId, userId, lastReadMessageId }) => {
+      if (changedId !== id) return;
+      setMembers((prev) => prev.map((m) => (m.id === userId ? { ...m, lastReadMessageId } : m)));
+    };
+    // 끊겼다 다시 연결되면: 방에 다시 들어가고, 마지막으로 받은 메시지 "뒤로" 온 것을 빈틈없이 받아 온다
+    // (예전에는 최근 50개만 받아서, 그사이 50개 넘게 오면 중간이 비었다)
+    const onConnect = async () => {
+      await emitAck('room:join', { roomId: id });
+      api(`/rooms/${id}`, { token }).then((d) => setMembers(d.members)).catch(() => {}); // 읽음 숫자도 최신으로
+      let cursor = lastIdRef.current;
+      const caught = [];
+      for (let page = 0; cursor && page < 10; page++) {
+        const res = await api(`/rooms/${id}/messages?after=${cursor}&limit=100`, { token }).catch(() => null);
+        if (!res) return;
+        caught.push(...res.messages);
+        if (!res.hasMore) {
+          // 끊긴 사이 수정·삭제·반응도 반영되게 최근 대화도 한 번 더 받아 합친다
+          const latest = await api(`/rooms/${id}/messages`, { token }).catch(() => null);
+          setMessages((prev) => mergeMessages(prev, caught, latest?.messages ?? []));
+          return;
+        }
+        cursor = res.messages.at(-1).id;
+      }
+      // 1000개 넘게 밀렸으면(또는 받은 게 없었으면) 최근 대화로 새로 시작 → 중간이 빈 채로 남지 않게
+      const latest = await api(`/rooms/${id}/messages`, { token }).catch(() => null);
+      if (latest) {
+        setMessages(latest.messages);
+        setHasMore(latest.hasMore);
+      }
+    };
+
+    // 누가 프로필(이름·부서·사진)을 바꿨으면 참여자 목록과 메시지의 보낸 사람 정보를 바꿔 끼운다
+    const onUserUpdated = (changed) => {
+      setMembers((prev) => prev.map((m) => (m.id === changed.id ? { ...m, ...changed } : m)));
+      setMessages((prev) =>
+        prev.some((m) => m.user?.id === changed.id)
+          ? prev.map((m) => (m.user?.id === changed.id ? { ...m, user: { ...m.user, ...changed } } : m))
+          : prev,
+      );
+    };
+
+    // 봇이 답을 만드는 중 (답 메시지가 오면 서버가 false 를 보냄. 연결이 끊기면 꺼 둠)
+    const onBotTyping = ({ roomId: changedId, typing }) => {
+      if (changedId === id) setBotTyping(Boolean(typing));
+    };
+    const onDisconnect = () => setBotTyping(false);
+
+    socket.on('message:new', onNew);
+    socket.on('bot:typing', onBotTyping);
+    socket.on('disconnect', onDisconnect);
+    socket.on('user:updated', onUserUpdated);
+    socket.on('message:updated', onNew);
+    socket.on('room:members', onMembers);
+    socket.on('read:update', onReadUpdate);
+    socket.on('connect', onConnect);
+    return () => {
+      socket.off('message:new', onNew);
+      socket.off('bot:typing', onBotTyping);
+      socket.off('disconnect', onDisconnect);
+      socket.off('user:updated', onUserUpdated);
+      socket.off('message:updated', onNew);
+      socket.off('room:members', onMembers);
+      socket.off('read:update', onReadUpdate);
+      socket.off('connect', onConnect);
+    };
+  }, [id, token]);
+
+  // 읽음 처리: 화면이 보이고 있으면 마지막 메시지까지 읽었다고 서버에 알린다
+  const lastId = messages.at(-1)?.id ?? null;
+  const reportedRef = useRef(0);
+  useEffect(() => {
+    if (!lastId || !connected) return;
+    const report = () => {
+      if (document.visibilityState !== 'visible' || lastId <= reportedRef.current) return;
+      reportedRef.current = lastId;
+      socket.emit('message:read', { roomId: id, messageId: lastId });
+    };
+    report();
+    document.addEventListener('visibilitychange', report);
+    return () => document.removeEventListener('visibilitychange', report);
+  }, [id, lastId, connected]);
+
+  // 메시지별 "안 읽은 사람 수" = 보낸 사람을 뺀 참여자 중 책갈피가 그 메시지보다 앞인 사람 수
+  const unreadCountOf = useMemo(() => {
+    const marks = members.map((m) => ({ id: m.id, last: m.lastReadMessageId ?? 0 }));
+    return (message) => marks.filter((m) => m.id !== message.user?.id && m.last < message.id).length;
+  }, [members]);
+
+  // 읽은 사람: 보낸 사람을 빼고, 책갈피가 그 메시지 이상인 사람.
+  // 메시지가 온 뒤에 들어온 사람은 그 메시지를 본 게 아니므로 뺀다 (joinedAt 이 메시지보다 늦은 사람)
+  const readersOf = useCallback(
+    (message) => {
+      const joinedBefore = (m) => !(m.joinedAt && m.joinedAt > message.createdAt);
+      return members.filter(
+        (m) => m.id !== message.user?.id && (m.lastReadMessageId ?? 0) >= message.id && joinedBefore(m),
+      );
+    },
+    [members],
+  );
+
+  // 소켓으로 보내고, 성공하면 돌아온 메시지를 바로 끼운다 (다른 사람에게는 서버가 message:new·updated 로 보냄)
+  const emitMessage = useCallback(async (event, data, offline = '연결이 끊겨 있어요.') => {
+    if (!socket.connected) return { ok: false, message: offline };
+    const result = await emitAck(event, data);
+    if (result.ok) setMessages((prev) => mergeMessages(prev, [result.message]));
+    return result;
+  }, []);
+
+  const send = useCallback(
+    (content) => emitMessage('message:send', { roomId: id, content }, '연결이 끊겨 있어요. 잠시 후 다시 보내 주세요.'),
+    [id, emitMessage],
+  );
+  // 파일 공유 (11단계): 드라이브 파일을 카드 메시지로
+  const shareFile = useCallback(
+    (fileId) => emitMessage('message:share-file', { roomId: id, fileId }, '연결이 끊겨 있어요. 잠시 후 다시 해 주세요.'),
+    [id, emitMessage],
+  );
+  // 폴더 공유 (초안): 폴더 카드. 업무 카드 (초안): 휴가·회의실·주간보고·공지
+  const shareFolder = useCallback(
+    (folderId) => emitMessage('message:share-folder', { roomId: id, folderId }, '연결이 끊겨 있어요. 잠시 후 다시 해 주세요.'),
+    [id, emitMessage],
+  );
+  const sendCard = useCallback(
+    (card) => emitMessage('message:send-card', { roomId: id, card }, '연결이 끊겨 있어요. 잠시 후 다시 해 주세요.'),
+    [id, emitMessage],
+  );
+  const react = useCallback((message, emoji) => emitMessage('reaction:toggle', { messageId: message.id, emoji }), [emitMessage]);
+  const remove = useCallback((message) => emitMessage('message:delete', { messageId: message.id }), [emitMessage]);
+  const edit = useCallback((message, content) => emitMessage('message:edit', { messageId: message.id, content }), [emitMessage]);
+
+  const firstId = messages[0]?.id;
+  const loadOlder = useCallback(async () => {
+    if (!firstId) return { ok: true };
+    setLoadingOlder(true);
+    try {
+      const older = await api(`/rooms/${id}/messages?before=${firstId}`, { token });
+      setMessages((prev) => mergeMessages(older.messages, prev));
+      setHasMore(older.hasMore);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, message: err.message };
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [id, token, firstId]);
+
+  const leave = useCallback(async () => {
+    try {
+      await api(`/rooms/${id}/leave`, { method: 'POST', token });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, message: err.message };
+    }
+  }, [id, token]);
+
+  return {
+    room,
+    members,
+    messages,
+    hasMore,
+    newAfterId,
+    loadingOlder,
+    error,
+    connected,
+    botTyping,
+    unreadCountOf,
+    readersOf,
+    send,
+    shareFile,
+    shareFolder,
+    sendCard,
+    react,
+    remove,
+    edit,
+    loadOlder,
+    leave,
+  };
+}

@@ -1,0 +1,93 @@
+/* [편집기 시험판 A] 가운데 큰 화면 */
+.file-viewer { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+.viewer-header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.viewer-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: min(420px, 50vw); }
+.viewer-badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--primary); color: #fff; }
+.viewer-badge.muted-badge { background: var(--border); color: inherit; }
+.viewer-status { font-size: 13px; color: var(--muted, #888); }
+.viewer-actions { margin-left: auto; display: flex; gap: 8px; }
+.viewer-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.viewer-message { padding: 24px; }
+
+.text-editor { flex: 1; width: 100%; border: none; resize: none; padding: 16px; font: 14px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface); color: inherit; outline: none; }
+.picture-viewer { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 16px; background: repeating-conic-gradient(#0000000d 0 25%, transparent 0 50%) 0 0 / 20px 20px; }
+.picture-viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.image-editor { flex: 1; min-height: 0; }
+.sheet-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sheet-host { flex: 1; min-height: 0; position: relative; }
+.doc-viewer { flex: 1; overflow: auto; background: #e9ebef; }
+.pptx-box { margin: 16px auto; }
+
+.pdf-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pdf-toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.pdf-toolbar button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.pdf-spacer { flex: 1; }
+.pdf-stage { position: relative; flex: 1; min-height: 0; background: #e9ebef; }
+.pdf-container { position: absolute; inset: 0; overflow: auto; }   /* PDF.js 는 감싸는 칸이 absolute 여야 함 */
+/* 앱의 .page(가운데 720px 칸) 규칙이 PDF 쪽(.pdfViewer .page)에 붙지 않게 → PDF.js 층의 값으로 되돌림 */
+.pdf-container .page { max-width: revert-layer; margin: revert-layer; padding: revert-layer; }
+
+/* ── 가운데 편집 영역: 칸(group) 나란히 + 탭 (VS Code 처럼) ── */
+.editor-area { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+/* 칸은 절대 위치(%) — 왼쪽·위에 이웃 칸이 있으면 그쪽에 선 */
+.editor-group-wrap { position: absolute; display: flex; min-width: 0; min-height: 0; overflow: hidden; } /* 문서 미리보기가 옆 칸으로 넘치지 않게 */
+.editor-group-wrap.has-left { border-left: 1px solid var(--border); }
+.editor-group-wrap.has-top { border-top: 1px solid var(--border); }
+.group-splitter { position: absolute; z-index: 6; touch-action: none; }
+.group-splitter.row { width: 7px; margin-left: -3px; cursor: col-resize; }
+.group-splitter.col { height: 7px; margin-top: -3px; cursor: row-resize; }
+.group-splitter:hover, .group-splitter:active { background: rgb(59 111 216 / 0.35); }
+.editor-group { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+.tab-bar { display: flex; align-items: stretch; min-height: 36px; background: #f3f4f6; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: thin; }
+.tab-bar.drop-target { background: #e4ecfb; }
+.tab-bar-fill { flex: 1; min-width: 12px; }
+.tab-bar-button { flex-shrink: 0; border: none; background: none; padding: 0 10px; font-size: 16px; color: var(--muted); cursor: pointer; }
+.tab-bar-button:hover { color: var(--text); background: #e7e9ed; }
+.tab { display: flex; align-items: center; gap: 6px; max-width: 220px; padding: 0 6px 0 12px; border-right: 1px solid var(--border); font-size: 13px; color: var(--muted); cursor: pointer; user-select: none; white-space: nowrap; animation: fade-in 0.15s ease-out; }
+.tab:hover { background: #eceef2; }
+.tab.active { background: var(--surface); color: var(--text); box-shadow: inset 0 -2px 0 transparent; }
+.editor-group.focused .tab.active { box-shadow: inset 0 2px 0 var(--primary); }
+.tab.missing .tab-label { text-decoration: line-through; }
+.tab-label { overflow: hidden; text-overflow: ellipsis; }
+.tab-close { position: relative; width: 20px; height: 20px; flex-shrink: 0; border: none; background: none; border-radius: 4px; padding: 0; color: inherit; cursor: pointer; font-size: 11px; }
+.tab-close:hover { background: #dfe2e7; }
+.tab-close .dot { display: none; font-size: 10px; }
+.tab-close .x { visibility: hidden; }
+.tab:hover .tab-close .x, .tab.active .tab-close .x { visibility: visible; }
+.tab-close.dirty .dot { display: inline; }
+.tab-close.dirty .x { display: none; }
+.tab-close.dirty:hover .dot { display: none; }
+.tab-close.dirty:hover .x { display: inline; visibility: visible; }
+.saving-shield { position: absolute; inset: 0; z-index: 4; cursor: progress; background: rgb(255 255 255 / 0.25); }
+.group-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tab-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tab-panel[hidden] { display: none; }
+.editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+.welcome { max-width: 420px; color: var(--text); }
+.welcome-icon { font-size: 44px; margin-bottom: 8px; }
+.welcome ul { text-align: left; font-size: 13px; line-height: 1.9; padding-left: 18px; }
+.drop-zone { position: absolute; inset: 6px; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--primary); border-radius: 10px; background: rgb(59 111 216 / 0.1); color: var(--primary); font-weight: 700; pointer-events: none; animation: fade-in 0.12s ease-out; z-index: 5; }
+.drop-zone.right { left: 50%; }
+.drop-zone.left { right: 50%; }
+.drop-zone.down { top: 50%; }
+.drop-zone.up { bottom: 50%; }
+
+.viewer-meta { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.viewer-banner { margin: 0; padding: 6px 12px; font-size: 13px; background: #fff6e0; border-bottom: 1px solid #f1dfae; }
+.viewer-actions button { padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font: inherit; font-size: 13px; cursor: pointer; }
+.viewer-actions button.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+.viewer-actions button:disabled { opacity: 0.5; cursor: default; }
+.no-preview { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; }
+.no-preview-icon { font-size: 52px; }
+.no-preview p { margin: 0; }
+.primary-button { margin-top: 8px; padding: 8px 16px; border: none; border-radius: 8px; background: var(--primary); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.trash-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.trash-header { display: flex; align-items: baseline; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 14px; flex-wrap: wrap; }
+
+/* 휴대폰: 칸은 지금 보는 것 하나만 (나누기 없음) */
+@media (max-width: 767px) {
+  .editor-group-wrap:not(.focused) { display: none; }
+  .editor-group-wrap { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; border: none !important; }
+  .group-splitter { display: none; }
+  .viewer-header { gap: 6px; }
+}

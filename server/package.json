@@ -1,0 +1,26 @@
+{
+  "name": "chat-server",
+  "version": "1.0.0",
+  "description": "사내 채팅 — Express + Socket.IO + MySQL",
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env src/index.js",
+    "start": "node --env-file-if-exists=.env src/index.js",
+    "seed:users": "node --env-file-if-exists=.env scripts/seed-users.js",
+    "db:migrate": "node --env-file-if-exists=.env scripts/migrate.js"
+  },
+  "type": "module",
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.8.0",
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "jszip": "3.10.2",
+    "multer": "^2.5.0",
+    "mysql2": "^3.24.6",
+    "pdfjs-dist": "6.5.438",
+    "socket.io": "^4.8.4"
+  },
+  "private": true
+}
