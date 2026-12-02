@@ -197,6 +197,15 @@ export function useRoomMessages(id, { onGone }) {
     (fileId) => emitMessage('message:share-file', { roomId: id, fileId }, '연결이 끊겨 있어요. 잠시 후 다시 해 주세요.'),
     [id, emitMessage],
   );
+  // 폴더 공유 (초안): 폴더 카드. 업무 카드 (초안): 휴가·회의실·주간보고·공지
+  const shareFolder = useCallback(
+    (folderId) => emitMessage('message:share-folder', { roomId: id, folderId }, '연결이 끊겨 있어요. 잠시 후 다시 해 주세요.'),
+    [id, emitMessage],
+  );
+  const sendCard = useCallback(
+    (card) => emitMessage('message:send-card', { roomId: id, card }, '연결이 끊겨 있어요. 잠시 후 다시 해 주세요.'),
+    [id, emitMessage],
+  );
   const react = useCallback((message, emoji) => emitMessage('reaction:toggle', { messageId: message.id, emoji }), [emitMessage]);
   const remove = useCallback((message) => emitMessage('message:delete', { messageId: message.id }), [emitMessage]);
   const edit = useCallback((message, content) => emitMessage('message:edit', { messageId: message.id, content }), [emitMessage]);
@@ -240,6 +249,8 @@ export function useRoomMessages(id, { onGone }) {
     readersOf,
     send,
     shareFile,
+    shareFolder,
+    sendCard,
     react,
     remove,
     edit,

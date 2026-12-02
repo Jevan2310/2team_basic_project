@@ -9,11 +9,26 @@ import {
   REACTION_EMOJIS,
 } from '../modules/messages/messages.service.js';
 import { toId } from '../lib/validate.js';
-import { findFile } from '../modules/drive/drive.service.js';
+import { findFile, getContents } from '../modules/drive/drive.service.js';
 import { isQuestionFor, handleQuestion } from '../modules/bot/bot.service.js';
 
 // 방 하나 = 소켓 그룹 하나 ("room:3"). 그룹에 들어간 소켓에게만 그 방 메시지가 간다.
 const roomKey = (roomId) => `room:${roomId}`;
+
+// 업무 카드 (초안): 휴가 신청·회의실 예약·주간보고·공지를 채팅에 카드로 남긴다.
+// 결재·예약 자체는 아직 화면만 있는 기능이라, 카드는 "무엇을 했는지" 기록만 한다 (metadata 에 내용).
+const CARD_KINDS = { vacation: '🌴', meeting: '🏢', report: '📝', notice: '📢', approval: '✍️', request: '📨' };
+function cleanCard(card) {
+  if (!card || typeof card !== 'object' || !CARD_KINDS[card.kind]) return null;
+  const str = (v, max) => String(v ?? '').trim().slice(0, max);
+  const title = str(card.title, 60);
+  if (!title) return null;
+  const fields = (Array.isArray(card.fields) ? card.fields : [])
+    .slice(0, 8)
+    .map((f) => (Array.isArray(f) ? [str(f[0], 20), str(f[1], 200)] : null))
+    .filter((f) => f && f[0] && f[1]);
+  return { kind: card.kind, title, fields, note: str(card.note, 300) };
+}
 
 // ack: 화면이 emit 할 때 넘긴 콜백. 처리 결과를 그 사람에게만 돌려준다.
 function reply(ack, data) {
@@ -31,7 +46,7 @@ export function registerChatHandlers(io, socket) {
     const message = await findMessage(id);
     if (!message) return { error: '메시지를 찾을 수 없어요.' };
     if (!(await isMember(message.roomId, user.id))) return { error: '참여한 방이 아니에요.' };
-    const allowed = edit ? ['text'] : ['text', 'file', 'bot']; // 봇 답에도 반응은 남길 수 있음 (삭제는 내 글만이라 안 됨)
+    const allowed = edit ? ['text'] : ['text', 'file', 'bot', 'folder', 'card']; // 봇 답에도 반응은 남길 수 있음 (삭제는 내 글만이라 안 됨)
     if (!allowed.includes(message.type) || message.deletedAt) return { error: '이 메시지는 바꿀 수 없어요.' };
     if (mineOnly && message.user?.id !== user.id) return { error: '내가 보낸 메시지만 바꿀 수 있어요.' };
     return { message };
@@ -41,6 +56,18 @@ export function registerChatHandlers(io, socket) {
   function broadcastUpdated(message, ack) {
     io.to(roomKey(message.roomId)).emit('message:updated', message);
     reply(ack, { ok: true, message });
+  }
+
+  // 새 메시지를 방에 알리기: 방 전체에 message:new, 보낸 사람 읽음, 다른 참여자에게 알림
+  async function announce(roomId, message, ack) {
+    io.to(roomKey(roomId)).emit('message:new', message);
+    reply(ack, { ok: true, message });
+    if (await markRead(roomId, user.id, message.id)) {
+      io.to(roomKey(roomId)).emit('read:update', { roomId, userId: user.id, lastReadMessageId: message.id });
+    }
+    const room = await findRoom(roomId);
+    const others = (await listMemberIds(roomId)).filter((uid) => uid !== user.id).map((uid) => `user:${uid}`);
+    if (others.length) io.to(others).emit('notify:message', { roomId, roomName: room.name, message });
   }
 
   // 방 화면을 열 때: 참여자인지 확인하고 소켓 그룹에 넣기
@@ -127,17 +154,45 @@ export function registerChatHandlers(io, socket) {
         return reply(ack, { ok: false, message: '볼 수 없는 파일은 공유할 수 없어요.' });
       }
       const message = await saveMessage({ roomId: id, userId: user.id, type: 'file', content: '📎 파일을 공유했어요', metadata: { fileId: fid } });
-      io.to(roomKey(id)).emit('message:new', message);
-      reply(ack, { ok: true, message });
-      if (await markRead(id, user.id, message.id)) {
-        io.to(roomKey(id)).emit('read:update', { roomId: id, userId: user.id, lastReadMessageId: message.id });
-      }
-      const room = await findRoom(id);
-      const others = (await listMemberIds(id)).filter((uid) => uid !== user.id).map((uid) => `user:${uid}`);
-      if (others.length) io.to(others).emit('notify:message', { roomId: id, roomName: room.name, message });
+      await announce(id, message, ack);
     } catch (err) {
       console.error(err);
       reply(ack, { ok: false, message: '파일을 공유하지 못했어요.' });
+    }
+  });
+
+  // 폴더 공유 (초안): 파일 카드와 같은 원칙 — 메시지에는 폴더 id 만, 이름·내용은 보는 사람 권한으로 다시 확인
+  socket.on('message:share-folder', async ({ roomId, folderId } = {}, ack) => {
+    try {
+      const id = toId(roomId);
+      const fid = toId(folderId);
+      if (!id || !(await isMember(id, user.id))) return reply(ack, { ok: false, message: '참여한 방이 아니에요.' });
+      if (!fid) return reply(ack, { ok: false, message: '잘못된 폴더예요.' });
+      try {
+        await getContents(user, fid); // 볼 수 없으면 오류
+      } catch {
+        return reply(ack, { ok: false, message: '볼 수 없는 폴더는 공유할 수 없어요.' });
+      }
+      const message = await saveMessage({ roomId: id, userId: user.id, type: 'folder', content: '📁 폴더를 공유했어요', metadata: { folderId: fid } });
+      await announce(id, message, ack);
+    } catch (err) {
+      console.error(err);
+      reply(ack, { ok: false, message: '폴더를 공유하지 못했어요.' });
+    }
+  });
+
+  // 업무 카드 보내기 (초안): 슬래시 명령·업무 메뉴에서 만든 카드
+  socket.on('message:send-card', async ({ roomId, card } = {}, ack) => {
+    try {
+      const id = toId(roomId);
+      if (!id || !(await isMember(id, user.id))) return reply(ack, { ok: false, message: '참여한 방이 아니에요.' });
+      const clean = cleanCard(card);
+      if (!clean) return reply(ack, { ok: false, message: '카드 내용이 올바르지 않아요.' });
+      const message = await saveMessage({ roomId: id, userId: user.id, type: 'card', content: `${CARD_KINDS[clean.kind]} ${clean.title}`, metadata: clean });
+      await announce(id, message, ack);
+    } catch (err) {
+      console.error(err);
+      reply(ack, { ok: false, message: '카드를 보내지 못했어요.' });
     }
   });
 

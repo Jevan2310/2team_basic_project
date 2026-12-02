@@ -33,6 +33,8 @@ function save(userId, state) {
 // 로그인한 사람이 바뀌면 main.jsx 에서 key 가 바뀌어 이 상태가 통째로 새로 만들어진다
 export function ChatWidgetProvider({ userId, children }) {
   const [state, setState] = useState(() => readSaved(userId));
+  // 메인(메신저) 화면 가운데에 떠 있는 방 — 팝업과 별개. 알림·읽음 판단에 같이 쓴다
+  const [inlineRoomId, setInlineRoomId] = useState(null);
 
   const update = useCallback(
     (fn) => {
@@ -57,14 +59,15 @@ export function ChatWidgetProvider({ userId, children }) {
       phase: state.phase,
       isOpen: state.phase === 'open',
       roomId: state.roomId,
-      activeRoomId: state.phase === 'open' ? state.roomId : null, // 지금 화면에 떠 있는 방 (알림·읽음 판단용)
+      activeRoomId: inlineRoomId ?? (state.phase === 'open' ? state.roomId : null), // 지금 화면에 떠 있는 방 (알림·읽음 판단용)
+      setInlineRoomId,
       open,
       close,
       finishClose,
       showRoom,
       showList,
     }),
-    [state, open, close, finishClose, showRoom, showList],
+    [state, inlineRoomId, open, close, finishClose, showRoom, showList],
   );
   return <ChatWidgetContext.Provider value={value}>{children}</ChatWidgetContext.Provider>;
 }

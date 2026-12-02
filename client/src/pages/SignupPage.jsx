@@ -26,7 +26,7 @@ export default function SignupPage() {
     try {
       const { passwordCheck: _, ...body } = form;
       await signup({ ...body, username: body.username.trim(), department: body.department || null });
-      navigate('/drive', { replace: true });
+      navigate('/', { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {

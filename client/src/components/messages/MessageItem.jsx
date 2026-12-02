@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import Avatar from '../users/Avatar.jsx';
 import FileCard from './FileCard.jsx';
+import FolderCard from './FolderCard.jsx';
+import WorkCard from './WorkCard.jsx';
 
 // 메시지 종류(type)마다 그리는 컴포넌트를 고른다.
 // 새 종류(예: 챗봇 bot, 휴가 vacation)를 추가하려면 컴포넌트를 만들고 아래 표에 한 줄 추가한다.
@@ -163,6 +165,16 @@ function FileMessage(props) {
   return <TextMessage {...props} body={<FileCard fileId={props.message.metadata?.fileId} />} />;
 }
 
+// 폴더 카드 (초안): 파일 카드처럼 보는 사람 권한으로 확인
+function FolderMessage(props) {
+  return <TextMessage {...props} body={<FolderCard folderId={props.message.metadata?.folderId} />} />;
+}
+
+// 업무 카드 (초안): 슬래시 명령·업무 메뉴에서 보낸 휴가·회의실·주간보고·공지 카드
+function CardMessage(props) {
+  return <TextMessage {...props} body={<WorkCard card={props.message.metadata} />} />;
+}
+
 // 봇 답 (12단계): 답 글 + 출처 파일 카드. 카드는 보는 사람 권한으로 다시 확인 (못 보면 🔒)
 function BotMessage(props) {
   const { content, metadata } = props.message;
@@ -188,6 +200,8 @@ const RENDERERS = {
   system: SystemMessage,
   file: FileMessage,
   bot: BotMessage,
+  folder: FolderMessage,
+  card: CardMessage,
 };
 
 // continued: 같은 사람이 이어 보낸 글이면 프로필·이름 생략 / selected: 메뉴가 열린 글
