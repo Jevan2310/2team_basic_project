@@ -20,8 +20,25 @@ export default function UpcomingPager({ items, perPage = 5, renderItem, empty })
 
   if (items.length === 0) return <p className="muted tt-empty">{empty}</p>;
 
+  const chevron = (d) => (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+
   return (
     <div className="tt-pager">
+      {/* 목록 양옆에 떠 있는 넘기기 버튼 (넘길 페이지가 있을 때만) */}
+      {current > 0 && (
+        <button type="button" className="tt-pager-side prev" onClick={() => go(current - 1)} aria-label="이전 페이지">
+          {chevron('M15 6l-6 6 6 6')}
+        </button>
+      )}
+      {current < pages.length - 1 && (
+        <button type="button" className="tt-pager-side next" onClick={() => go(current + 1)} aria-label="다음 페이지">
+          {chevron('M9 6l6 6-6 6')}
+        </button>
+      )}
       <div
         ref={box}
         className="tt-pager-track"
