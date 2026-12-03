@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { indexFile } from '../bot/botIndex.js';
 
 // 부모 id → 자식 폴더 목록
 export function groupByParent(folders) {
@@ -74,6 +75,7 @@ export async function uploadToFolder(folderId, files, token, onProgress) {
     const data = await uploadOne(folderId, f, token, (loaded) => onProgress?.((done + loaded) / total));
     done += f.size;
     saved.push(...(data.files ?? []));
+    for (const one of data.files ?? []) indexFile(token, one, f); // 봇이 읽을 글 (뒤에서 조용히, 봇 허용 폴더만)
   }
   onProgress?.(1);
   return { files: saved };

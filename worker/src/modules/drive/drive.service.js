@@ -329,6 +329,12 @@ export async function botReadableFiles() {
   return rows.filter((f) => !isHidden(ctx.folders, f.folderId) && botEnabledIn(ctx.folders, f.folderId));
 }
 
+// 이 사람이 need 등급 이상인 폴더의 파일만 (files: [{ folderId, … }])
+export async function filterByRank(user, files, need) {
+  const ctx = await loadContext();
+  return files.filter((f) => rankIn(user, f.folderId, ctx.folders, ctx.perms) >= rankOf(need));
+}
+
 // 봇이 답할 때 쓸 수 있는 폴더 id 목록
 // - userIds: 이 사람들 "모두"가 볼 수 있는 폴더 (봇 1:1 방 = 묻는 사람 한 명)
 // - everyone: 모든 직원이 볼 수 있는 폴더만 (단체방. 누구나 들어와 지난 대화를 볼 수 있어서)

@@ -165,7 +165,8 @@ router.post('/folders/:id/files', async (c) => {
   for (const f of files) await drive.logActivity(user.id, 'upload', { folderId, fileId: f.id, detail: { name: f.name, size: f.size } });
   changed();
   waitUntil(notifyFileAdded(user, folderId, files)); // 응답을 먼저 보내고 알림은 뒤에
-  return c.json({ files }, 201);
+  // version: 브라우저가 이 파일 글을 뽑아 봇에게 보낼 때 "이 판" 표시 (bot/indexer.js)
+  return c.json({ files: files.map((f) => ({ ...f, version: versionOf(saved.filename) })) }, 201);
 });
 
 // GET /api/drive/files/:id → { file }  (채팅 파일 카드, 보는 사람 권한)

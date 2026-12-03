@@ -1,4 +1,5 @@
 import { Component, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { indexFile } from '../bot/botIndex.js';
 import { api } from '../lib/api.js';
 import { downloadFile, fileIcon, formatDate, formatSize } from '../lib/drive.js';
 import { editorFor } from './registry.js';
@@ -101,6 +102,7 @@ function EditorHost({ file, editor, canEdit, token, focused, visible, onDirtyCha
       if (res.status === 409) setConflict(true);
       if (!res.ok) throw new Error(data.message ?? `저장하지 못했어요 (${res.status})`);
       baseRef.current = data.file.version;
+      indexFile(token, { id: file.id, name: file.name, version: data.file.version }, out); // 봇이 읽을 글도 새 내용으로
       setOpenedVersion(data.file.version);
       setKnown(data.file.updatedAt);
       if (editsRef.current === editsAtStart) {

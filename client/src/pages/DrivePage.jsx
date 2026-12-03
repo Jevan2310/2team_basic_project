@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { syncPending } from '../bot/botIndex.js';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { socket } from '../lib/socket.js';
@@ -133,6 +134,11 @@ export default function DrivePage({ trash = false }) {
         .finally(() => inflight.current.delete(tag));
     }
   }, [neededKey, reloadKey, token, folderData]);
+
+  // 봇이 아직 못 읽은 파일 중 내가 편집 권한이 있는 것을 뒤에서 읽어 보냄 (드라이브를 열 때 한 번)
+  useEffect(() => {
+    if (token) syncPending(token);
+  }, [token]);
 
   // 누가 드라이브를 바꾸면(올리기·이름 바꾸기·저장 …) 다시 불러온다
   useEffect(() => {

@@ -10,6 +10,7 @@ import roomRoutes from './modules/rooms/rooms.routes.js';
 import driveRoutes from './modules/drive/drive.routes.js';
 import calendarRoutes from './modules/calendar/calendar.routes.js';
 import googleRoutes from './modules/google/google.routes.js';
+import botRoutes from './modules/bot/bot.routes.js';
 import { REALTIME_NAME } from './realtime/io.js';
 export { Realtime } from './realtime/Realtime.js';
 
@@ -28,6 +29,7 @@ app.route('/api/rooms', roomRoutes);
 app.route('/api/drive', driveRoutes);
 app.route('/api/calendar', calendarRoutes);
 app.route('/api/google', googleRoutes);
+app.route('/api/bot', botRoutes);
 
 // 실시간: WebSocket 연결은 Durable Object 로 그대로 넘긴다 (로그인 확인은 Durable Object 안에서)
 app.get('/ws', (c) => {
