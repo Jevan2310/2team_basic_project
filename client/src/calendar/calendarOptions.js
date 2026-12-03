@@ -1,4 +1,4 @@
-// 캘린더 색·스티커 목록. 서버 server/src/modules/calendar/calendar.rules.js 와 같게 유지 (서버가 최종 확인)
+// 캘린더 색 목록. 서버 server/src/modules/calendar/calendar.rules.js 와 같게 유지 (서버가 최종 확인)
 
 // 네이버 캘린더처럼 정해진 색만. DB 에는 이름(key)으로 저장
 export const COLORS = [
@@ -16,22 +16,3 @@ export const COLORS = [
 ];
 export const colorHex = (key) => (COLORS.find((c) => c.key === key) ?? COLORS[6]).hex;
 
-// 날짜 스티커 (하루에 하나)
-export const STICKERS = [
-  { s: '🎂', label: '생일' },
-  { s: '🎉', label: '축하' },
-  { s: '❤️', label: '기념일' },
-  { s: '⭐', label: '중요' },
-  { s: '✈️', label: '여행' },
-  { s: '🏖️', label: '휴가' },
-  { s: '💼', label: '출장' },
-  { s: '📚', label: '공부' },
-  { s: '🏥', label: '병원' },
-  { s: '💊', label: '약' },
-  { s: '🍽️', label: '약속' },
-  { s: '☕', label: '커피' },
-  { s: '🏃', label: '운동' },
-  { s: '💰', label: '월급' },
-  { s: '🎁', label: '선물' },
-  { s: '📌', label: '메모' },
-];

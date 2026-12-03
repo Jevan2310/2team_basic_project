@@ -2,10 +2,9 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../auth/useAuth.js';
 
-// TeamTalk 캘린더의 "내 일정"과 "날짜 스티커" (서버 /api/calendar 에 저장, 본인만 봄)
+// TeamTalk 캘린더의 "내 일정" (서버 /api/calendar 에 저장, 본인만 봄)
 //   useMyEvents(from, to)   → { events, error }   events: [{ id, title, date, endDate, allDay, start, end, color, memo }]
-//   useStickers(from, to)   → { stickers: { 'YYYY-MM-DD': '🎂' }, error }
-//   createEvent / updateEvent / deleteEvent / putSticker / removeSticker → 끝나면 목록을 다시 받는다
+//   createEvent / updateEvent / deleteEvent → 끝나면 목록을 다시 받는다
 
 let version = 0;
 const listeners = new Set();
@@ -36,16 +35,10 @@ function useLoad(path, pick) {
 }
 
 const pickEvents = (d) => d.events;
-const pickStickers = (d) => Object.fromEntries(d.stickers.map((x) => [x.date, x.sticker]));
 
 export function useMyEvents(from, to) {
   const r = useLoad(`/calendar/events?from=${from}&to=${to}`, pickEvents);
   return { events: r.data ?? [], error: r.error };
-}
-
-export function useStickers(from, to) {
-  const r = useLoad(`/calendar/stickers?from=${from}&to=${to}`, pickStickers);
-  return { stickers: r.data ?? {}, error: r.error };
 }
 
 const change = async (fn) => {
@@ -58,8 +51,6 @@ const change = async (fn) => {
 export const createEvent = (token, body) => change(() => api('/calendar/events', { method: 'POST', token, body }).then((d) => d.event));
 export const updateEvent = (token, id, body) => change(() => api(`/calendar/events/${id}`, { method: 'PATCH', token, body }).then((d) => d.event));
 export const deleteEvent = (token, id) => change(() => api(`/calendar/events/${id}`, { method: 'DELETE', token }));
-export const putSticker = (token, date, sticker) => change(() => api(`/calendar/stickers/${date}`, { method: 'PUT', token, body: { sticker } }));
-export const removeSticker = (token, date) => change(() => api(`/calendar/stickers/${date}`, { method: 'DELETE', token }));
 
 // 여러 날 일정을 from~to 안의 날짜마다 하나씩 (달력 칸에 그리기용)
 export function spreadByDay(events, from, to) {

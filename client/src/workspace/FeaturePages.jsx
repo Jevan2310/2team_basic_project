@@ -5,7 +5,7 @@ import GoogleConnect from '../google/GoogleConnect.jsx';
 import { useGoogleEvents, CONNECT_RESULT } from '../google/googleCalendar.js';
 import EventDialog from '../calendar/EventDialog.jsx';
 import DayDialog from '../calendar/DayDialog.jsx';
-import { useMyEvents, useStickers, spreadByDay } from '../calendar/useCalendar.js';
+import { useMyEvents, spreadByDay } from '../calendar/useCalendar.js';
 import { colorHex } from '../calendar/calendarOptions.js';
 import { emitAck } from '../lib/socket.js';
 import CardComposer from './CardComposer.jsx';
@@ -336,7 +336,7 @@ function Row({ room, date, bookings, past, onPick }) {
 }
 
 // ── 캘린더 (월) ──
-// 내 일정·스티커는 서버에 저장(실제, 본인만), Google 일정은 연결하면 실제 내 구글 캘린더에서,
+// 내 일정은 서버에 저장(실제, 본인만), Google 일정은 연결하면 실제 내 구글 캘린더에서,
 // 회의실 예약·휴가·공지는 아직 시연 데이터
 const toGoogleItem = (e) => ({ id: `g${e.id}`, date: e.date, time: e.time, title: e.title, kind: 'google', link: e.link });
 const toMineItem = (e) => ({ id: `m${e.id}:${e.day}`, date: e.day, time: e.allDay ? '종일' : e.start, title: e.title, kind: 'mine', color: colorHex(e.color), event: e });
@@ -367,7 +367,6 @@ export function CalendarPage({ toast }) {
   const soon = useGoogleEvents(t, soonTo);
   const mineMonth = useMyEvents(monthFrom, monthTo);
   const mineSoon = useMyEvents(t, soonTo);
-  const { stickers } = useStickers(monthFrom, monthTo);
   const loadError = month.error ? `Google 일정: ${month.error}` : (mineMonth.error ?? soon.error);
 
   const [dayOpen, setDayOpen] = useState(null); // 'YYYY-MM-DD'
@@ -403,7 +402,7 @@ export function CalendarPage({ toast }) {
 
   return (
     <div className="tt-page">
-      <PageHead icon="📅" title="캘린더" sub="날짜를 누르면 일정 추가·스티커. 내 일정·스티커는 저장돼요(실제). Google 캘린더를 연결하면 내 구글 일정도 같이 보여요.">
+      <PageHead icon="📅" title="캘린더" sub="날짜를 누르면 그날 일정을 보고 추가해요. 내 일정은 저장돼요(실제). Google 캘린더를 연결하면 내 구글 일정도 같이 보여요.">
         <button type="button" className="primary" onClick={() => setEditor({ date: t })}>
           ＋ 일정 추가
         </button>
@@ -453,14 +452,7 @@ export function CalendarPage({ toast }) {
                     }
                   }}
                 >
-                  <span className="tt-cal-head">
-                    <span className="tt-cal-day">{i + 1}</span>
-                    {stickers[key] && (
-                      <span className="tt-cal-sticker" aria-label="스티커">
-                        {stickers[key]}
-                      </span>
-                    )}
-                  </span>
+                  <span className="tt-cal-day">{i + 1}</span>
                   {evs.slice(0, 3).map((e) => (
                     <EventChip key={e.id} e={e} className="tt-cal-ev" onOpen={openEvent} />
                   ))}
@@ -502,9 +494,7 @@ export function CalendarPage({ toast }) {
 
       {dayOpen && (
         <DayDialog
-          date={dayOpen}
           title={`📅 ${dateLabel(dayOpen)}`}
-          sticker={stickers[dayOpen]}
           items={byDay(dayOpen).map((e) => ({ ...e, color: itemColor(e), mine: e.kind === 'mine', label: e.kind === 'mine' ? '내 일정' : `${EVENT_KINDS[e.kind].label}${e.kind === 'google' ? '' : ' (시연)'}` }))}
           onAdd={() => {
             setEditor({ date: dayOpen });
@@ -515,7 +505,6 @@ export function CalendarPage({ toast }) {
             setDayOpen(null);
           }}
           onClose={() => setDayOpen(null)}
-          toast={toast}
         />
       )}
       {editor && <EventDialog event={editor.event} date={editor.date} onClose={() => setEditor(null)} toast={toast} />}

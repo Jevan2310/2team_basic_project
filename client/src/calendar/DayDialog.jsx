@@ -1,41 +1,11 @@
-import { useState } from 'react';
 import Dialog from '../components/common/Dialog.jsx';
-import { useAuth } from '../auth/useAuth.js';
-import { STICKERS } from './calendarOptions.js';
-import { putSticker, removeSticker } from './useCalendar.js';
 
-// 날짜 칸을 누르면 뜨는 그날 창: 스티커 고르기 + 그날 일정 목록 + 일정 추가
+// 날짜 칸을 누르면 뜨는 그날 창: 그날 일정 목록 + 일정 추가
 // items: [{ id, time, title, color, label, mine, event, link }]
-export default function DayDialog({ date, title, sticker, items, onAdd, onEdit, onClose, toast }) {
-  const { token } = useAuth();
-  const [busy, setBusy] = useState(false);
-
-  const choose = async (s) => {
-    setBusy(true);
-    try {
-      if (s === sticker) await removeSticker(token, date);
-      else await putSticker(token, date, s);
-    } catch (err) {
-      toast(err.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
+export default function DayDialog({ title, items, onAdd, onEdit, onClose }) {
   return (
     <Dialog title={title} onClose={onClose}>
       <div className="dialog-form tt-day">
-        <section>
-          <h3>스티커 {sticker && <small className="muted">· 같은 걸 한 번 더 누르면 떼요</small>}</h3>
-          <div className="tt-stickers" role="group" aria-label="스티커">
-            {STICKERS.map(({ s, label }) => (
-              <button key={s} type="button" className={s === sticker ? 'on' : ''} disabled={busy} onClick={() => choose(s)} title={label} aria-pressed={s === sticker}>
-                {s}
-              </button>
-            ))}
-          </div>
-        </section>
-
         <section>
           <h3>일정 {items.length > 0 && <small className="muted">{items.length}개</small>}</h3>
           {items.length === 0 ? (

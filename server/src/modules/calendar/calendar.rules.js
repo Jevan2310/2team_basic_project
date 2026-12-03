@@ -1,10 +1,7 @@
-// 캘린더 입력 규칙 (서버가 최종 확인). 색·스티커 목록은 화면 client/src/calendar/calendarOptions.js 와 같게 유지
+// 캘린더 입력 규칙 (서버가 최종 확인). 색 목록은 화면 client/src/calendar/calendarOptions.js 와 같게 유지
 
 // 네이버 캘린더처럼 정해진 색만 (이름으로 저장 → 나중에 다크 모드 등에서 실제 색을 바꾸기 쉬움)
 export const COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'sky', 'blue', 'purple', 'pink', 'brown', 'gray'];
-
-// 날짜 스티커 (하루에 하나)
-export const STICKERS = ['🎂', '🎉', '❤️', '⭐', '✈️', '🏖️', '💼', '📚', '🏥', '💊', '🍽️', '☕', '🏃', '💰', '🎁', '📌'];
 
 export const MAX_EVENTS_PER_USER = 5000;
 

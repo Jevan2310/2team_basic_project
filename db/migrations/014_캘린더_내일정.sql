@@ -1,4 +1,4 @@
--- 캘린더: 내 일정(추가·수정·삭제, 색) + 날짜 스티커
+-- 캘린더: 내 일정 (추가·수정·삭제, 색)
 -- npm run db:migrate 로 실행. 새로 설치하면 schema.sql 에 들어 있다.
 USE team_chat;
 
@@ -20,11 +20,3 @@ CREATE TABLE calendar_events (
   KEY idx_cal_user_range (user_id, start_date, end_date)
 );
 
--- 날짜 스티커: 사람마다 하루에 하나 (정해진 이모지 중에서)
-CREATE TABLE calendar_stickers (
-  user_id  INT NOT NULL,
-  day      DATE NOT NULL,
-  sticker  VARCHAR(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
-  PRIMARY KEY (user_id, day),
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);

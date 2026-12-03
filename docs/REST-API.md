@@ -155,12 +155,9 @@
 | `POST /api/calendar/events` | 일정 추가 | `201 { event }` |
 | `PATCH /api/calendar/events/:id` | 일정 수정 (전체를 다시 보냄) | `{ event }` |
 | `DELETE /api/calendar/events/:id` | 일정 삭제 | `{ ok: true }` |
-| `GET /api/calendar/stickers?from&to` | 날짜 스티커 | `{ stickers: [{ date, sticker }] }` |
-| `PUT /api/calendar/stickers/:date` | 스티커 붙이기·바꾸기 `{ sticker }` (하루에 하나) | `{ date, sticker }` |
-| `DELETE /api/calendar/stickers/:date` | 스티커 떼기 | `{ ok: true }` |
 
 - 일정 보내는 값: `{ title(1~100자), date, allDay, endDate(종일, 포함·최대 1년) | start·end('HH:MM', 하루 안), color, memo(500자) }`
-- 색: `red orange yellow green teal sky blue purple pink brown gray` 중 하나 (기본 blue). 스티커: `🎂 🎉 ❤️ ⭐ ✈️ 🏖️ 💼 📚 🏥 💊 🍽️ ☕ 🏃 💰 🎁 📌` 중 하나
-  - 목록은 서버 `modules/calendar/calendar.rules.js` 와 화면 `calendar/calendarOptions.js` 에 같이 있음 (바꿀 때 둘 다)
+- 색: `red orange yellow green teal sky blue purple pink brown gray` 중 하나 (기본 blue). 목록은 서버 `modules/calendar/calendar.rules.js` 와 화면 `calendar/calendarOptions.js` 에 같이 있음 (바꿀 때 둘 다)
 - 남의 일정은 수정·삭제할 수 없음 (404). 한 사람당 일정 5000개까지
-- 화면: 캘린더에서 날짜 칸을 누르면 그날 창(스티커 고르기 · 그날 일정 · 추가), 내 일정을 누르면 수정 창(삭제는 한 번 더 확인). 홈 "오늘 일정"에도 보임
+- 화면: 캘린더에서 날짜 칸을 누르면 그날 창(그날 일정 · 추가), 내 일정을 누르면 수정 창(삭제는 한 번 더 확인). 홈 "오늘 일정"에도 보임
+- **AI 봇에서 쓰기**: 실제 처리는 `modules/calendar/calendar.service.js` 의 `listEvents / getEvent / createEvent / updateEvent / deleteEvent(userId, …)`. REST 와 같은 함수라 봇 도구(tool)로 그대로 연결하면 돼요. `userId` 는 **질문한 사람**으로 넘겨서 봇도 그 사람 일정만 다루게 하고, 수정·삭제는 봇이 바로 하지 말고 "확인 카드 → 사람이 누르면 실행"으로

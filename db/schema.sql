@@ -207,7 +207,7 @@ CREATE TABLE calendar_feeds (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
--- 캘린더 (014): 내 일정 + 날짜 스티커
+-- 캘린더 (014): 내 일정
 CREATE TABLE calendar_events (
   id          INT AUTO_INCREMENT PRIMARY KEY,
   user_id     INT NOT NULL,
@@ -225,14 +225,6 @@ CREATE TABLE calendar_events (
   KEY idx_cal_user_range (user_id, start_date, end_date)
 );
 
-CREATE TABLE calendar_stickers (
-  user_id  INT NOT NULL,
-  day      DATE NOT NULL,
-  sticker  VARCHAR(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
-  PRIMARY KEY (user_id, day),
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
-
 CREATE TABLE schema_migrations (
   version     VARCHAR(20) PRIMARY KEY,
   name        VARCHAR(255) NOT NULL,
@@ -246,4 +238,4 @@ INSERT INTO schema_migrations (version, name) VALUES
   ('011', '011_봇.sql'),
   ('012', '012_구글_캘린더.sql'),
   ('013', '013_구글_캘린더_주소.sql'),
-  ('014', '014_캘린더_일정_스티커.sql');
+  ('014', '014_캘린더_내일정.sql');
