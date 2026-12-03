@@ -216,7 +216,7 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 .tt-page .tt-cal-actions .tt-help { border-radius: 50%; font-weight: 700; color: var(--muted); }
 .tt-cal { grid-area: grid; position: relative; }
 /* 달 넘기기 화살표: 달력 양옆, 평소엔 흐릿하게 */
-.tt-page .tt-cal button.tt-cal-side { position: absolute; top: 220px; z-index: 2; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muted); opacity: 0.4; transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease; }
+.tt-page .tt-cal button.tt-cal-side { position: absolute; top: 340px; z-index: 2; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muted); opacity: 0.4; transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease; }
 .tt-page .tt-cal button.tt-cal-side.prev { left: -28px; }
 .tt-page .tt-cal button.tt-cal-side.next { right: -34px; }
 .tt-page .tt-cal button.tt-cal-side:hover { opacity: 1; background: #f1f3f5; color: var(--text); }
