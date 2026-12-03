@@ -214,6 +214,11 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 .tt-page .tt-cal button.tt-cal-ev.mine { background: var(--c); color: #fff; border-left-color: color-mix(in srgb, var(--c) 70%, black); }
 .tt-page .tt-cal button.tt-cal-ev.mine:hover { filter: brightness(0.93); }
 .tt-page .tt-cal button.tt-cal-ev b { font-weight: 700; }
+.tt-page .tt-cal button.tt-cal-ev { position: relative; }
+.tt-page .tt-cal button.tt-cal-ev.shared { background: color-mix(in srgb, var(--c) 14%, white); color: color-mix(in srgb, var(--c) 80%, black); }
+.tt-page .tt-cal button.tt-cal-ev.shared:hover { background: color-mix(in srgb, var(--c) 22%, white); }
+.tt-chip-edit { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); display: none; padding: 1px 2px; border-radius: 3px; background: rgb(0 0 0 / 0.18); }
+.tt-page .tt-cal button.tt-cal-ev.mine:hover .tt-chip-edit, .tt-page .tt-cal button.tt-cal-ev.mine:focus-visible .tt-chip-edit { display: inline-flex; }
 .tt-page .tt-upcoming button.tt-up-ev { padding: 0; border: none; background: none; font: inherit; color: var(--text); text-align: left; }
 .tt-page .tt-upcoming button.tt-up-ev:hover { text-decoration: underline; }
 .tt-colors { display: flex; flex-wrap: wrap; gap: 8px; border: none; padding: 0; margin: 0; }
@@ -258,6 +263,23 @@ label.tt-chip.pick:has(input:focus-visible) { outline: 2px solid var(--primary);
 .tt-day-ev { border: none; background: none; padding: 0; font: inherit; color: var(--text); cursor: pointer; text-align: left; }
 .tt-day-ev:hover { text-decoration: underline; }
 .tt-day-kind { margin-left: auto; white-space: nowrap; }
+.tt-day-list li { min-height: 34px; }
+.tt-day-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.tt-day-main > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: flex-start; max-width: 100%; }
+.tt-day-main small { font-size: 12px; }
+.tt-day-actions { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.tt-day-ask { font-size: 12.5px; color: #d14343; margin-right: 2px; }
+.tt-act { display: inline-flex; align-items: center; gap: 3px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font: inherit; font-size: 12.5px; color: var(--text); cursor: pointer; }
+.tt-act:hover { background: #f6f7f9; }
+.tt-act.danger { background: #d14343; border-color: #d14343; color: #fff; }
+.tt-act.danger:hover { background: #b83232; }
+/* 남의 일정 보기 */
+.tt-evview { display: flex; flex-direction: column; gap: 12px; }
+.tt-evview h3 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.tt-evview dl { display: grid; grid-template-columns: 72px 1fr; gap: 8px 12px; margin: 4px 0 0; font-size: 14px; }
+.tt-evview dt { color: var(--muted); }
+.tt-evview dd { margin: 0; }
+.tt-evview-memo { white-space: pre-wrap; }
 .dialog-buttons .tt-left { margin-right: auto; }
 .tt-cal-ev[href]:hover { filter: brightness(0.95); }
 .tt-google-on { align-self: center; font-size: 13px; color: #0e7490; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

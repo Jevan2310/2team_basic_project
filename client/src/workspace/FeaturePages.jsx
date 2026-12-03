@@ -5,6 +5,8 @@ import GoogleConnect from '../google/GoogleConnect.jsx';
 import { useGoogleEvents, CONNECT_RESULT } from '../google/googleCalendar.js';
 import EventDialog from '../calendar/EventDialog.jsx';
 import DayDialog from '../calendar/DayDialog.jsx';
+import EventDetail from '../calendar/EventDetail.jsx';
+import Icon from '../calendar/Icon.jsx';
 import { useMyEvents, spreadByDay } from '../calendar/useCalendar.js';
 import { colorHex, visibilityLabel, sharedLabel } from '../calendar/calendarOptions.js';
 import UpcomingPager from '../calendar/UpcomingPager.jsx';
@@ -383,6 +385,7 @@ export function CalendarPage({ toast }) {
 
   const [dayOpen, setDayOpen] = useState(null); // 'YYYY-MM-DD'
   const [editor, setEditor] = useState(null); // { event } 수정 | { date } 추가
+  const [viewing, setViewing] = useState(null); // 남이 공유한 일정 보기
   const [guide, setGuide] = useState(false);
 
   const demoItems = useMemo(
@@ -408,9 +411,11 @@ export function CalendarPage({ toast }) {
     ...soon.events.map(toGoogleItem),
   ].sort((a, b) => a.date.localeCompare(b.date) || order(a, b));
 
+  // 내 일정 → 수정 창, 남이 공유한 일정 → 보기 창
   const openEvent = (e, ev) => {
     ev.stopPropagation();
-    setEditor({ event: e.event });
+    if (e.kind === 'mine') setEditor({ event: e.event });
+    else setViewing(e.event);
   };
 
   return (
@@ -488,7 +493,7 @@ export function CalendarPage({ toast }) {
               <li key={e.id}>
                 <span className="tt-dot" style={{ background: itemColor(e) }} />
                 <span className="tt-up-text">
-                  {e.kind === 'mine' ? (
+                  {e.kind === 'mine' || e.kind === 'shared' ? (
                     <button type="button" className="link-button tt-up-ev" onClick={(ev) => openEvent(e, ev)}>
                       {e.title}
                     </button>
@@ -521,10 +526,16 @@ export function CalendarPage({ toast }) {
             setEditor({ event });
             setDayOpen(null);
           }}
+          onView={(event) => {
+            setViewing(event);
+            setDayOpen(null);
+          }}
           onClose={() => setDayOpen(null)}
+          toast={toast}
         />
       )}
       {editor && <EventDialog event={editor.event} date={editor.date} onClose={() => setEditor(null)} toast={toast} />}
+      {viewing && <EventDetail event={viewing} onClose={() => setViewing(null)} />}
       {guide && <CalendarGuide onClose={() => setGuide(false)} />}
     </div>
   );
@@ -555,10 +566,15 @@ function dayLabel(e) {
 function EventChip({ e, className, onOpen }) {
   const style = { '--c': itemColor(e) };
   const title = `${e.time} ${e.title}`;
-  if (e.kind === 'mine') {
+  if (e.kind === 'mine' || e.kind === 'shared') {
     return (
-      <button type="button" className={`${className} mine`} style={style} title={title} onClick={(ev) => onOpen(e, ev)}>
+      <button type="button" className={`${className} ${e.kind}`} style={style} title={e.kind === 'mine' ? `${title} (눌러서 수정)` : title} onClick={(ev) => onOpen(e, ev)}>
         {e.time !== '종일' && <b>{e.time}</b>} {e.title}
+        {e.kind === 'mine' && (
+          <span className="tt-chip-edit">
+            <Icon name="pencil" size={11} />
+          </span>
+        )}
       </button>
     );
   }
