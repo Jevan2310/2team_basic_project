@@ -84,6 +84,12 @@ function safeSheets(sheets) {
     );
     return {
       ...sh,
+      // 기본 줄 높이·칸 너비가 없는 파일(빈 엑셀 등)은 칸 크기가 0으로 읽혀 격자가 안 보임 → 편집기 기본값으로
+      defaultRowHeight: Number(sh.defaultRowHeight) || 19,
+      defaultColWidth: Number(sh.defaultColWidth) || 73,
+      // 줄·칸 개수가 없는 파일(빈 엑셀)은 칸 이름이 "A1:NaN"처럼 나옴 → 엑셀처럼 100줄 · 26칸(A~Z)
+      ...(Number(sh.row) > 0 ? {} : { row: 100 }),
+      ...(Number(sh.column) > 0 ? {} : { column: 26 }),
       celldata: sh.celldata?.map((cell) => ({ ...cell, v: withNumbers(safeCell(cell.v)) })),
       data: sh.data?.map((row) => row?.map((c) => withNumbers(safeCell(c)))),
       ...(sh.hyperlink ? { hyperlink } : {}),
