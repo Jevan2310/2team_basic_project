@@ -457,12 +457,6 @@ export function CalendarPage({ toast }) {
                 <path d="M9 5l7 7-7 7" />
               </svg>
             </button>
-            {/* 일정 추가: 달력 오른쪽 아래 동그란 버튼 (달력 칸 자리를 차지하지 않게 absolute) */}
-            <button type="button" className="tt-fab" onClick={() => setEditor({ date: t })} aria-label="일정 추가" title="일정 추가">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            </button>
             {['일', '월', '화', '수', '목', '금', '토'].map((d, i) => (
               <div key={d} className={`tt-cal-dow ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}`}>
                 {d}
@@ -502,12 +496,20 @@ export function CalendarPage({ toast }) {
               <div key={`y${i}`} className="tt-cal-cell empty" />
             ))}
           </div>
-        <div className="tt-cal-legend">
-          {Object.entries(EVENT_KINDS).map(([k, v]) => (
-            <span key={k}>
-              <i style={{ background: v.color }} /> {v.label}
-            </span>
-          ))}
+        <div className="tt-cal-bottom">
+          <div className="tt-cal-legend">
+            {Object.entries(EVENT_KINDS).map(([k, v]) => (
+              <span key={k}>
+                <i style={{ background: v.color }} /> {v.label}
+              </span>
+            ))}
+          </div>
+          {/* 일정 추가: 달력 바로 아래 줄 오른쪽 동그란 버튼 (날짜 칸을 가리지 않게) */}
+          <button type="button" className="tt-fab" onClick={() => setEditor({ date: t })} aria-label="일정 추가" title="일정 추가">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
         </div>
         <aside className="tt-card tt-upcoming">
           <h2>다가오는 일정 <small className="muted">7일</small></h2>

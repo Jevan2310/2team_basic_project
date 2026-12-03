@@ -189,7 +189,7 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 .tt-sw.past { background: repeating-linear-gradient(45deg, #e5e7eb, #e5e7eb 3px, #fafafa 3px, #fafafa 6px); }
 
 /* 캘린더 */
-.tt-cal-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-areas: 'top top' 'grid side' 'legend .'; gap: 12px 40px; align-items: start; }
+.tt-cal-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-areas: 'top top' 'grid side' 'bottom .'; gap: 12px 40px; align-items: start; }
 .tt-cal-top { grid-area: top; display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
 .tt-cal-nav { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 /* 연도·월 버튼 + 휠 */
@@ -235,15 +235,16 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 @media (prefers-reduced-motion: reduce) { .tt-page .tt-cal button.tt-cal-side { transition: none; } }
 @media (max-width: 720px) { .tt-page .tt-cal button.tt-cal-side.prev { left: -6px; } .tt-page .tt-cal button.tt-cal-side.next { right: -6px; } }
 /* 일정 추가 동그란 버튼 (달력 오른쪽 아래) */
-.tt-page .tt-cal button.tt-fab { position: absolute; right: 16px; bottom: 16px; z-index: 3; display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: none; border-radius: 50%; background: var(--primary); color: #fff; box-shadow: 0 6px 16px color-mix(in srgb, var(--primary) 35%, transparent), 0 2px 4px rgb(16 24 40 / 0.12); transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease; }
-.tt-page .tt-cal button.tt-fab:hover { transform: translateY(-2px); background: color-mix(in srgb, var(--primary) 88%, black); box-shadow: 0 10px 22px color-mix(in srgb, var(--primary) 40%, transparent), 0 3px 6px rgb(16 24 40 / 0.14); }
-.tt-page .tt-cal button.tt-fab:active { transform: translateY(0) scale(0.96); }
-.tt-page .tt-cal button.tt-fab:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 35%, white); outline-offset: 3px; }
-.tt-page .tt-cal button.tt-fab svg { transition: transform 0.18s ease; }
-.tt-page .tt-cal button.tt-fab:hover svg { transform: rotate(90deg); }
-@media (prefers-reduced-motion: reduce) { .tt-page .tt-cal button.tt-fab, .tt-page .tt-cal button.tt-fab svg { transition: none; } .tt-page .tt-cal button.tt-fab:hover svg { transform: none; } }
+.tt-page .tt-cal-bottom button.tt-fab { flex: none; display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: none; border-radius: 50%; background: var(--primary); color: #fff; box-shadow: 0 6px 16px color-mix(in srgb, var(--primary) 35%, transparent), 0 2px 4px rgb(16 24 40 / 0.12); transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease; }
+.tt-page .tt-cal-bottom button.tt-fab:hover { transform: translateY(-2px); background: color-mix(in srgb, var(--primary) 88%, black); box-shadow: 0 10px 22px color-mix(in srgb, var(--primary) 40%, transparent), 0 3px 6px rgb(16 24 40 / 0.14); }
+.tt-page .tt-cal-bottom button.tt-fab:active { transform: translateY(0) scale(0.96); }
+.tt-page .tt-cal-bottom button.tt-fab:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 35%, white); outline-offset: 3px; }
+.tt-page .tt-cal-bottom button.tt-fab svg { transition: transform 0.18s ease; }
+.tt-page .tt-cal-bottom button.tt-fab:hover svg { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .tt-page .tt-cal-bottom button.tt-fab, .tt-page .tt-cal-bottom button.tt-fab svg { transition: none; } .tt-page .tt-cal-bottom button.tt-fab:hover svg { transform: none; } }
 .tt-upcoming { grid-area: side; }
-.tt-cal-legend { grid-area: legend; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+.tt-cal-bottom { grid-area: bottom; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: -4px; }
+.tt-cal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
 .tt-cal-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 3px; }
 /* 달력 표: 가로줄만 (세로줄·바깥 테두리 없이) */
 .tt-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -431,7 +432,7 @@ label.tt-chip.pick:has(input:focus-visible) { outline: 2px solid var(--primary);
   .tt-app.with-panel { grid-template-columns: 240px minmax(0, 1fr) 280px; }
   .tt-app { grid-template-columns: 240px minmax(0, 1fr); }
   .tt-stats { grid-template-columns: repeat(2, 1fr); }
-  .tt-cal-wrap { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'top' 'grid' 'legend' 'side'; }
+  .tt-cal-wrap { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'top' 'grid' 'bottom' 'side'; }
 }
 @media (max-width: 860px) {
   .tt-app, .tt-app.with-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
