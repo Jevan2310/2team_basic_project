@@ -19,7 +19,7 @@ import CardComposer from './CardComposer.jsx';
 import { buildCard } from './cards.js';
 import { useDemo, todayKey, dateLabel, shiftDay, MEETING_ROOMS, EVENT_KINDS } from './demoData.js';
 
-// 업무 메뉴 화면 (초안, 시연): 공지 · 결재/휴가 · 회의실 · 캘린더 · 주간보고 · 요청
+// 업무 메뉴 화면 (초안, 시연): 공지 · 회의실 · 캘린더 · 주간보고 · 요청
 // 데이터는 예시(demoData), "채팅방에 알리기"를 고르면 그 방에 진짜 카드 메시지가 간다.
 // rooms: 내가 참여한 채널 (카드를 보낼 수 있는 곳), toast: 아래쪽 짧은 안내
 
@@ -30,7 +30,7 @@ const md = (key) => {
 };
 
 // 화면 위쪽 제목 줄 (시연 표시 포함)
-function PageHead({ icon, title, sub, children, proto = true }) {
+export function PageHead({ icon, title, sub, children, proto = true }) {
   return (
     <header className="tt-page-head">
       <div>
@@ -140,116 +140,7 @@ export function NoticePage({ rooms, toast }) {
   );
 }
 
-// ── 결재 · 휴가 ──
-export function ApprovalPage({ rooms, toast }) {
-  const { state, setState } = useDemo();
-  const [box, setBox] = useState('todo');
-  const list = state.approvals.filter((a) => (box === 'done' ? a.status !== '진행' : a.box === box && a.status === '진행'));
-  const [selId, setSelId] = useState(null);
-  const sel = state.approvals.find((a) => a.id === selId) ?? list[0];
-  const [composer, openComposer] = useComposer(rooms, toast);
-  const left = state.leave.total - state.leave.used;
-
-  const decide = (a, status) => {
-    setState((s) => ({ ...s, approvals: s.approvals.map((x) => (x.id === a.id ? { ...x, status, step: x.line.length } : x)) }));
-    toast(`${a.title} — ${status}했어요 (시연)`);
-  };
-
-  return (
-    <div className="tt-page">
-      <PageHead icon="✍️" title="결재 · 휴가" sub="결재함과 휴가 신청. 채팅에서 /휴가 로 신청해도 여기에 보여요.">
-        <button type="button" onClick={() => toast('기안 작성 (구매요청서·지출결의서 양식, 다음 단계 기능)')}>기안 작성</button>
-        <button type="button" className="primary" onClick={() => openComposer('vacation')}>🌴 휴가 신청</button>
-      </PageHead>
-      <div className="tt-leave">
-        <div>
-          <strong>{left}일</strong>
-          <span>남은 연차</span>
-        </div>
-        <div>
-          <strong>{state.leave.used}일</strong>
-          <span>사용</span>
-        </div>
-        <div>
-          <strong>{state.leave.total}일</strong>
-          <span>올해 연차</span>
-        </div>
-        <div className="tt-leave-bar">
-          <span style={{ width: `${(state.leave.used / state.leave.total) * 100}%` }} />
-        </div>
-      </div>
-      <div className="tt-tabs">
-        {[
-          ['todo', '결재 대기'],
-          ['mine', '내 기안'],
-          ['done', '완료'],
-        ].map(([k, label]) => (
-          <button key={k} type="button" className={box === k ? 'active' : ''} onClick={() => { setBox(k); setSelId(null); }}>
-            {label} {k !== 'done' && <small>{state.approvals.filter((a) => a.box === k && a.status === '진행').length}</small>}
-          </button>
-        ))}
-      </div>
-      <div className="tt-split">
-        <ul className="tt-rows">
-          {list.length === 0 && <li className="muted tt-empty">없어요</li>}
-          {list.map((a) => (
-            <li key={a.id}>
-              <button type="button" className={sel?.id === a.id ? 'active' : ''} onClick={() => setSelId(a.id)}>
-                <span>
-                  <small className="tt-tag">{a.kind}</small> {a.title}
-                </span>
-                <small className="muted">
-                  {a.drafter} · {md(a.date)} · <span className={`tt-status-${a.status}`}>{a.status}</span>
-                </small>
-              </button>
-            </li>
-          ))}
-        </ul>
-        {sel && list.includes(sel) && (
-          <article className="tt-detail">
-            <h2>
-              <small className="tt-tag">{sel.kind}</small> {sel.title}
-            </h2>
-            <ol className="tt-line">
-              {sel.line.map((who, i) => (
-                <li key={who} className={i < sel.step ? 'done' : i === sel.step ? 'now' : ''}>
-                  <strong>{who}</strong>
-                  <small>{i === 0 ? '기안' : i === 1 ? '팀장' : '부장'}</small>
-                  <small>{i < sel.step ? (i === 0 ? md(sel.date) : sel.status) : i === sel.step ? '결재 대기' : '-'}</small>
-                </li>
-              ))}
-            </ol>
-            <dl className="tt-fields">
-              <dt>문서번호</dt>
-              <dd>{sel.id}</dd>
-              <dt>기안자</dt>
-              <dd>{sel.drafter}</dd>
-              {sel.fields.map(([k, v]) => (
-                <FragmentRow key={k} k={k} v={v} />
-              ))}
-            </dl>
-            {sel.box === 'todo' && sel.status === '진행' && (
-              <div className="tt-actions">
-                <span className="muted">내 결재 차례예요</span>
-                <button type="button" onClick={() => decide(sel, '반려')}>반려</button>
-                <button type="button" className="primary" onClick={() => decide(sel, '승인')}>승인</button>
-              </div>
-            )}
-          </article>
-        )}
-      </div>
-      {composer}
-    </div>
-  );
-}
-function FragmentRow({ k, v }) {
-  return (
-    <>
-      <dt>{k}</dt>
-      <dd>{v}</dd>
-    </>
-  );
-}
+// 결재 · 휴가 → ApprovalPage.jsx (전자결재)
 
 // ── 회의실 예약 (시간표) ──
 const HOURS = Array.from({ length: 9 }, (_, i) => 9 + i); // 9시 ~ 17시 칸
@@ -393,9 +284,10 @@ export function CalendarPage({ toast }) {
   const [guide, setGuide] = useState(false);
   const [picker, setPicker] = useState(false); // 연도·월 휠
 
+  // 시연 일정: endDate 가 있으면(최종 승인된 휴가 등) 날짜마다 펼친다. first: 그 일정이 시작하는 날인지
   const demoItems = useMemo(
     () => [
-      ...state.events,
+      ...state.events.flatMap((e) => (e.endDate ? spreadByDay([e], e.date, e.endDate).map((x) => ({ ...x, id: `${e.id}:${x.day}`, date: x.day, first: x.day === e.date })) : [e])),
       ...state.bookings.map((b) => ({ id: `b${b.id}`, date: b.date, time: hh(b.start), end: hh(b.end), title: `${b.title} (${MEETING_ROOMS.find((r) => r.id === b.room).name})`, kind: 'meeting' })),
     ],
     [state.events, state.bookings],
@@ -412,7 +304,8 @@ export function CalendarPage({ toast }) {
     ...spreadByDay(mineSoon.events, t, soonTo)
       .filter((e) => e.day === e.date || e.day === t) // 여러 날 일정은 시작하는 날(이미 시작했으면 오늘)에만
       .map(toMineItem),
-    ...demoItems.filter((e) => e.date >= t && e.date <= soonTo),
+    // 여러 날 휴가는 시작하는 날(이미 시작했으면 오늘)에만 한 번
+    ...demoItems.filter((e) => e.date >= t && e.date <= soonTo && (e.first !== false || e.date === t)),
     ...soon.events.map(toGoogleItem),
   ].sort((a, b) => a.date.localeCompare(b.date) || order(a, b));
 

@@ -1,4 +1,5 @@
 import { MEETING_ROOMS, todayKey } from './demoData.js';
+import { DEFAULT_LINE, DOC_FIELD, newDocId, saveDoc } from './approval.js';
 
 // 채팅 입력칸의 "/" 명령 (초안). id 가 카드 종류, insert 가 있으면 입력칸에 글만 넣는다
 export const SLASH_COMMANDS = [
@@ -19,7 +20,7 @@ const hh = (h) => `${String(h).padStart(2, '0')}:00`;
 export function emptyValues(kind, initial = {}) {
   const t = todayKey();
   const base = {
-    vacation: { type: '연차', from: t, to: t, reason: '', proxy: '' },
+    vacation: { type: '연차', from: t, to: t, reason: '', proxy: '', docId: newDocId() }, // docId: 결재 문서와 카드를 잇는 번호
     meeting: { room: 'a', date: t, start: 14, end: 15, title: '', people: '' },
     report: { done: '', next: '', issue: '' },
     notice: { title: '', body: '', must: false },
@@ -34,7 +35,7 @@ export function buildCard(kind, v, me) {
     return {
       kind,
       title: `${me.nickname} · ${v.type} ${range}`,
-      fields: [['기간', range], ['사유', v.reason || '개인 사유'], ...(v.proxy ? [['업무 대행', v.proxy]] : []), ['결재선', '팀장 → 부장']],
+      fields: [...(v.docId ? [[DOC_FIELD, v.docId]] : []), ['기간', range], ['사유', v.reason || '개인 사유'], ...(v.proxy ? [['업무 대행', v.proxy]] : []), ['결재선', DEFAULT_LINE.join(' → ')]],
       note: '결재 메뉴에서 진행 상황을 볼 수 있어요 (시연)',
     };
   }
@@ -77,16 +78,9 @@ export function checkValues(kind, v) {
 export function applyToDemo(demo, kind, v, me) {
   const n = Date.now();
   if (kind === 'vacation') {
-    const days = Math.round((new Date(v.to) - new Date(v.from)) / 86400000) + 1;
-    const count = v.type.includes('반차') ? 0.5 : days;
-    return {
-      ...demo,
-      approvals: [
-        { id: `A-${n}`, kind: '휴가신청서', title: `${v.type} 신청 (${md(v.from)}${v.from === v.to ? '' : ` ~ ${md(v.to)}`})`, drafter: '나', date: todayKey(), status: '진행', line: ['나', '김하늘', '윤가영'], step: 1, fields: [['휴가 종류', v.type], ['기간', `${v.from} ~ ${v.to} (${count}일)`], ['사유', v.reason || '개인 사유']], box: 'mine' },
-        ...demo.approvals,
-      ],
-      events: [...demo.events, { id: n, date: v.from, time: '종일', title: `${me.nickname} ${v.type}`, kind: 'vacation' }],
-    };
+    // 휴가 신청 = 휴가신청서 결재 상신 (기본 결재선, 캘린더에도 표시)
+    const values = { type: v.type, from: v.from, to: v.to, reason: v.reason, proxy: v.proxy };
+    return saveDoc(demo, { id: v.docId, form: 'vacation', values, line: DEFAULT_LINE }, '나', true).state;
   }
   if (kind === 'meeting') {
     return { ...demo, bookings: [...demo.bookings, { id: n, room: v.room, date: v.date, start: v.start, end: v.end, title: v.title, who: '나', mine: true }] };

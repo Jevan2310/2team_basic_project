@@ -6,6 +6,7 @@ import { api } from '../lib/api.js';
 import Avatar from '../components/users/Avatar.jsx';
 import { STATUSES, useDemo } from './demoData.js';
 import { MENUS } from './menus.js';
+import { todoFor } from './approval.js';
 
 // 메인 화면 왼쪽 (TeamTalk 시안 구조): 워크스페이스 · 검색 · 바로가기 · 채널 · 1:1 대화 · 내 프로필
 // ✅ 진짜로 동작: 채널 목록·만들기·안 읽은 수, AI 봇, 드라이브·편집기
@@ -35,7 +36,7 @@ export default function Sidebar({ roomsApi, onProto, open, onClose }) {
 
   const badge = {
     notice: demo.state.notices.filter((n) => !n.mine).length,
-    approval: demo.state.approvals.filter((a) => a.box === 'todo' && a.status === '진행').length,
+    approval: todoFor(demo.state).length,
   };
 
   const onCreate = async (e) => {
