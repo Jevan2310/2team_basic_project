@@ -2,6 +2,7 @@ import { pool } from '../../lib/db.js';
 import { getEnv } from '../../env.js';
 import { randomHex } from '../../lib/crypto.js';
 import { findUserById } from '../auth/auth.service.js';
+import { reserveR2Write } from '../../lib/r2Guard.js';
 
 export const AVATAR_MAX_BYTES = 2 * 1024 * 1024; // 2MB (화면에서 256px 로 줄여 보내므로 보통 50KB 이하)
 const AVATAR_URL_PREFIX = '/uploads/avatars/'; // 화면이 쓰는 주소는 그대로, 내용은 R2 의 avatars/<이름>
@@ -44,6 +45,7 @@ async function swapAvatarUrl(userId, nextUrl) {
 }
 
 export async function saveAvatar(user, buf, ext) {
+  await reserveR2Write(0); // 사진은 이미 2MB 로 셈 → 횟수만 (lib/r2Guard.js)
   const fileName = `${user.id}-${randomHex(6)}.${ext}`; // 서버가 정한 이름 → 바뀔 때마다 주소가 달라 캐시 문제 없음
   await getEnv().FILES.put(`avatars/${fileName}`, buf, { httpMetadata: { contentType: AVATAR_TYPES[ext] } });
   await swapAvatarUrl(user.id, AVATAR_URL_PREFIX + fileName);

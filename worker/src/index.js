@@ -44,12 +44,12 @@ app.get('/uploads/avatars/:name', async (c) => (await serveAvatar(c.req.param('n
 // 없는 API 주소
 app.all('/api/*', (c) => c.json({ message: '없는 API 주소예요.' }, 404));
 
-// 처리 못 한 오류: 상태 코드가 붙은 오류(400·403·404 …, 구글 연동 502·503 등)는 그 코드와 문구로, 나머지만 500
+// 처리 못 한 오류: 상태 코드가 붙은 오류(400·403·404 …, 구글 연동 502·503, R2 상한 507 등)는 그 코드와 문구로, 나머지만 500
 // (구글 오류는 화면이 구분할 수 있게 code 도 같이: google_reconnect 등)
 app.onError((err, c) => {
   if (err instanceof HTTPException) return err.getResponse();
   const status = Number(err.status);
-  if ((status >= 400 && status < 500) || ((status === 502 || status === 503) && err.message)) {
+  if ((status >= 400 && status < 500) || ([502, 503, 507].includes(status) && err.message)) {
     return c.json({ message: err.expose === false ? '잘못된 요청이에요.' : err.message, ...(err.code ? { code: err.code } : {}) }, status);
   }
   console.error(err);

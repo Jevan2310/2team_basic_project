@@ -35,7 +35,10 @@
   // 비밀이 아닌 설정 (비밀 값은 로컬 .dev.vars / 배포 wrangler secret put)
   "vars": {
     "GOOGLE_TIME_ZONE": "Asia/Seoul",
-    "MAX_FILE_MB": "50"
+    "MAX_FILE_MB": "50",
+    // R2 추가 요금 막기 (무료: 저장 10GB · 쓰기 월 100만 번). 상한에 닿으면 올리기 거절 → src/lib/r2Guard.js
+    "R2_MAX_GB": "9",
+    "R2_MAX_WRITES_PER_DAY": "25000"
   },
 
   "observability": { "enabled": true }
