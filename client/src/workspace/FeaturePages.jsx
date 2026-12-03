@@ -365,6 +365,7 @@ export function CalendarPage({ toast }) {
   const first = new Date(y, m - 1, 1).getDay();
   const days = new Date(y, m, 0).getDate();
   const keyOf = (d) => `${ym}-${String(d).padStart(2, '0')}`;
+  const lastRowStart = Math.ceil((first + days) / 7) * 7 - 7; // 마지막 주 첫 칸 번호 (그 줄은 아래 선 없이)
   const monthFrom = keyOf(1);
   const monthTo = keyOf(days);
   const soonTo = shiftDay(t, 6); // 다가오는 일정: 오늘부터 7일
@@ -475,7 +476,7 @@ export function CalendarPage({ toast }) {
                   role="button"
                   tabIndex={0}
                   aria-label={`${dateLabel(key)} 열기`}
-                  className={`tt-cal-cell clickable ${key === t ? 'today' : ''} ${dow === 0 ? 'sun' : dow === 6 ? 'sat' : ''}`}
+                  className={`tt-cal-cell clickable ${key === t ? 'today' : ''} ${dow === 0 ? 'sun' : dow === 6 ? 'sat' : ''} ${first + i >= lastRowStart ? 'last' : ''}`}
                   onClick={() => setDayOpen(key)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
@@ -493,7 +494,7 @@ export function CalendarPage({ toast }) {
               );
             })}
             {Array.from({ length: (7 - ((first + days) % 7)) % 7 }, (_, i) => (
-              <div key={`y${i}`} className="tt-cal-cell empty" />
+              <div key={`y${i}`} className="tt-cal-cell empty last" />
             ))}
           </div>
         <div className="tt-cal-bottom">
