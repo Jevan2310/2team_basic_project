@@ -4,6 +4,7 @@ import { MEETING_ROOMS, useDemo, shiftDay } from './demoData.js';
 import { SLASH_COMMANDS, emptyValues, checkValues, isFree, googleEventFrom } from './cards.js';
 import { useAuth } from '../auth/useAuth.js';
 import { useGoogleStatus, addGoogleEvent, googleTemplateUrl } from '../google/googleCalendar.js';
+import { DEFAULT_LINE } from './approval.js';
 
 const HOURS = Array.from({ length: 10 }, (_, i) => 9 + i); // 9 ~ 18시
 
@@ -110,7 +111,7 @@ export default function CardComposer({ kind, initial, rooms, onSubmit, onClose }
             </label>
             {demo && (
               <p className="muted composer-hint">
-                남은 연차 {demo.state.leave.total - demo.state.leave.used}일 · 결재선: 팀장 → 부장 <span className="tt-proto">시연</span>
+                남은 연차 {demo.state.leave.total - demo.state.leave.used}일 · 결재선: {DEFAULT_LINE.join(' → ')} · 휴가신청서로 상신돼요 <span className="tt-proto">시연</span>
               </p>
             )}
           </>

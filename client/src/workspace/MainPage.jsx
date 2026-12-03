@@ -8,7 +8,8 @@ import { MENUS } from './menus.js';
 import Home from './Home.jsx';
 import DrivePanel from './DrivePanel.jsx';
 import RoomInfo from './RoomInfo.jsx';
-import { NoticePage, ApprovalPage, MeetingPage, CalendarPage, ReportPage, RequestPage } from './FeaturePages.jsx';
+import { NoticePage, MeetingPage, CalendarPage, ReportPage, RequestPage } from './FeaturePages.jsx';
+import ApprovalPage from './ApprovalPage.jsx';
 import { useRooms } from './useRooms.js';
 import './workspace.css';
 
