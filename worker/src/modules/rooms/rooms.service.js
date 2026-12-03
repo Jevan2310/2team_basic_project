@@ -1,0 +1,140 @@
+import { pool, batch } from '../../lib/db.js';
+import { CAN_SEE_ROOM } from './rooms.access.js';
+
+// 방 목록 + 참여자 수 + 내가 들어가 있는지 + 안 읽은 개수 (내가 볼 수 있는 방만 → rooms.access.js, 봇 방이 맨 위)
+// 안 읽은 개수 = 내 책갈피(last_read_message_id)보다 뒤에 온, 남이 보낸 일반 메시지 수
+export async function listRooms(userId) {
+  const [rows] = await pool.query(
+    `SELECT r.id, COALESCE(r.department, r.name) AS name, r.type, r.department, r.created_at AS createdAt,
+            (SELECT COUNT(*) FROM room_members m JOIN users u ON u.id = m.user_id
+              WHERE m.room_id = r.id AND ${CAN_SEE_ROOM}) AS memberCount,
+            (me.user_id IS NOT NULL) AS joined,
+            CASE WHEN me.user_id IS NULL THEN 0 ELSE (
+              SELECT COUNT(*) FROM messages msg
+               WHERE msg.room_id = r.id
+                 AND msg.id > COALESCE(me.last_read_message_id, 0)
+                 AND msg.type <> 'system'
+                 AND msg.deleted_at IS NULL
+                 AND (msg.user_id IS NULL OR msg.user_id <> ?)
+            ) END AS unreadCount
+       FROM rooms r
+       JOIN users u ON u.id = ?
+       LEFT JOIN room_members me ON me.room_id = r.id AND me.user_id = u.id
+      WHERE ${CAN_SEE_ROOM}
+      ORDER BY r.type = 'bot' DESC, r.id`,
+    [userId, userId],
+  );
+  return rows.map((r) => ({ ...r, joined: Boolean(r.joined) }));
+}
+
+export async function findRoom(roomId) {
+  const [rows] = await pool.query(
+    // 부서방 이름은 항상 지금 부서 이름 (부서 이름이 바뀌면 같이 바뀜)
+    'SELECT id, COALESCE(department, name) AS name, type, created_by AS createdBy, owner_id AS ownerId, department, created_at AS createdAt FROM rooms WHERE id = ?',
+    [roomId],
+  );
+  return rows[0] ?? null;
+}
+
+// 이 사람이 볼 수 있는 방인지 (아직 참여 전이어도 됨). 규칙은 rooms.access.js
+export async function canSeeRoom(roomId, userId) {
+  const [rows] = await pool.query(`SELECT 1 FROM rooms r JOIN users u ON u.id = ? WHERE r.id = ? AND ${CAN_SEE_ROOM}`, [userId, roomId]);
+  return rows.length > 0;
+}
+
+// 이 방을 볼 수 있는 사람 id 목록 (방 소식을 볼 수 있는 사람에게만 보낼 때)
+export async function listViewerIds(roomId) {
+  const [rows] = await pool.query(`SELECT u.id FROM rooms r JOIN users u WHERE r.id = ? AND ${CAN_SEE_ROOM}`, [roomId]);
+  return rows.map((r) => r.id);
+}
+
+// 참여자 목록. 참여 기록이 있어도 지금 볼 수 없는 사람(부서를 옮긴 사람)은 뺀다
+export async function listMembers(roomId) {
+  const [rows] = await pool.query(
+    `SELECT u.id, u.nickname, u.department, u.role, u.avatar_url AS avatarUrl, m.joined_at AS joinedAt,
+            m.last_read_message_id AS lastReadMessageId
+       FROM room_members m
+       JOIN users u ON u.id = m.user_id
+       JOIN rooms r ON r.id = m.room_id
+      WHERE m.room_id = ? AND ${CAN_SEE_ROOM}
+      ORDER BY m.joined_at`,
+    [roomId],
+  );
+  return rows;
+}
+
+// 참여자인지 = 참여 기록이 있고 + 지금도 볼 수 있는 방 (메시지 읽기·보내기·반응이 모두 이 확인을 거친다)
+export async function isMember(roomId, userId) {
+  const [rows] = await pool.query(
+    `SELECT 1
+       FROM room_members m
+       JOIN rooms r ON r.id = m.room_id
+       JOIN users u ON u.id = m.user_id
+      WHERE m.room_id = ? AND m.user_id = ? AND ${CAN_SEE_ROOM}`,
+    [roomId, userId],
+  );
+  return rows.length > 0;
+}
+
+// 방 만들기 + 만든 사람 자동 참여 (D1 batch = 둘 다 성공하거나 둘 다 취소)
+// 같은 batch 안이라 last_insert_rowid() 가 방금 만든 방 번호
+export async function createRoom(name, userId) {
+  const [made] = await batch([
+    ["INSERT INTO rooms (name, type, created_by) VALUES (?, 'group', ?)", [name, userId]],
+    ['INSERT INTO room_members (room_id, user_id) VALUES (last_insert_rowid(), ?)', [userId]],
+  ]);
+  return findRoom(made.meta.last_row_id);
+}
+
+// 참여. 새로 들어왔으면 true, 이미 있었으면 false
+// 책갈피는 지금 방의 마지막 메시지로 → 들어오기 전 메시지는 "안 읽음"으로 세지 않는다
+export async function joinRoom(roomId, userId) {
+  const [result] = await pool.query(
+    `INSERT OR IGNORE INTO room_members (room_id, user_id, last_read_message_id)
+     VALUES (?, ?, (SELECT MAX(id) FROM messages WHERE room_id = ?))`,
+    [roomId, userId, roomId],
+  );
+  return result.affectedRows === 1;
+}
+
+// 한 사람의 참여 정보 (방금 들어온 사람의 실제 책갈피를 다른 사람들에게 알려 줄 때)
+export async function findMember(roomId, userId) {
+  const [rows] = await pool.query(
+    `SELECT last_read_message_id AS lastReadMessageId, joined_at AS joinedAt
+       FROM room_members WHERE room_id = ? AND user_id = ?`,
+    [roomId, userId],
+  );
+  return rows[0] ?? null;
+}
+
+// 나가기. 실제로 나갔으면 true
+export async function leaveRoom(roomId, userId) {
+  const [result] = await pool.query('DELETE FROM room_members WHERE room_id = ? AND user_id = ?', [roomId, userId]);
+  return result.affectedRows === 1;
+}
+
+// 읽음 처리: 책갈피를 messageId 로 옮긴다 (앞으로만, 그 방의 메시지일 때만). 옮겼으면 true
+export async function markRead(roomId, userId, messageId) {
+  const [result] = await pool.query(
+    `UPDATE room_members
+        SET last_read_message_id = ?
+      WHERE room_id = ? AND user_id = ?
+        AND (last_read_message_id IS NULL OR last_read_message_id < ?)
+        AND EXISTS (SELECT 1 FROM messages WHERE id = ? AND room_id = ?)`,
+    [messageId, roomId, userId, messageId, messageId, roomId],
+  );
+  return result.affectedRows === 1;
+}
+
+// 방 참여자 id 목록 (알림 보낼 때). 지금 볼 수 없는 사람은 빼서 예전 부서방 알림이 가지 않게
+export async function listMemberIds(roomId) {
+  const [rows] = await pool.query(
+    `SELECT u.id
+       FROM room_members m
+       JOIN rooms r ON r.id = m.room_id
+       JOIN users u ON u.id = m.user_id
+      WHERE m.room_id = ? AND ${CAN_SEE_ROOM}`,
+    [roomId],
+  );
+  return rows.map((r) => r.id);
+}

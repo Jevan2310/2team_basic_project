@@ -5,6 +5,8 @@ import healthRoutes from './modules/health/health.routes.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import userRoutes from './modules/users/users.routes.js';
 import departmentRoutes from './modules/departments/departments.routes.js';
+import roomRoutes from './modules/rooms/rooms.routes.js';
+import { REALTIME_NAME } from './realtime/io.js';
 export { Realtime } from './realtime/Realtime.js';
 
 // TeamTalk Worker 입구: /api/* 는 Hono 라우터, /ws 는 실시간(Durable Object), /uploads/* 는 R2 의 사진, 나머지는 화면(정적 파일)
@@ -18,11 +20,12 @@ app.route('/api/health', healthRoutes);
 app.route('/api/auth', authRoutes);
 app.route('/api/users', userRoutes);
 app.route('/api/departments', departmentRoutes);
+app.route('/api/rooms', roomRoutes);
 
 // 실시간: WebSocket 연결은 Durable Object 로 그대로 넘긴다 (로그인 확인은 Durable Object 안에서)
 app.get('/ws', (c) => {
   if (c.req.header('Upgrade') !== 'websocket') return c.json({ message: 'WebSocket 으로 연결해 주세요.' }, 426);
-  const stub = c.env.REALTIME.get(c.env.REALTIME.idFromName('global'));
+  const stub = c.env.REALTIME.get(c.env.REALTIME.idFromName(REALTIME_NAME));
   return stub.fetch(c.req.raw);
 });
 
