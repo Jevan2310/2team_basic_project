@@ -1,16 +1,16 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// 개발할 때 /api, /uploads, /socket.io 요청을 서버(3000)로 넘긴다 → 브라우저 입장에선 같은 주소라 CORS 문제가 없다.
+// 개발할 때 /api, /uploads, /ws 요청을 Worker(wrangler dev, 8787)로 넘긴다 → 브라우저 입장에선 같은 주소라 CORS 문제가 없다.
+// (worker 폴더에서 npm run dev 를 먼저 켜 둔다)
 export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
     proxy: {
-      // xfwd: 원래 접속한 주소를 X-Forwarded-For 로 서버에 알려 준다 (서버의 로그인 시도 제한이 사람마다 세도록)
-      '/api': { target: 'http://localhost:3000', xfwd: true },
-      '/uploads': { target: 'http://localhost:3000', xfwd: true }, // 프로필 사진 등 올린 파일
-      '/socket.io': { target: 'http://localhost:3000', ws: true, xfwd: true },
+      '/api': { target: 'http://127.0.0.1:8787' },
+      '/uploads': { target: 'http://127.0.0.1:8787' }, // 프로필 사진 (R2)
+      '^/ws$': { target: 'ws://127.0.0.1:8787', ws: true }, // 실시간 (Durable Object)
     },
   },
 })

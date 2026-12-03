@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../auth/useAuth.js';
+import { googleEvents, forgetFeed } from './icalFeed.js';
 
 // 구글 캘린더 연동 (화면 쪽). 서버 /api/google 을 부른다.
 // 연결 방법 두 가지: 주소로 연결(ical, 보기만, 바로 가능) / 구글 계정으로 연결(oauth, 서버 설정이 있을 때만, 일정 추가까지)
@@ -57,7 +58,7 @@ export function useGoogleEvents(from, to) {
   useEffect(() => {
     if (!connected) return undefined;
     let alive = true;
-    api(`/google/events?from=${from}&to=${to}`, { token })
+    googleEvents(token, from, to) // 주소 연결이면 .ics 를 받아 브라우저에서 해석 (icalFeed.js)
       .then((d) => alive && setResult({ key, events: d.events, error: null }))
       .catch((err) => {
         if (!alive) return;
@@ -76,6 +77,7 @@ export function useGoogleEvents(from, to) {
 // 주소로 연결: 구글 캘린더의 "iCal 형식의 비공개 주소"
 export async function connectFeed(token, url) {
   await api('/google/ical', { method: 'PUT', token, body: { url } });
+  forgetFeed();
   await refreshGoogleStatus(token);
 }
 
@@ -101,6 +103,7 @@ export async function connectGoogle(token) {
 
 export async function disconnectGoogle(token) {
   await api('/google', { method: 'DELETE', token });
+  forgetFeed();
   await refreshGoogleStatus(token);
 }
 

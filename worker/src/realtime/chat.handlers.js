@@ -1,0 +1,241 @@
+import { isMember, markRead, listMemberIds, findRoom } from '../modules/rooms/rooms.service.js';
+import {
+  saveMessage,
+  findMessage,
+  editMessage,
+  deleteMessage,
+  toggleReaction,
+  MESSAGE_MAX_LENGTH,
+  REACTION_EMOJIS,
+} from '../modules/messages/messages.service.js';
+import { toId } from '../lib/validate.js';
+import { findFile, getContents } from '../modules/drive/drive.service.js';
+import { isQuestionFor, handleQuestion } from '../modules/bot/bot.service.js';
+import { waitUntil } from '../env.js';
+
+// Socket.IO 때 핸들러를 그대로 옮김. socket·io 는 Realtime.js 가 같은 모양으로 만들어 넘긴다
+// 방 하나 = 소켓 그룹 하나 ("room:3"). 그룹에 들어간 소켓에게만 그 방 메시지가 간다.
+const roomKey = (roomId) => `room:${roomId}`;
+
+// 업무 카드 (초안): 휴가 신청·회의실 예약·주간보고·공지를 채팅에 카드로 남긴다.
+// 결재·예약 자체는 아직 화면만 있는 기능이라, 카드는 "무엇을 했는지" 기록만 한다 (metadata 에 내용).
+const CARD_KINDS = { vacation: '🌴', meeting: '🏢', report: '📝', notice: '📢', approval: '✍️', request: '📨' };
+function cleanCard(card) {
+  if (!card || typeof card !== 'object' || !CARD_KINDS[card.kind]) return null;
+  const str = (v, max) => String(v ?? '').trim().slice(0, max);
+  const title = str(card.title, 60);
+  if (!title) return null;
+  const fields = (Array.isArray(card.fields) ? card.fields : [])
+    .slice(0, 8)
+    .map((f) => (Array.isArray(f) ? [str(f[0], 20), str(f[1], 200)] : null))
+    .filter((f) => f && f[0] && f[1]);
+  return { kind: card.kind, title, fields, note: str(card.note, 300) };
+}
+
+// ack: 화면이 emit 할 때 넘긴 콜백. 처리 결과를 그 사람에게만 돌려준다.
+function reply(ack, data) {
+  if (typeof ack === 'function') ack(data);
+}
+
+export function registerChatHandlers(io, socket) {
+  const { user } = socket.data;
+
+  // 수정·삭제·반응 전에 공통 확인: 있는 메시지인지, 내가 그 방 참여자인지, 바꿀 수 있는 메시지인지
+  // edit: 글자를 고치는 것 (일반 글만). 삭제·반응은 파일 카드에도 됨
+  async function loadChangeable(messageId, { mineOnly, edit = false }) {
+    const id = toId(messageId);
+    if (!id) return { error: '잘못된 메시지예요.' };
+    const message = await findMessage(id);
+    if (!message) return { error: '메시지를 찾을 수 없어요.' };
+    if (!(await isMember(message.roomId, user.id))) return { error: '참여한 방이 아니에요.' };
+    const allowed = edit ? ['text'] : ['text', 'file', 'bot', 'folder', 'card']; // 봇 답에도 반응은 남길 수 있음 (삭제는 내 글만이라 안 됨)
+    if (!allowed.includes(message.type) || message.deletedAt) return { error: '이 메시지는 바꿀 수 없어요.' };
+    if (mineOnly && message.user?.id !== user.id) return { error: '내가 보낸 메시지만 바꿀 수 있어요.' };
+    return { message };
+  }
+
+  // 바뀐 메시지 전체를 방에 다시 보낸다 → 화면은 같은 id 를 새것으로 바꿔 끼움
+  function broadcastUpdated(message, ack) {
+    io.to(roomKey(message.roomId)).emit('message:updated', message);
+    reply(ack, { ok: true, message });
+  }
+
+  // 새 메시지를 방에 알리기: 방 전체에 message:new, 보낸 사람 읽음, 다른 참여자에게 알림
+  async function announce(roomId, message, ack) {
+    io.to(roomKey(roomId)).emit('message:new', message);
+    reply(ack, { ok: true, message });
+    if (await markRead(roomId, user.id, message.id)) {
+      io.to(roomKey(roomId)).emit('read:update', { roomId, userId: user.id, lastReadMessageId: message.id });
+    }
+    const room = await findRoom(roomId);
+    const others = (await listMemberIds(roomId)).filter((uid) => uid !== user.id).map((uid) => `user:${uid}`);
+    if (others.length) io.to(others).emit('notify:message', { roomId, roomName: room.name, message });
+  }
+
+  // 방 화면을 열 때: 참여자인지 확인하고 소켓 그룹에 넣기
+  socket.on('room:join', async ({ roomId } = {}, ack) => {
+    try {
+      const id = toId(roomId);
+      if (!id || !(await isMember(id, user.id))) return reply(ack, { ok: false, message: '참여한 방이 아니에요.' });
+      socket.join(roomKey(id));
+      // 확인과 들어가기 사이에 "나가기"가 끝났을 수 있다 → 한 번 더 확인하고 아니면 다시 뺀다 (나간 방 메시지를 계속 받는 것 방지)
+      if (!(await isMember(id, user.id))) {
+        socket.leave(roomKey(id));
+        return reply(ack, { ok: false, message: '참여한 방이 아니에요.' });
+      }
+      reply(ack, { ok: true });
+    } catch (err) {
+      console.error(err);
+      reply(ack, { ok: false, message: '서버 오류가 났어요.' });
+    }
+  });
+
+  // 읽음: 화면에 보인 마지막 메시지 id → 책갈피 이동 → 방 사람들에게 숫자 갱신, 내 다른 탭에는 안 읽은 개수 0
+  socket.on('message:read', async ({ roomId, messageId } = {}) => {
+    try {
+      const id = toId(roomId);
+      const msgId = toId(messageId);
+      if (!id || !msgId) return;
+      if (await markRead(id, user.id, msgId)) {
+        io.to(roomKey(id)).emit('read:update', { roomId: id, userId: user.id, lastReadMessageId: msgId });
+        io.to(`user:${user.id}`).emit('room:read', { roomId: id, lastReadMessageId: msgId });
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  });
+
+  // 방 화면을 닫을 때 (참여는 유지, 실시간 수신만 멈춤)
+  socket.on('room:leave', ({ roomId } = {}) => {
+    const id = toId(roomId);
+    if (id) socket.leave(roomKey(id));
+  });
+
+  // 메시지 보내기: 확인 → DB 저장 → 방 전체(나 포함)에 message:new
+  socket.on('message:send', async ({ roomId, content } = {}, ack) => {
+    try {
+      const id = toId(roomId);
+      if (!id) return reply(ack, { ok: false, message: '참여한 방이 아니에요.' });
+      const text = String(content ?? '').trim();
+      if (!text) return reply(ack, { ok: false, message: '내용을 입력해 주세요.' });
+      if (text.length > MESSAGE_MAX_LENGTH) return reply(ack, { ok: false, message: `메시지는 ${MESSAGE_MAX_LENGTH}자까지예요.` });
+      if (!(await isMember(id, user.id))) return reply(ack, { ok: false, message: '참여한 방이 아니에요.' });
+
+      const message = await saveMessage({ roomId: id, userId: user.id, content: text });
+      io.to(roomKey(id)).emit('message:new', message);
+      reply(ack, { ok: true, message });
+
+      // 보낸 사람은 자기 메시지를 읽은 것
+      if (await markRead(id, user.id, message.id)) {
+        io.to(roomKey(id)).emit('read:update', { roomId: id, userId: user.id, lastReadMessageId: message.id });
+      }
+      // 다른 참여자들에게 알림 (방 화면을 안 보고 있어도 받도록 user:N 그룹으로)
+      const room = await findRoom(id);
+      const others = (await listMemberIds(id)).filter((uid) => uid !== user.id).map((uid) => `user:${uid}`);
+      if (others.length) io.to(others).emit('notify:message', { roomId: id, roomName: room.name, message });
+
+      // 12단계 봇: 봇 방의 글, 단체방의 "@봇 …" → 답은 따로 메시지로 (보낸 사람은 기다리지 않음)
+      if (isQuestionFor(room, text)) waitUntil(handleQuestion({ room, asker: user, message }));
+    } catch (err) {
+      console.error(err);
+      reply(ack, { ok: false, message: '메시지를 보내지 못했어요.' });
+    }
+  });
+
+  // 파일 공유 (11단계): 드라이브 파일을 카드 메시지로. 공유하는 사람이 그 파일을 볼 수 있어야 함
+  // 파일 이름은 메시지에 넣지 않는다 (방 사람 모두에게 가므로) → 카드는 보는 사람마다 자기 권한으로 GET /api/drive/files/:id
+  socket.on('message:share-file', async ({ roomId, fileId } = {}, ack) => {
+    try {
+      const id = toId(roomId);
+      const fid = toId(fileId);
+      if (!id || !(await isMember(id, user.id))) return reply(ack, { ok: false, message: '참여한 방이 아니에요.' });
+      if (!fid) return reply(ack, { ok: false, message: '잘못된 파일이에요.' });
+      try {
+        await findFile(user, fid, 'view');
+      } catch {
+        return reply(ack, { ok: false, message: '볼 수 없는 파일은 공유할 수 없어요.' });
+      }
+      const message = await saveMessage({ roomId: id, userId: user.id, type: 'file', content: '📎 파일을 공유했어요', metadata: { fileId: fid } });
+      await announce(id, message, ack);
+    } catch (err) {
+      console.error(err);
+      reply(ack, { ok: false, message: '파일을 공유하지 못했어요.' });
+    }
+  });
+
+  // 폴더 공유 (초안): 파일 카드와 같은 원칙 — 메시지에는 폴더 id 만, 이름·내용은 보는 사람 권한으로 다시 확인
+  socket.on('message:share-folder', async ({ roomId, folderId } = {}, ack) => {
+    try {
+      const id = toId(roomId);
+      const fid = toId(folderId);
+      if (!id || !(await isMember(id, user.id))) return reply(ack, { ok: false, message: '참여한 방이 아니에요.' });
+      if (!fid) return reply(ack, { ok: false, message: '잘못된 폴더예요.' });
+      try {
+        await getContents(user, fid); // 볼 수 없으면 오류
+      } catch {
+        return reply(ack, { ok: false, message: '볼 수 없는 폴더는 공유할 수 없어요.' });
+      }
+      const message = await saveMessage({ roomId: id, userId: user.id, type: 'folder', content: '📁 폴더를 공유했어요', metadata: { folderId: fid } });
+      await announce(id, message, ack);
+    } catch (err) {
+      console.error(err);
+      reply(ack, { ok: false, message: '폴더를 공유하지 못했어요.' });
+    }
+  });
+
+  // 업무 카드 보내기 (초안): 슬래시 명령·업무 메뉴에서 만든 카드
+  socket.on('message:send-card', async ({ roomId, card } = {}, ack) => {
+    try {
+      const id = toId(roomId);
+      if (!id || !(await isMember(id, user.id))) return reply(ack, { ok: false, message: '참여한 방이 아니에요.' });
+      const clean = cleanCard(card);
+      if (!clean) return reply(ack, { ok: false, message: '카드 내용이 올바르지 않아요.' });
+      const message = await saveMessage({ roomId: id, userId: user.id, type: 'card', content: `${CARD_KINDS[clean.kind]} ${clean.title}`, metadata: clean });
+      await announce(id, message, ack);
+    } catch (err) {
+      console.error(err);
+      reply(ack, { ok: false, message: '카드를 보내지 못했어요.' });
+    }
+  });
+
+  // 메시지 수정 (내 글만)
+  socket.on('message:edit', async ({ messageId, content } = {}, ack) => {
+    try {
+      const text = String(content ?? '').trim();
+      if (!text) return reply(ack, { ok: false, message: '내용을 입력해 주세요.' });
+      if (text.length > MESSAGE_MAX_LENGTH) return reply(ack, { ok: false, message: `메시지는 ${MESSAGE_MAX_LENGTH}자까지예요.` });
+      const { message, error } = await loadChangeable(messageId, { mineOnly: true, edit: true });
+      if (error) return reply(ack, { ok: false, message: error });
+      if (text === message.content) return reply(ack, { ok: true, message }); // 바뀐 게 없으면 그대로
+      broadcastUpdated(await editMessage(message.id, text), ack);
+    } catch (err) {
+      console.error(err);
+      reply(ack, { ok: false, message: '수정하지 못했어요.' });
+    }
+  });
+
+  // 메시지 삭제 (내 글만). 자리는 남고 "삭제된 메시지예요"로 보인다
+  socket.on('message:delete', async ({ messageId } = {}, ack) => {
+    try {
+      const { message, error } = await loadChangeable(messageId, { mineOnly: true });
+      if (error) return reply(ack, { ok: false, message: error });
+      broadcastUpdated(await deleteMessage(message.id), ack);
+    } catch (err) {
+      console.error(err);
+      reply(ack, { ok: false, message: '삭제하지 못했어요.' });
+    }
+  });
+
+  // 반응 누르기/취소 (방 참여자 누구나)
+  socket.on('reaction:toggle', async ({ messageId, emoji } = {}, ack) => {
+    try {
+      if (!REACTION_EMOJIS.includes(emoji)) return reply(ack, { ok: false, message: '쓸 수 없는 반응이에요.' });
+      const { message, error } = await loadChangeable(messageId, { mineOnly: false });
+      if (error) return reply(ack, { ok: false, message: error });
+      broadcastUpdated(await toggleReaction(message.id, user.id, emoji), ack);
+    } catch (err) {
+      console.error(err);
+      reply(ack, { ok: false, message: '반응을 남기지 못했어요.' });
+    }
+  });
+}

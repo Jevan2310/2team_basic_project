@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { syncPending } from '../bot/botIndex.js';
 import { useAuth } from '../auth/useAuth.js';
 import { api } from '../lib/api.js';
 import MessageList from '../components/messages/MessageList.jsx';
@@ -55,6 +56,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
   useEffect(() => {
     if (!isBotRoom) return;
     let cancelled = false;
+    syncPending(token); // 봇이 아직 못 읽은 문서가 있으면 내 브라우저가 읽어 보냄 (내가 편집 권한 있는 것만)
     api('/bot/status', { token })
       .then((s) => !cancelled && setBotStatus(s))
       .catch(() => {});

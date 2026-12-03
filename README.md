@@ -26,6 +26,7 @@ KDT 풀스택 4회차 기본 프로젝트 2팀 · 주제: **실시간 채팅 웹
 | 11 | 채팅 연결: 📎 파일 카드 메시지(드라이브에서 고르기·컴퓨터에서 올려서 공유, **여는 사람 권한**으로 🔒), 파일 알림(그 폴더를 볼 수 있는 사람에게만) | ✅ |
 | 12 | AI 봇: 🤖 봇 1:1 방·단체방 `@봇`, 드라이브 문서에서 찾아 Claude 가 답 + 출처 카드, **볼 수 있는 문서만**(봇 허용 폴더), 키 없으면 찾은 문서만 | ✅ |
 | 13 | **메인 메신저 초안**: TeamTalk식 3단 화면, 📁 물풍선 드라이브 패널(파일·폴더 끌어다 공유, 폴더 카드), 입력칸 `/` 명령 → 업무 카드(휴가·회의실·주간보고·공지), 업무 메뉴 6개(공지·결재/휴가·회의실·캘린더·주간보고·요청, 시연 데이터) — `client/src/workspace/` | 초안 |
+| 14 | **Cloudflare 전환**: Workers(Hono) + Durable Object WebSocket + D1 + R2, 무료 요금제(CPU 10ms)에 맞춰 무거운 일은 브라우저로 | ✅ |
 | 🧪 | 편집기 시험판 A (이 초안에 포함, `/drive` 페이지): VS Code 같은 화면(왼쪽 폴더·파일 탐색기, 가운데 탭·좌우/위아래 최대 6칸 나누기), 글·사진·PDF·엑셀 편집, 워드·PPT·svg 보기 — `client/src/editors/README.md` | 시험 중 |
 
 ## 화면
@@ -71,121 +72,106 @@ KDT 풀스택 4회차 기본 프로젝트 2팀 · 주제: **실시간 채팅 웹
 
 ## 기술
 
+**배포까지 Cloudflare 하나로** (2026-12-03 팀 결정). 화면·API·실시간을 Worker 하나가 맡아요.
+
 | 영역 | 기술 |
 |---|---|
-| 화면 | React 19 (Vite), React Router, socket.io-client |
-| 서버 | Node.js + Express 5 (REST API) |
-| 실시간 | **WebSocket** — Socket.IO 4 로 구현 (Express와 같은 서버·포트 3000) → [아래 설명](#백엔드-및-통신-rest-api--websocket) |
-| DB | MySQL 8.4 (mysql2) |
-| 로그인 | JWT + bcryptjs (토큰은 브라우저 localStorage에 저장) |
+| 화면 | React 19 (Vite), React Router — 빌드한 정적 파일을 Worker 가 같이 내려줌 |
+| 서버 | **Cloudflare Workers** + Hono 4 (Express 와 비슷한 라우터) — `worker/` |
+| 실시간 | **순수 WebSocket** + **Durable Object** (Hibernation) → [아래 설명](#백엔드-및-통신-rest-api--websocket) |
+| DB | **D1** (SQLite) — 봇 검색은 FTS5 trigram |
+| 파일 | **R2** (드라이브 파일·프로필 사진) |
+| 로그인 | JWT (jose) + PBKDF2 (Web Crypto). 토큰은 브라우저 localStorage |
+| 요금제 | Workers **무료** — 요청 하나에 CPU 10ms. 그래서 PDF·엑셀 글 뽑기, 구글 iCal 해석은 **브라우저**가 해요 |
+
+> 예전 Express + Socket.IO + MySQL 판은 `server/`·`db/` 에 남아 있어요 (참고용, 화면은 더 이상 붙지 않음).
 
 ## 백엔드 및 통신 (REST API + WebSocket)
 
-과제 목표 3번 "백엔드 및 통신"을 이렇게 구현했어요. 서버 하나(Node.js, 포트 3000)가 **REST API**와 **WebSocket 서버**를 같이 맡아요.
+과제 목표 3번 "백엔드 및 통신"을 이렇게 구현했어요. Worker 하나가 **REST API**를, Durable Object 가 **WebSocket 서버**를 맡아요.
 
 | 과제 항목 | 구현 | 위치 |
 |---|---|---|
-| Node.js REST API 구축 | Express 5. 로그인·회원가입, 채팅방, 지난 메시지, 사용자·프로필, 부서, 공유 드라이브, AI 봇 | `server/src/modules/<기능>/*.routes.js` · [REST API 문서](docs/REST-API.md) |
-| **WebSocket 서버 구현** | Socket.IO 4 서버를 Express 와 같은 http 서버에 붙임. 실시간 메시지, 읽음 표시, 알림, 반응·수정·삭제, 드라이브 변경 알림 | `server/src/socket/` · [소켓 이벤트 문서](docs/소켓-이벤트.md) |
-| 데이터베이스 연동 및 메시지 저장 | MySQL 8.4 (mysql2). 소켓으로 받은 메시지를 **DB 에 먼저 저장한 뒤** 방 사람들에게 보냄 | `server/src/db.js` · `db/schema.sql` |
+| REST API 구축 | Hono (Workers). 로그인·회원가입, 채팅방, 지난 메시지, 사용자·프로필, 부서, 공유 드라이브, 캘린더, 구글 연동, AI 봇 | `worker/src/modules/<기능>/*.routes.js` · [REST API 문서](docs/REST-API.md) |
+| **WebSocket 서버 구현** | Durable Object `Realtime` 이 WebSocket 연결을 직접 받음 (라이브러리 없이). 로그인 확인, 방 단위로 보내기, 응답 확인(ack), 실시간 메시지·읽음·알림·반응·수정·삭제·드라이브·캘린더 변경 알림 | `worker/src/realtime/` · [소켓 이벤트 문서](docs/소켓-이벤트.md) |
+| 데이터베이스 연동 및 메시지 저장 | D1 (SQLite). 소켓으로 받은 메시지를 **DB 에 먼저 저장한 뒤** 방 사람들에게 보냄 | `worker/src/lib/db.js` · `worker/migrations/` |
 
 ### 무엇을 REST 로, 무엇을 WebSocket 으로?
 
-| | REST API (HTTP) | WebSocket (Socket.IO) |
+| | REST API (HTTP) | WebSocket |
 |---|---|---|
 | 방식 | 화면이 물어보면 서버가 한 번 답함 | 연결을 계속 열어 두고 **서버가 먼저** 보낼 수 있음 |
-| 맡는 일 | 로그인, 방 목록·만들기, **지난 메시지 불러오기**, 파일 올리기·내려받기, 프로필 | **새 메시지 보내기·받기**, 읽음 숫자, 새 메시지 알림, 반응, 수정·삭제, 드라이브 변경 알림 |
+| 맡는 일 | 로그인, 방 목록·만들기, **지난 메시지 불러오기**, 파일 올리기·내려받기, 프로필, 캘린더 | **새 메시지 보내기·받기**, 읽음 숫자, 새 메시지 알림, 반응, 수정·삭제, 드라이브·캘린더 변경 알림 |
 | 예 | `GET /api/rooms/3/messages` | 보내기 `message:send` → 서버가 저장 → 방 사람 모두에게 `message:new` |
 
-### Socket.IO 와 WebSocket 의 관계
+### WebSocket 서버 (Durable Object)
 
-- **Socket.IO 는 WebSocket 위에 만든 라이브러리**예요. 실제 메시지는 WebSocket 연결로 오가고, Socket.IO 가 그 위에 자동 재연결, 방(room) 단위로 보내기, 응답 확인(ack)을 더해 줘요.
-- 연결 순서 (Socket.IO 기본 동작, 우리 서버에서 확인함):
+- **Durable Object** = Cloudflare 가 "이 이름의 객체는 세상에 하나"를 보장해 주는 작은 서버. 모든 WebSocket 연결을 `Realtime` 객체 하나가 받아서, 누가 어느 방을 보고 있는지 알고 그 사람들에게만 보내요
+- **Hibernation**: 오가는 글이 없으면 객체가 잠들어도 연결은 유지돼요 (요금·자원 절약). 소켓마다 "누구인지·보는 방"을 붙여 둬서 깨어나도 그대로
+- 연결 순서
 
 ```text
-① HTTP 롱폴링으로 먼저 연결   GET /socket.io/?EIO=4&transport=polling      → 연결 번호(sid) 받음
-② WebSocket 으로 업그레이드    GET /socket.io/?EIO=4&transport=websocket&sid=…  (Upgrade: websocket)
-                               ← 101 Switching Protocols
-③ 이후 모든 실시간 메시지는 WebSocket 으로만 (폴링은 닫힘)
-   WebSocket 이 막힌 네트워크면 폴링으로 계속 동작 (채팅이 끊기지 않게)
+① GET /ws  (Upgrade: websocket)          ← 101 Switching Protocols   (처음부터 WebSocket, 폴링 없음)
+② 화면 → {"t":"auth","token":"…"}       서버가 로그인 표 확인
+③ 서버 → {"t":"hello"}                   이후 이벤트는 {"t":"emit"…} / {"t":"event"…} / {"t":"ack"…}
 ```
 
-- 확인하는 법: 브라우저 개발자 도구 → **Network → WS** 탭 → `socket.io/?…transport=websocket` (상태 101) → **Messages** 에서 `message:send`, `message:new` 가 오가는 것을 볼 수 있어요.
-- 참고: Socket.IO 는 자기 형식으로 메시지를 감싸서, 일반 WebSocket 클라이언트(`new WebSocket(…)`)로는 바로 붙을 수 없고 `socket.io-client` 로 연결해요.
+- 확인하는 법: 개발자 도구 → **Network → WS** → `/ws` (101) → **Messages** 에서 `message:send`, `message:new` 가 오가는 것을 볼 수 있어요
+- 화면 쪽 `client/src/lib/socket.js` 가 Socket.IO 와 같은 모양(`on`·`emit`·ack·자동 재연결)으로 감싸서, 컴포넌트 코드는 Socket.IO 때와 같아요
 
 ### 메시지 하나가 가는 길
 
 ```text
-[보내는 화면] --(WebSocket) message:send--> [서버] 로그인·방 참여 확인 → MySQL messages 에 저장
+[보내는 화면] --(WebSocket) message:send--> [Durable Object] 로그인·방 참여 확인 → D1 messages 에 저장
                                               ├─(WebSocket) message:new ──────> 그 방을 보고 있는 화면들
                                               └─(WebSocket) notify:message ───> 방 참여자 (안 읽은 수 +1, 알림)
-[다른 화면] 방을 보고 읽으면 --(WebSocket) message:read--> 서버가 책갈피 저장 → read:update 로 읽음 숫자 갱신
-[새로고침·재연결] --(REST) GET /api/rooms/:id/messages--> DB 에서 지난 메시지 불러오기
+[다른 화면] 방을 보고 읽으면 --(WebSocket) message:read--> 책갈피 저장 → read:update 로 읽음 숫자 갱신
+[새로고침·재연결] --(REST) GET /api/rooms/:id/messages--> D1 에서 지난 메시지 불러오기
+[REST 로 바뀐 것] (방 참여·드라이브·캘린더) Worker → Durable Object RPC broadcast() → 해당 화면들
 ```
-
-- 연결할 때 로그인 표(JWT)를 함께 보내고, 서버가 확인한 뒤에만 연결돼요 (`server/src/socket/index.js`).
 
 ## 폴더 구조
 
 ```text
-client/                 React 화면 (localhost:5173)
+client/                 React 화면 (개발: localhost:5173 → Vite 가 /api·/ws 를 Worker 로 넘김)
   src/pages/            화면 단위 (드라이브, 로그인, 가입, 프로필, 상태)
-  src/chat/             채팅 팝업 (ChatWidget, 방 목록 RoomList, 대화 ChatRoom, 팝업 상태 ChatWidgetProvider)
-  src/components/drive/ 드라이브 부품 (폴더 트리, 이름·옮기기 창)
-  src/components/common/ 공용 부품 (떠 있는 메뉴 ContextMenu, 가운데 창 Dialog)
-  src/components/messages/  메시지 목록·입력, 종류별 메시지 그리기(MessageItem)
-  src/features/         추가 기능 화면을 기능별 폴더로
+  src/workspace/        메인 메신저 화면, 업무 메뉴
+  src/chat/             채팅 (방 목록 RoomList, 대화 ChatRoom, 팝업)
+  src/components/       드라이브 부품, 공용 부품, 메시지 목록·입력
+  src/editors/          편집기 시험판 A
+  src/calendar/ src/google/   캘린더, 구글 연동 (iCal 해석 icalFeed.js 는 브라우저에서)
+  src/bot/              봇이 읽을 글 뽑기 (extractText.js) · 보내기 (botIndex.js)
   src/lib/api.js        REST API 호출 도우미
-  src/lib/socket.js     소켓 연결 (앱 전체에서 하나)
-  src/auth/             로그인 상태(AuthProvider, useAuth), 로그인 필요한 화면 보호(RequireAuth)
-  src/notifications/    안 읽은 개수(UnreadProvider, useUnread), 새 메시지 토스트
-server/                 Express + Socket.IO (localhost:3000)
-  src/modules/<기능>/   기능별 API (health, auth, rooms, messages …)
-  src/middleware/       requireAuth (로그인 확인)
-  uploads/              올린 파일 (프로필 사진). GitHub에 올리지 않음, 처음 올릴 때 자동으로 생김
-  storage/files/        드라이브 파일 (무작위 이름). GitHub에 올리지 않음, 주소로 바로 열 수 없고 API로만 내려받음
-  scripts/              테스트 데이터 스크립트
-  src/socket/           소켓 이벤트 (io.js: API 코드에서도 소켓 알림을 보낼 때)
-  src/db.js             MySQL 연결 풀
-db/schema.sql           테이블 (⚠️ 실행하면 기존 데이터 삭제)
-db/seed.sql             기본 데이터 (기본 채팅방 2개)
-db/migrations/          이미 만든 DB에 바뀐 점만 반영 (데이터 유지, npm run db:migrate 로 실행)
+  src/lib/socket.js     실시간 연결 (순수 WebSocket, Socket.IO 같은 모양)
+  src/auth/ src/notifications/   로그인 상태, 안 읽은 개수·알림
+worker/                 서버 (Cloudflare Worker, 개발: localhost:8787)
+  wrangler.jsonc        Worker 설정: D1·R2·Durable Object 연결, 화면 정적 파일
+  migrations/           D1 테이블·기본 데이터 (번호 순서대로, npm run db:migrate)
+  src/index.js          입구: /api/* 라우터, /ws 실시간, /uploads 사진
+  src/modules/<기능>/   기능별 API (auth, users, rooms, messages, drive, calendar, google, bot …)
+  src/realtime/         Durable Object (Realtime.js), 소켓 이벤트 처리 (chat.handlers.js), 알림 보내기 (io.js)
+  src/lib/db.js         D1 도우미 (pool.query 모양, batch)
+  src/env.js            바인딩·설정 값 (요청마다)
+  scripts/seed-users.mjs  시험 계정
 docs/                   API·소켓 이벤트 약속 문서 → [REST API](docs/REST-API.md), [소켓 이벤트](docs/소켓-이벤트.md)
+server/ db/             (예전) Express + Socket.IO + MySQL 판 — 참고용
 ```
 
 ## 실행 방법
 
 ### 1) 준비물
-- Node.js 20 이상
-- MySQL 8.4 (수업 때 설치한 것) + DBeaver (선택)
+- Node.js 20 이상 (MySQL 은 필요 없어요 — D1·R2·Durable Object 를 `wrangler dev` 가 내 컴퓨터에서 흉내 내요)
 
-### 2) DB 만들기
-DBeaver에서 `db/schema.sql` → `db/seed.sql` 순서로 전체 실행하거나, 터미널에서:
-
+### 2) 서버 (Worker)
 ```bash
-mysql -u root -p < db/schema.sql
-mysql -u root -p < db/seed.sql
-```
-
-**이미 DB를 쓰고 있다면** (`schema.sql`을 다시 실행하면 데이터가 지워지니 하지 말고) 서버 폴더에서:
-
-```bash
-cd server
-npm run db:migrate -- --status   # 무엇을 했고 무엇이 남았는지
-npm run db:migrate               # 아직 안 한 DB 변경만 번호 순서대로 실행 (데이터 유지)
-```
-
-> 예전에 `db/migrations/` 파일을 **손으로** 실행했다면 기록이 없어서 다시 실행하려다 실패해요 (안내 문구가 나옴). 그때는 손으로 한 마지막 번호까지 "한 것"으로 표시만 하세요: `npm run db:migrate -- --baseline 009`
-
-### 3) 서버
-```bash
-cd server
-cp .env.example .env      # Windows: copy .env.example .env
-# .env 의 DB_USER / DB_PASSWORD 를 내 MySQL 계정으로 고친다 (root 써도 됨)
-# (선택) AI 봇 답을 켜려면 .env 에 ANTHROPIC_API_KEY (없으면 봇이 찾은 문서만 보여 줌). 키는 GitHub 에 올리지 않기
+cd worker
 npm install
-npm run seed:users        # 테스트 계정 4개 (아래 표)
-npm run dev               # http://localhost:3000/api/health
+cp .dev.vars.example .dev.vars      # Windows: copy .dev.vars.example .dev.vars
+# .dev.vars 의 JWT_SECRET 을 아무 긴 문자열(16자 이상)로 바꾼다
+# (선택) AI 봇 답을 켜려면 ANTHROPIC_API_KEY (없으면 봇이 찾은 문서만 보여 줌). 이 파일은 GitHub 에 올리지 않음
+npm run db:migrate                  # 로컬 D1 에 테이블·기본 데이터 (처음 한 번, 새 migrations 가 생기면 다시)
+npm run dev                         # http://localhost:8787/api/health
+npm run seed:users                  # (새 터미널, 서버가 켜진 채로) 테스트 계정 4개
 ```
 
 | 테스트 계정 | 비밀번호 | 이름 · 부서 | 드라이브에서 |
@@ -197,7 +183,7 @@ npm run dev               # http://localhost:3000/api/health
 
 (개발용 계정이에요. 실제 서비스에서는 쓰지 않아요.)
 
-### 4) 화면 (새 터미널)
+### 3) 화면 (새 터미널)
 ```bash
 cd client
 npm install
@@ -205,15 +191,28 @@ npm run dev               # http://localhost:5173
 ```
 
 첫 화면에 **서버 ✅ / DB ✅**가 보이고, 로그인하면 **소켓 ✅ 연결**까지 보이면 준비 끝이에요.
+로컬 데이터는 `worker/.wrangler/state/` 에 있어요 (지우면 처음부터, GitHub 에 안 올라감).
+
+### 4) 배포 (Cloudflare)
+팀 Cloudflare 계정에서 한 번:
+```bash
+cd worker
+npx wrangler login
+npx wrangler d1 create teamtalk          # 나온 database_id 를 wrangler.jsonc 에 넣기
+npx wrangler r2 bucket create teamtalk-files
+npx wrangler secret put JWT_SECRET       # (선택) ANTHROPIC_API_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
+npm run db:migrate:remote
+npm run deploy                           # 화면 빌드 + Worker 올리기 → https://teamtalk.<계정>.workers.dev
+```
 
 ## 추가 기능 붙이는 법
 
 | 어디 | 어떻게 |
 |---|---|
-| 서버 API | `server/src/modules/<기능>/` 폴더를 만들고 `app.js`에 `app.use('/api/<기능>', …)` 한 줄 추가 |
+| 서버 API | `worker/src/modules/<기능>/` 폴더를 만들고 `worker/src/index.js`에 `app.route('/api/<기능>', …)` 한 줄 추가 |
 | 화면 | `client/src/features/<기능>/` 에 컴포넌트, 필요하면 `App.jsx`에 Route 추가 |
 | 새 메시지 종류 | `MessageItem.jsx`의 `RENDERERS` 표에 `type: 컴포넌트` 한 줄 추가 (예: `bot: BotMessage`) |
-| DB | 새 테이블은 따로 만들고, 기존 테이블의 **확장 칸**을 활용 |
+| DB | `worker/migrations/` 에 다음 번호 파일(`0003_….sql`)로 추가하고 `npm run db:migrate`. 기존 테이블의 **확장 칸**을 활용 |
 
 **확장 칸** (처음부터 넣어 둔 칸)
 
@@ -228,15 +227,14 @@ npm run dev               # http://localhost:5173
 
 | 증상 | 확인할 것 |
 |---|---|
-| DB ❌ `ER_ACCESS_DENIED_ERROR` | `server/.env`의 DB 사용자·비밀번호 |
-| 서버가 `JWT_SECRET … 넣어 주세요`로 안 켜짐 | `server/.env`에 `JWT_SECRET`(16자 이상 아무 긴 문자열)이 있는지 — 없으면 일부러 안 켜짐 (로그인 위조 방지) |
-| 로그인할 때 `로그인 시도가 너무 많아요` (429) | 15분 안에 같은 아이디로 10번(같은 곳 전체 50번) 틀림 → 기다리거나, 개발 중이면 서버를 다시 켜면 초기화 |
-| DB ❌ `Unknown column` / `doesn't exist` (기능을 새로 받은 뒤) | `cd server && npm run db:migrate` 로 DB 변경 반영 |
-| DB ❌ `ER_BAD_DB_ERROR` / `ER_NO_SUCH_TABLE` | `db/schema.sql`을 실행했는지 |
-| 서버 ❌ `요청 실패 (500/504)` | 서버(`npm run dev`)가 켜져 있는지, 포트 3000 |
-| 소켓이 계속 "연결 중…" | 서버가 켜져 있는지, 화면을 5173으로 열었는지 |
+| 서버 ❌ `JWT_SECRET(16자 이상)이 없어요` (500) | `worker/.dev.vars`에 `JWT_SECRET`이 있는지 (배포는 `wrangler secret put JWT_SECRET`) |
+| DB ❌ `no such table` | `cd worker && npm run db:migrate` |
+| 로그인할 때 `로그인 시도가 너무 많아요` (429) | 15분 안에 같은 아이디로 10번(같은 곳 전체 50번) 틀림 → 기다리거나, 개발 중이면 `npm run dev`를 다시 켜면 초기화 |
+| 서버 ❌ `요청 실패 (500/502/504)` | Worker(`worker`에서 `npm run dev`)가 켜져 있는지, 포트 8787 |
+| 소켓이 계속 "연결 중…" | Worker 가 켜져 있는지, 화면을 5173으로 열었는지 |
 | 소켓 ❌ `unauthorized` | 로그인 토큰이 없거나 만료 → 로그아웃 후 다시 로그인 |
-| 서버를 다시 켜면 모두 로그아웃됨 | `.env`의 `JWT_SECRET`이 없거나 바뀜 → 값을 채워 고정 |
+| 서버를 다시 켜면 모두 로그아웃됨 | `.dev.vars`의 `JWT_SECRET`이 바뀜 → 값을 고정 |
+| 봇이 문서를 못 찾음 | 봇 허용 폴더인지, 그 파일을 **편집 권한 있는 사람**이 드라이브를 한 번 열었는지 (글 뽑기는 브라우저가 함) |
 
 ## 과제 목표 (팀 README 원본)
 

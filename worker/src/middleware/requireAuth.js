@@ -1,0 +1,19 @@
+import { verifyToken, findUserById } from '../modules/auth/auth.service.js';
+
+// 로그인한 사람만 통과 (Hono). 헤더 "Authorization: Bearer <토큰>" → c.get('user')
+// 토큰이 틀리거나 만료면 401, DB 오류는 공통 오류 처리(500)로 (사용자가 괜히 로그아웃되지 않게)
+export async function requireAuth(c, next) {
+  const header = c.req.header('Authorization') ?? '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  if (!token) return c.json({ message: '로그인이 필요해요.' }, 401);
+  let userId;
+  try {
+    userId = await verifyToken(token);
+  } catch {
+    return c.json({ message: '로그인이 만료됐어요. 다시 로그인해 주세요.' }, 401);
+  }
+  const user = await findUserById(userId);
+  if (!user) return c.json({ message: '없는 사용자예요. 다시 로그인해 주세요.' }, 401);
+  c.set('user', user);
+  await next();
+}

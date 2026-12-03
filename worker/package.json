@@ -1,0 +1,22 @@
+{
+  "name": "teamtalk-worker",
+  "private": true,
+  "type": "module",
+  "description": "TeamTalk 서버 — Cloudflare Workers(Hono) + Durable Objects(WebSocket) + D1 + R2",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "db:migrate": "wrangler d1 migrations apply teamtalk --local",
+    "db:migrate:remote": "wrangler d1 migrations apply teamtalk --remote",
+    "seed:users": "node scripts/seed-users.mjs",
+    "deploy": "npm --prefix ../client run build && wrangler deploy",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.8.0",
+    "hono": "4.13.19",
+    "jose": "6.2.18"
+  },
+  "devDependencies": {
+    "wrangler": "4.165.0"
+  }
+}

@@ -1,0 +1,59 @@
+import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import { runWith } from './env.js';
+import { serveAvatar } from './modules/users/users.service.js';
+import healthRoutes from './modules/health/health.routes.js';
+import authRoutes from './modules/auth/auth.routes.js';
+import userRoutes from './modules/users/users.routes.js';
+import departmentRoutes from './modules/departments/departments.routes.js';
+import roomRoutes from './modules/rooms/rooms.routes.js';
+import driveRoutes from './modules/drive/drive.routes.js';
+import calendarRoutes from './modules/calendar/calendar.routes.js';
+import googleRoutes from './modules/google/google.routes.js';
+import botRoutes from './modules/bot/bot.routes.js';
+import { REALTIME_NAME } from './realtime/io.js';
+export { Realtime } from './realtime/Realtime.js';
+
+// TeamTalk Worker 입구: /api/* 는 Hono 라우터, /ws 는 실시간(Durable Object), /uploads/* 는 R2 의 사진, 나머지는 화면(정적 파일)
+const app = new Hono();
+
+// 요청마다 env·ctx 를 서비스 코드가 꺼내 쓸 수 있게 (env.js)
+app.use('*', (c, next) => runWith({ env: c.env, ctx: c.executionCtx }, next));
+
+// 기능(모듈)마다 주소 앞부분을 하나씩 (Express 판 app.js 와 같은 주소)
+app.route('/api/health', healthRoutes);
+app.route('/api/auth', authRoutes);
+app.route('/api/users', userRoutes);
+app.route('/api/departments', departmentRoutes);
+app.route('/api/rooms', roomRoutes);
+app.route('/api/drive', driveRoutes);
+app.route('/api/calendar', calendarRoutes);
+app.route('/api/google', googleRoutes);
+app.route('/api/bot', botRoutes);
+
+// 실시간: WebSocket 연결은 Durable Object 로 그대로 넘긴다 (로그인 확인은 Durable Object 안에서)
+app.get('/ws', (c) => {
+  if (c.req.header('Upgrade') !== 'websocket') return c.json({ message: 'WebSocket 으로 연결해 주세요.' }, 426);
+  const stub = c.env.REALTIME.get(c.env.REALTIME.idFromName(REALTIME_NAME));
+  return stub.fetch(c.req.raw);
+});
+
+// 올린 사진 (프로필)
+app.get('/uploads/avatars/:name', async (c) => (await serveAvatar(c.req.param('name'))) ?? c.notFound());
+
+// 없는 API 주소
+app.all('/api/*', (c) => c.json({ message: '없는 API 주소예요.' }, 404));
+
+// 처리 못 한 오류: 상태 코드가 붙은 오류(400·403·404 …, 구글 연동 502·503 등)는 그 코드와 문구로, 나머지만 500
+// (구글 오류는 화면이 구분할 수 있게 code 도 같이: google_reconnect 등)
+app.onError((err, c) => {
+  if (err instanceof HTTPException) return err.getResponse();
+  const status = Number(err.status);
+  if ((status >= 400 && status < 500) || ((status === 502 || status === 503) && err.message)) {
+    return c.json({ message: err.expose === false ? '잘못된 요청이에요.' : err.message, ...(err.code ? { code: err.code } : {}) }, status);
+  }
+  console.error(err);
+  return c.json({ message: '서버 오류가 났어요.' }, 500);
+});
+
+export default app;

@@ -15,6 +15,7 @@
     "@fortune-sheet/core": "1.0.4",
     "@fortune-sheet/react": "1.0.4",
     "docx-preview": "0.4.1",
+    "ical.js": "2.2.1",
     "jszip": "3.10.2",
     "pdfjs-dist": "6.5.438",
     "pptx-preview": "1.0.7",
@@ -23,7 +24,6 @@
     "react-filerobot-image-editor": "5.0.0-beta.159",
     "react-konva": "19.3.2",
     "react-router-dom": "^7.18.7",
-    "socket.io-client": "^4.8.4",
     "styled-components": "6.7.0"
   },
   "devDependencies": {

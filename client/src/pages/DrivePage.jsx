@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { syncPending } from '../bot/botIndex.js';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { socket } from '../lib/socket.js';
@@ -6,6 +7,8 @@ import { driveApi, downloadFile, fileIcon, rankOf, uploadToFolder } from '../lib
 import Explorer from '../components/drive/Explorer.jsx';
 import TrashView from '../components/drive/TrashView.jsx';
 import NameDialog from '../components/drive/NameDialog.jsx';
+import NewFileDialog from '../components/drive/NewFileDialog.jsx';
+import { makeBlankFile } from '../lib/newFile.js';
 import MoveDialog from '../components/drive/MoveDialog.jsx';
 import ContextMenu from '../components/common/ContextMenu.jsx';
 import Dialog from '../components/common/Dialog.jsx';
@@ -132,6 +135,11 @@ export default function DrivePage({ trash = false }) {
     }
   }, [neededKey, reloadKey, token, folderData]);
 
+  // 봇이 아직 못 읽은 파일 중 내가 편집 권한이 있는 것을 뒤에서 읽어 보냄 (드라이브를 열 때 한 번)
+  useEffect(() => {
+    if (token) syncPending(token);
+  }, [token]);
+
   // 누가 드라이브를 바꾸면(올리기·이름 바꾸기·저장 …) 다시 불러온다
   useEffect(() => {
     socket.on('drive:changed', reload);
@@ -225,6 +233,25 @@ export default function DrivePage({ trash = false }) {
     if (file.folderId !== selectedFolderId) navigate(`/drive/${file.folderId}`, { replace: true });
     setDrawer(false);
   };
+  // 새 파일 만들기: 빈 파일을 올리기로 넣고 바로 편집 탭으로 연다. 실패하면 오류 문구를 돌려줌 (창에 표시)
+  const createFile = async (folderId, kind, name) => {
+    if (!canUploadTo(folderId)) return '이 폴더에 파일을 만들 권한이 없어요 (편집 권한 필요).';
+    try {
+      const blank = await makeBlankFile(kind, name);
+      const result = await uploadToFolder(folderId, [blank], token);
+      const made = result.files?.[0];
+      if (!made) return '파일을 만들지 못했어요.';
+      setOpen(folderId, true);
+      reload();
+      openFile({ id: made.id, name: made.name, size: made.size, folderId, updatedAt: new Date().toISOString() });
+      setNotice(`"${made.name}"을(를) 만들었어요.`);
+      setDialog(null);
+      return null;
+    } catch (err) {
+      return err.message;
+    }
+  };
+
   const openTrash = () => {
     dispatch({ type: 'open', tab: TRASH_TAB });
     setDrawer(false);
@@ -364,6 +391,15 @@ export default function DrivePage({ trash = false }) {
             </button>
             <button
               type="button"
+              disabled={!canUploadTo(selectedFolderId)}
+              title={canUploadTo(selectedFolderId) ? `새 파일 (${selectedFolder.name})` : '파일을 만들 폴더를 고르세요 (편집 권한 필요)'}
+              aria-label="새 파일"
+              onClick={() => setDialog({ type: 'newFile', folderId: selectedFolderId })}
+            >
+              ＋📄
+            </button>
+            <button
+              type="button"
               disabled={!canUploadTo(selectedFolderId) || Boolean(upload)}
               title={canUploadTo(selectedFolderId) ? `올리기 (${selectedFolder.name})` : '올릴 폴더를 고르세요 (편집 권한 필요)'}
               aria-label="파일 올리기"
@@ -464,6 +500,7 @@ export default function DrivePage({ trash = false }) {
             ? itemRank(menu.item) >= 2 && (
                 <>
                   <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'newFolder', parentId: menu.item.id }))}>＋ 새 폴더</button>
+                  <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'newFile', folderId: menu.item.id }))}>＋ 새 파일</button>
                   <button
                     type="button"
                     role="menuitem"
@@ -520,6 +557,14 @@ export default function DrivePage({ trash = false }) {
             }
             return message;
           }}
+        />
+      )}
+      {dialog?.type === 'newFile' && (
+        <NewFileDialog
+          folderName={folderById.get(dialog.folderId)?.name ?? ''}
+          takenNames={(folderData.get(dialog.folderId)?.files ?? []).map((f) => f.name)}
+          onClose={() => setDialog(null)}
+          onCreate={(kind, name) => createFile(dialog.folderId, kind, name)}
         />
       )}
       {dialog?.type === 'rename' && (

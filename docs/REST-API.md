@@ -23,6 +23,8 @@
 | POST | `/api/rooms/:roomId/leave` | ✅ | — | `{ left }` + 소켓 `room:members` | 400 봇 방·1:1 방·부서방 (나갈 수 없음), 404 |
 | POST | `/api/bot/room` | ✅ | — | `{ room }` 내 봇 1:1 방 (없으면 만들고 봇 인사말) — 12단계 | — |
 | GET | `/api/bot/status` | ✅ | — | `{ ai, model, files }` AI 키가 있는지, 봇이 읽어 둔 파일 수 | — |
+| GET | `/api/bot/pending` | ✅ | — | `{ files: [{ id, name, size, version }] }` 봇이 아직 못 읽은 파일 중 **내가 편집 권한** 있는 것 (최대 5개) → 화면이 글을 뽑아 아래로 | — |
+| PUT | `/api/bot/index/:fileId` | ✅ | `{ version, text \| null, status? }` 브라우저가 뽑은 글 (30만 자까지) | `{ status: 'ok'\|'empty'\|'unsupported'\|'error'\|'skipped', chunks }` | 403 편집 권한 없음, 404, 409 그사이 파일이 바뀜 |
 | GET | `/api/rooms/:roomId/messages?before=&after=&limit=` | ✅ 참여자만 | `before`: 이 id보다 이전 (이전 대화 불러오기) / `after`: 이 id보다 뒤 (다시 연결됐을 때 빈틈 채우기) / 둘 다 없으면 최근. `limit` 1~100 (기본 50). 정수가 아닌 값은 무시 | `{ messages, hasMore }` (오래된 것 → 최근 순) | 403 참여 안 함, 404 |
 
 ## user 모양
@@ -48,10 +50,10 @@
 | POST | `/api/drive/folders` | `{ parentId: null\|id, name }` (1~100자, `/ \` 금지, 같은 위치 같은 이름 금지) | `201 { folder }` | 400 이름 규칙, 404 위 폴더 없음, 409 이름 겹침 |
 | PATCH | `/api/drive/folders/:id` | `{ name?, parentId? }` (`parentId: null` = 맨 위로) | `{ folder }` | 400 자기 안으로 옮기기, 404, 409 이름 겹침 |
 | DELETE | `/api/drive/folders/:id` | — | `{ ok }` → 휴지통 (아래 폴더·파일도 같이 숨겨짐) | 404 |
-| POST | `/api/drive/folders/:id/files` | multipart, 칸 이름 `files` (최대 20개, 하나 50MB) | `201 { files: [{ id, name, size }] }` | 400 실행 파일, 404 폴더 없음(올리는 중 휴지통 포함, 이미 쓴 파일은 지움), 413 너무 큼 |
+| POST | `/api/drive/folders/:id/files` | 본문 = **파일 하나 그대로**, 머리글 `X-File-Name`(encodeURIComponent 한 이름)·`Content-Type`. 여러 개는 화면이 하나씩 차례로 (하나 50MB) | `201 { files: [{ id, name, size, version }] }` (`version` = 봇 글 보낼 때 쓰는 판) | 400 실행 파일, 404 폴더 없음, 411 크기 모름, 413 너무 큼 |
 | GET | `/api/drive/files/:id` | — | `{ file: { id, name, size, updatedAt, folderId, folderName } }` (보기) — 채팅 파일 카드 (11단계). **보는 사람 권한**으로 확인 | 404 (못 보거나 지워짐 → 화면은 🔒) |
 | POST | `/api/drive/files/:id/link` | `{ inline? }` | `{ url: '/api/drive/download/<표>', expiresIn: 60 }` (보기) | 404 |
-| PUT | `/api/drive/files/:id/content` 🧪 | multipart `baseVersion`, `file` | `{ file: { id, size, updatedAt, version } }` (편집) — 편집기 시험판 A. `baseVersion` 은 내려받기 응답 머리글 `X-File-Version` | 400·403·404·409(누가 먼저 저장)·413 |
+| PUT | `/api/drive/files/:id/content` 🧪 | 본문 = 새 내용 그대로, 머리글 `X-Base-Version` | `{ file: { id, size, updatedAt, version } }` (편집) — 편집기 시험판 A. `X-Base-Version` 은 내려받기 응답 머리글 `X-File-Version` | 400·403·404·409(누가 먼저 저장)·413 |
 | GET | `/api/drive/download/:token` | — (로그인 헤더 없이) | 파일 (`attachment`, `nosniff`, `no-store`, `CSP sandbox`). `inline` 이면 그림·PDF·글만 원래 형식, 나머지는 `application/octet-stream`. 🧪 머리글 `X-File-Version`(내용 판 — 편집기가 저장할 때 씀). 받는 순간 권한을 다시 확인, 다 보낸 뒤 기록 (`inline` 은 화면 안에서 보기라 기록 안 함) | 410 만료·잘못된 표, 404 권한 없어짐·파일 없음 |
 | PATCH | `/api/drive/files/:id` | `{ name?, folderId? }` | `{ file }` | 400 이름 규칙·실행 파일 확장자로 바꾸기, 404 |
 | DELETE | `/api/drive/files/:id` | — | `{ ok }` → 휴지통 | 404 |
@@ -62,7 +64,7 @@
 - file 모양: `{ id, folderId, name, mimeType, size, createdAt, updatedAt, uploadedBy: { id, nickname } }`
 - 바뀔 때마다 소켓 `drive:changed` (내용 없음 — 못 보는 폴더 정보가 새지 않게) → 화면이 다시 불러와서 각자 볼 수 있는 것만 받음
 - 모든 동작은 `file_activity` 표에 기록 (누가, 무엇을, 언제)
-- 파일은 `server/storage/files/<무작위 32자>`에 저장하고 원래 이름은 DB에만 둔다
+- 파일은 **R2** `teamtalk-files` 버킷의 `<무작위 32자>` 키로 저장하고 원래 이름은 DB에만 둔다 (Workers CPU 10ms 때문에 multipart 를 풀지 않고 본문을 R2 로 바로 흘려 넣음)
 - 실행 파일(exe·msi·bat·cmd·ps1·vbs·js·hta·lnk·reg·jar·apk·dmg·sh 등)은 **올리기와 이름 바꾸기 둘 다** 막는다. 끝의 점·공백은 지운다(`a.exe.` 우회 방지), 이름은 NFC로 맞춘다
 - 폴더 트리를 바꾸는 작업(만들기·옮기기·휴지통·복원·영구 삭제)은 DB 이름 잠금(`GET_LOCK`)으로 한 번에 하나씩 → 이름 중복·순환 방지
 - 영구 삭제는 파일 → 가장 깊은 폴더부터 한 단계씩 지운다 (MySQL CASCADE 15단계 제한 때문)
@@ -77,7 +79,7 @@
 - `avatarUrl`: 없으면 `null` → 화면은 이름 첫 글자 + id별 색으로 그림
 - 서버는 파일 앞부분(매직 넘버)으로 JPG·PNG·WEBP인지 확인한다. 파일 이름·`Content-Type`은 믿지 않는다
 - 파일 이름은 서버가 정한다 (`<사용자 id>-<무작위>.jpg`). 바꿀 때마다 주소가 달라져 브라우저 캐시 문제가 없고, 예전 파일은 지운다
-- 저장 위치 `server/uploads/avatars/`, 주소 `/uploads/avatars/…` (개발 중엔 Vite 프록시가 서버로 넘김). `X-Content-Type-Options: nosniff`로 내려준다
+- 저장 위치 R2 `avatars/…`, 주소 `/uploads/avatars/…` (Worker 가 R2 에서 꺼내 줌, 개발 중엔 Vite 프록시가 넘김). `X-Content-Type-Options: nosniff`로 내려준다
 
 ## message 모양
 
@@ -117,8 +119,10 @@
 - 읽는 문서: **봇 허용 폴더**(폴더 권한 창의 스위치, 하위 폴더도 포함·🔒 상속 끊은 폴더는 따로) 중
   - 봇 1:1 방 → **묻는 사람이 볼 수 있는** 폴더
   - 단체방 → **모든 직원이 볼 수 있는**(전체 보기 권한) 폴더만 (단체방은 누구나 들어와 지난 대화를 볼 수 있어서)
-- 찾기: 파일에서 글자를 뽑아(txt·md·csv·json·pdf·docx·xlsx·pptx) 800자 조각으로 `file_chunks` 에 저장 → MySQL 전문 검색(ngram). 드라이브가 바뀔 때마다·서버를 켤 때 맞춤 (봇 허용을 끄거나 휴지통에 넣으면 조각도 지움)
-- 답: 찾은 조각 최대 6개 + 질문을 Claude 에게 (`server/.env` 의 `ANTHROPIC_API_KEY`, `BOT_MODEL`, `BOT_EFFORT`). 문서에 없는 내용은 "찾지 못했어요". 출처는 Claude 인용(citations)으로 실제 쓴 문서만
+- 글 뽑기: **브라우저**가 함 (txt·md·csv·json·pdf·docx·xlsx·pptx, `client/src/bot/extractText.js`) — 파일을 올리거나 편집기로 저장할 때, 드라이브·봇 방을 열 때 `GET /api/bot/pending` 의 파일을 읽어 `PUT /api/bot/index/:id`. 서버(Worker)는 CPU 10ms 라서 PDF·엑셀 해석을 못 함
+  - 남이 가짜 글을 보내 봇 답을 바꾸지 못하게 **그 폴더 편집 권한** + 지금 판(`version`)일 때만 받음
+- 찾기: 800자 조각으로 `file_chunks` 에 저장 → 3글자 이상 낱말은 FTS5 trigram 색인, 2글자 낱말(연차·휴가)은 글자 포함(LIKE)으로 찾고 낱말 빈도로 점수. 드라이브가 바뀔 때마다 봇 허용을 끄거나 휴지통에 넣은 파일의 조각을 지움
+- 답: 찾은 조각 최대 6개 + 질문을 Claude 에게 (Worker 비밀 값 `ANTHROPIC_API_KEY`, 설정 `BOT_MODEL`, `BOT_EFFORT` — 로컬은 `worker/.dev.vars`). 문서에 없는 내용은 "찾지 못했어요". 출처는 Claude 인용(citations)으로 실제 쓴 문서만
 - 키가 없으면 AI 없이 찾은 문서 앞부분만 보여 줌
 - 사람마다 10분에 20번, 한 번에 하나씩. 외부 전송: 질문과 찾은 조각만 Anthropic 으로 감
 
@@ -139,13 +143,14 @@
 | `GET /api/google/auth-url` | ② 구글 허락 화면 주소 (설정 없으면 503) | `{ url }` |
 | `GET /api/google/callback?code&state` | ② 구글이 돌려보내는 곳 (로그인 표 없음, `state` 로 사람 확인) | `/w/calendar?google=connected·denied·scope·expired·error` 로 이동 |
 | `DELETE /api/google` | 연결 끊기 (두 방법 모두, ② 는 구글 쪽 허락도 취소) | `{ ok: true }` |
-| `GET /api/google/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | 내 일정 (최대 62일) | `{ mode, events: [{ id, date, time('HH:MM'·'종일'), end, title, location, link, allDay, fromTeamTalk }] }` |
+| `GET /api/google/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | 내 일정 (최대 62일) | ② `{ mode: 'oauth', events: [{ id, date, time('HH:MM'·'종일'), end, title, location, link, allDay, fromTeamTalk }] }` / ① `{ mode: 'ical', feed: '/api/google/ical-feed' }` → 화면이 feed 를 받아 같은 모양으로 해석 |
+| `GET /api/google/ical-feed` | ① 만: `.ics` 파일 그대로 (`text/calendar`, 5MB 까지) | 브라우저가 `ical.js` 로 해석 (`client/src/google/icalFeed.js`) |
 | `POST /api/google/events` | ② 만: 일정 추가 `{ title, date, allDay, endDate }` 또는 `{ title, date, start, end }` (+ `location`, `description`) | `201 { event }` |
 
 - 오류는 `{ message, code }`. `google_reconnect`(409) 다시 연결 / `google_not_connected`(409) / `google_not_configured`(503, ② 설정 없음) / `feed_not_found`·`feed_invalid`(400, 주소 문제) / `google_unreachable`(502)
-- ① 주소: `https://calendar.google.com/calendar/ical/…/private-…/basic.ics` 모양만 받아요 (서버가 그 주소로 요청을 보내므로 다른 주소는 거절 — SSRF 막기). 넘겨주기 안 따라감, 5MB 까지, 5분 동안 다시 받지 않음. 반복 일정·빠진 날·바뀐 회차는 `node-ical` 로 펼쳐요
+- ① 주소: `https://calendar.google.com/calendar/ical/…/private-…/basic.ics` 모양만 받아요 (서버가 그 주소로 요청을 보내므로 다른 주소는 거절 — SSRF 막기). 넘겨주기 안 따라감, 5MB 까지. 서버는 받아 넘겨주기만 하고(CPU 10ms), 반복 일정·빠진 날·바뀐 회차는 **브라우저**가 `ical.js` 로 펼쳐요 (5분 동안 다시 받지 않음)
 - ① 주소는 아는 사람 누구나 그 캘린더를 볼 수 있는 값이라 `calendar_feeds` 표에 **잠가서** 저장하고 화면으로 돌려주지 않아요
-- ② 허락 범위: `openid email` + `calendar.events` (일정 보기·추가만). refresh token 은 `google_accounts` 표에 잠가서(AES-256-GCM, 열쇠는 `GOOGLE_TOKEN_KEY` 또는 `JWT_SECRET` 에서 만듦), access token 은 서버 메모리에만
+- ② 허락 범위: `openid email` + `calendar.events` (일정 보기·추가만). refresh token 은 `google_accounts` 표에 잠가서(AES-256-GCM, 열쇠는 `GOOGLE_TOKEN_KEY` 또는 `JWT_SECRET` 에서 만듦), access token 은 Worker 메모리에만
 - ② `state` 는 로그인 표와 다른 열쇠로 서명 (10분). 주소창에 남아도 로그인 표로 쓸 수 없음
 - ② 구글 앱이 "테스트" 상태면 콘솔에 등록한 **테스트 사용자**만 연결할 수 있고 **7일 뒤 만료**돼요
 

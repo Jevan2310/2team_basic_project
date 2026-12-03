@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { indexFile } from '../bot/botIndex.js';
 
 // 부모 id → 자식 폴더 목록
 export function groupByParent(folders) {
@@ -38,15 +39,16 @@ const ICONS = [
 ];
 export const fileIcon = (name) => ICONS.find(([re]) => re.test(name))?.[1] ?? '📄';
 
-// 파일 올리기: 진행률을 보여 주려고 fetch 대신 XMLHttpRequest 를 쓴다 (fetch 는 올리는 진행률을 알 수 없음)
-export function uploadToFolder(folderId, files, token, onProgress) {
+// 파일 하나 올리기: 본문에 파일 그대로 + 이름은 헤더 (서버가 R2 로 바로 흘려 넣음 → Workers CPU 를 거의 안 씀)
+// 진행률을 보여 주려고 fetch 대신 XMLHttpRequest (fetch 는 올리는 진행률을 알 수 없음)
+function uploadOne(folderId, file, token, onProgress) {
   return new Promise((resolve, reject) => {
-    const form = new FormData();
-    for (const f of files) form.append('files', f);
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `/api/drive/folders/${folderId}/files`);
     xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded);
     xhr.onload = () => {
       let data = {};
       try {
@@ -55,11 +57,28 @@ export function uploadToFolder(folderId, files, token, onProgress) {
         // 응답이 JSON 이 아니면 빈 값
       }
       if (xhr.status < 300) resolve(data);
-      else reject(new Error(data.message ?? `올리지 못했어요 (${xhr.status})`));
+      else reject(new Error(`${file.name}: ${data.message ?? `올리지 못했어요 (${xhr.status})`}`));
     };
     xhr.onerror = () => reject(new Error('연결이 끊겨 올리지 못했어요.'));
-    xhr.send(form);
+    xhr.send(file);
   });
+}
+
+// 여러 파일은 하나씩 차례로 올린다. 진행률은 전체 크기 기준 0~1. 중간에 실패하면 그때까지 올린 것은 남고 오류
+export async function uploadToFolder(folderId, files, token, onProgress) {
+  const list = [...files];
+  if (list.length > 20) throw new Error('한 번에 20개까지 올릴 수 있어요.');
+  const total = list.reduce((sum, f) => sum + f.size, 0) || 1;
+  let done = 0;
+  const saved = [];
+  for (const f of list) {
+    const data = await uploadOne(folderId, f, token, (loaded) => onProgress?.((done + loaded) / total));
+    done += f.size;
+    saved.push(...(data.files ?? []));
+    for (const one of data.files ?? []) indexFile(token, one, f); // 봇이 읽을 글 (뒤에서 조용히, 봇 허용 폴더만)
+  }
+  onProgress?.(1);
+  return { files: saved };
 }
 
 // 등급 이름·순위 (서버 permissions.js 와 같음)

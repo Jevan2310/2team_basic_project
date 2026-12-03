@@ -1,0 +1,57 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+// Worker 의 바인딩(DB·FILES·REALTIME)과 설정 값을 서비스 코드가 import 해서 쓰게 하는 곳 (Express 판 config.js·db.js 자리)
+// 요청마다 runWith({ env, ctx }, …) 로 감싸면, 그 요청 안에서 getEnv()·waitUntil() 이 그 요청 것을 돌려준다.
+const als = new AsyncLocalStorage();
+let fallback = null; // 요청 밖(Durable Object 안 등)에서 쓸 값
+
+export function runWith(store, fn) {
+  if (!fallback) fallback = store.env;
+  return als.run(store, fn);
+}
+
+export function setEnv(env) {
+  fallback = env;
+}
+
+export function getEnv() {
+  const env = als.getStore()?.env ?? fallback;
+  if (!env) throw new Error('env 가 아직 없어요 (runWith/setEnv 를 먼저 불러야 함)');
+  return env;
+}
+
+export const getStore = () => als.getStore() ?? null;
+
+// 응답을 보낸 뒤에도 끝까지 할 일 (실시간 알림 등). Workers 는 응답 뒤 남은 작업을 끊으므로 꼭 등록
+export function waitUntil(promise) {
+  const p = Promise.resolve(promise).catch((err) => console.error('[waitUntil]', err));
+  const ctx = als.getStore()?.ctx;
+  if (ctx?.waitUntil) ctx.waitUntil(p);
+  return p;
+}
+
+// 설정 값 (Express 판 config.js 와 같은 이름)
+export const config = {
+  get jwtSecret() {
+    const s = getEnv().JWT_SECRET;
+    if (!s || s.length < 16) throw new Error('JWT_SECRET(16자 이상)이 없어요. 로컬은 worker/.dev.vars, 배포는 wrangler secret put JWT_SECRET');
+    return s;
+  },
+  get maxFileMb() {
+    return Number(getEnv().MAX_FILE_MB ?? 50);
+  },
+  get bot() {
+    const e = getEnv();
+    return { apiKey: e.ANTHROPIC_API_KEY || null, model: e.BOT_MODEL || 'claude-opus-5-5', effort: e.BOT_EFFORT || 'low' };
+  },
+  get google() {
+    const e = getEnv();
+    return {
+      clientId: e.GOOGLE_CLIENT_ID || null,
+      clientSecret: e.GOOGLE_CLIENT_SECRET || null,
+      redirectUri: e.GOOGLE_REDIRECT_URI || null, // 없으면 요청 주소로 정함 (google.routes.js)
+      timeZone: e.GOOGLE_TIME_ZONE || 'Asia/Seoul',
+      tokenKey: e.GOOGLE_TOKEN_KEY || e.JWT_SECRET,
+    };
+  },
+};
