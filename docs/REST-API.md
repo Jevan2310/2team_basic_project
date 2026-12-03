@@ -147,3 +147,20 @@
 - ② 허락 범위: `openid email` + `calendar.events` (일정 보기·추가만). refresh token 은 `google_accounts` 표에 잠가서(AES-256-GCM, 열쇠는 `GOOGLE_TOKEN_KEY` 또는 `JWT_SECRET` 에서 만듦), access token 은 서버 메모리에만
 - ② `state` 는 로그인 표와 다른 열쇠로 서명 (10분). 주소창에 남아도 로그인 표로 쓸 수 없음
 - ② 구글 앱이 "테스트" 상태면 콘솔에 등록한 **테스트 사용자**만 연결할 수 있고 **7일 뒤 만료**돼요
+
+## 캘린더 API (`/api/calendar`, 모두 로그인 필요, 지금은 본인 것만)
+| 요청 | 하는 일 | 응답 |
+|---|---|---|
+| `GET /api/calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | 그 기간에 걸친 내 일정 (최대 62일) | `{ events: [{ id, title, date, endDate, allDay, start, end, color, memo, updatedAt }] }` |
+| `POST /api/calendar/events` | 일정 추가 | `201 { event }` |
+| `PATCH /api/calendar/events/:id` | 일정 수정 (전체를 다시 보냄) | `{ event }` |
+| `DELETE /api/calendar/events/:id` | 일정 삭제 | `{ ok: true }` |
+| `GET /api/calendar/stickers?from&to` | 날짜 스티커 | `{ stickers: [{ date, sticker }] }` |
+| `PUT /api/calendar/stickers/:date` | 스티커 붙이기·바꾸기 `{ sticker }` (하루에 하나) | `{ date, sticker }` |
+| `DELETE /api/calendar/stickers/:date` | 스티커 떼기 | `{ ok: true }` |
+
+- 일정 보내는 값: `{ title(1~100자), date, allDay, endDate(종일, 포함·최대 1년) | start·end('HH:MM', 하루 안), color, memo(500자) }`
+- 색: `red orange yellow green teal sky blue purple pink brown gray` 중 하나 (기본 blue). 스티커: `🎂 🎉 ❤️ ⭐ ✈️ 🏖️ 💼 📚 🏥 💊 🍽️ ☕ 🏃 💰 🎁 📌` 중 하나
+  - 목록은 서버 `modules/calendar/calendar.rules.js` 와 화면 `calendar/calendarOptions.js` 에 같이 있음 (바꿀 때 둘 다)
+- 남의 일정은 수정·삭제할 수 없음 (404). 한 사람당 일정 5000개까지
+- 화면: 캘린더에서 날짜 칸을 누르면 그날 창(스티커 고르기 · 그날 일정 · 추가), 내 일정을 누르면 수정 창(삭제는 한 번 더 확인). 홈 "오늘 일정"에도 보임
