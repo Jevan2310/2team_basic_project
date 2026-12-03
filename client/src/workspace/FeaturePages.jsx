@@ -11,6 +11,7 @@ import { useMyEvents, spreadByDay } from '../calendar/useCalendar.js';
 import { colorHex, visibilityLabel, sharedLabel } from '../calendar/calendarOptions.js';
 import UpcomingPager from '../calendar/UpcomingPager.jsx';
 import CalendarGuide from '../calendar/CalendarGuide.jsx';
+import MonthPicker from '../calendar/MonthPicker.jsx';
 import { emitAck } from '../lib/socket.js';
 import CardComposer from './CardComposer.jsx';
 import { buildCard } from './cards.js';
@@ -387,6 +388,7 @@ export function CalendarPage({ toast }) {
   const [editor, setEditor] = useState(null); // { event } 수정 | { date } 추가
   const [viewing, setViewing] = useState(null); // 남이 공유한 일정 보기
   const [guide, setGuide] = useState(false);
+  const [picker, setPicker] = useState(false); // 연도·월 휠
 
   const demoItems = useMemo(
     () => [
@@ -426,19 +428,30 @@ export function CalendarPage({ toast }) {
       <div className="tt-cal-wrap">
         <div className="tt-cal-top">
           <div className="tt-cal-nav">
-            <button type="button" onClick={() => move(-1)} aria-label="이전 달">‹</button>
-            <strong>
-              {y}년 {m}월
-            </strong>
-            <button type="button" onClick={() => move(1)} aria-label="다음 달">›</button>
-            <button type="button" onClick={() => setYm(t.slice(0, 7))}>오늘</button>
-            <span className="tt-cal-legend">
-              {Object.entries(EVENT_KINDS).map(([k, v]) => (
-                <span key={k}>
-                  <i style={{ background: v.color }} /> {v.label}
-                </span>
-              ))}
-            </span>
+            <div className="tt-month-wrap">
+              <button type="button" className="tt-month-btn" onClick={() => setPicker((v) => !v)} aria-expanded={picker} aria-haspopup="dialog">
+                {y}년 {m}월
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+              {picker && <MonthPicker value={ym} today={t} onPick={setYm} onClose={() => setPicker(false)} />}
+            </div>
+            <div className="tt-navgroup" role="group" aria-label="달 이동">
+              <button type="button" onClick={() => move(-1)} aria-label="이전 달">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M15 6l-6 6 6 6" />
+                </svg>
+              </button>
+              <button type="button" className="tt-navgroup-today" onClick={() => setYm(t.slice(0, 7))}>
+                오늘
+              </button>
+              <button type="button" onClick={() => move(1)} aria-label="다음 달">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M9 6l6 6-6 6" />
+                </svg>
+              </button>
+            </div>
           </div>
         <div className="tt-cal-actions">
           <GoogleConnect toast={toast} />
@@ -493,6 +506,13 @@ export function CalendarPage({ toast }) {
               <div key={`y${i}`} className="tt-cal-cell empty" />
             ))}
           </div>
+        <div className="tt-cal-legend">
+          {Object.entries(EVENT_KINDS).map(([k, v]) => (
+            <span key={k}>
+              <i style={{ background: v.color }} /> {v.label}
+            </span>
+          ))}
+        </div>
         <aside className="tt-card tt-upcoming">
           <h2>다가오는 일정 <small className="muted">7일</small></h2>
           <UpcomingPager
