@@ -233,9 +233,17 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 /* 공개 대상 고르기 (직원·팀) */
 .tt-share { display: flex; flex-direction: column; gap: 6px; }
 .tt-share > input { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-weight: 400; }
-.tt-share-list { list-style: none; margin: 0; padding: 4px; max-height: 150px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
-.tt-share-list li { padding: 3px 6px; font-size: 13.5px; }
+.tt-share-list { max-height: 200px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+.tt-share-list section + section { border-top: 1px solid var(--border); }
+.tt-share-list header { position: sticky; top: 0; display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #f6f7f9; font-size: 13px; z-index: 1; }
+.tt-share-list header small { font-size: 12px; }
+.tt-group-all { margin-left: auto; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font: inherit; font-size: 12px; color: var(--primary); cursor: pointer; }
+.tt-share-list ul { list-style: none; margin: 0; padding: 4px 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 2px 8px; }
+.tt-share-list li { padding: 3px 4px; font-size: 13.5px; }
 .tt-share-list label { flex-direction: row !important; align-items: center; gap: 6px; font-weight: 400 !important; cursor: pointer; }
+.tt-share-list .tt-empty { margin: 8px 10px; }
+button.tt-chip.more { background: var(--surface); border-color: var(--border); color: var(--muted); }
+button.tt-chip.clear { background: none; border-color: transparent; color: var(--muted); text-decoration: underline; padding: 4px 4px; }
 .tt-share-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .tt-chip { padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 13px; cursor: pointer; color: var(--text); }
 button.tt-chip { background: color-mix(in srgb, var(--primary) 10%, white); border-color: var(--primary); color: var(--primary); }

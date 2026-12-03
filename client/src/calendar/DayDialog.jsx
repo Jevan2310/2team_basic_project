@@ -5,7 +5,7 @@ import Icon from './Icon.jsx';
 // items: [{ id, time, title, color, label, mine, event, link }]
 export default function DayDialog({ title, items, onAdd, onEdit, onClose }) {
   return (
-    <Dialog title={title} onClose={onClose}>
+    <Dialog title={title} onClose={onClose} wide>
       <div className="dialog-form tt-day">
         <section>
           <h3>일정 {items.length > 0 && <small className="muted">{items.length}개</small>}</h3>
@@ -28,7 +28,9 @@ export default function DayDialog({ title, items, onAdd, onEdit, onClose }) {
                   ) : (
                     <span>{e.title}</span>
                   )}
-                  <small className="muted tt-day-kind">{e.label}</small>
+                  <small className="muted tt-day-kind" title={e.labelFull ?? e.label}>
+                    {e.label}
+                  </small>
                 </li>
               ))}
             </ul>

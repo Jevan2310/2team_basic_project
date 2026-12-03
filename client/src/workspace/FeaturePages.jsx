@@ -529,9 +529,23 @@ export function CalendarPage({ toast }) {
   );
 }
 
+// 내 일정을 누구에게 공개했는지 한 줄로: "나만" / "직원 공유 · 정종환 외 3명" / "팀 공유 · 개발팀, 디자인팀 외 1팀" / "전체 공개"
+function shareSummary(ev) {
+  if (ev.visibility === 'people') {
+    const names = (ev.shareUsers ?? []).map((u) => u.nickname);
+    return `직원 공유 · ${names[0] ?? ''}${names.length > 1 ? ` 외 ${names.length - 1}명` : ''}`;
+  }
+  if (ev.visibility === 'teams') {
+    const teams = ev.shareTeams ?? [];
+    return `팀 공유 · ${teams.slice(0, 2).join(', ')}${teams.length > 2 ? ` 외 ${teams.length - 2}팀` : ''}`;
+  }
+  if (ev.visibility === 'all') return '전체 공개';
+  return visibilityLabel('private');
+}
+
 // 그날 창의 오른쪽 작은 글씨: 내 일정(공개 범위) / 공유한 사람 / 구글 / 시연
 function dayLabel(e) {
-  if (e.kind === 'mine') return `내 일정 · ${visibilityLabel(e.event.visibility)}`;
+  if (e.kind === 'mine') return shareSummary(e.event);
   if (e.kind === 'shared') return `${sharedLabel(e.event.visibility)}${e.event.owner.department ? ` · ${e.event.owner.department}` : ''}`;
   return `${EVENT_KINDS[e.kind].label}${e.kind === 'google' ? '' : ' (시연)'}`;
 }
