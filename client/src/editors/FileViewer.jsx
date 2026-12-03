@@ -91,10 +91,12 @@ function EditorHost({ file, editor, canEdit, token, focused, visible, onDirtyCha
     try {
       const out = await saverRef.current();
       if (!out) throw new Error('저장할 내용을 만들지 못했어요.');
-      const form = new FormData();
-      form.append('baseVersion', baseRef.current ?? ''); // 글자 칸을 파일보다 먼저 (서버가 순서대로 읽음)
-      form.append('file', out, file.name);
-      const res = await fetch(`/api/drive/files/${file.id}/content`, { method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: form });
+      // 본문 = 새 내용 그대로, 고친 판은 헤더로 (서버가 R2 로 바로 흘려 넣음)
+      const res = await fetch(`/api/drive/files/${file.id}/content`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'X-Base-Version': baseRef.current ?? '', 'Content-Type': out.type || 'application/octet-stream' },
+        body: out,
+      });
       const data = await res.json().catch(() => ({}));
       if (res.status === 409) setConflict(true);
       if (!res.ok) throw new Error(data.message ?? `저장하지 못했어요 (${res.status})`);

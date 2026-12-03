@@ -161,6 +161,10 @@ export class Realtime extends DurableObject {
     }
   }
 
+  onlineUserIds() {
+    return [...new Set(this.ctx.getWebSockets().map((ws) => ws.deserializeAttachment()?.userId).filter(Boolean))];
+  }
+
   // 지금 접속 수 (상태 화면·시험용)
   stats() {
     const sockets = this.ctx.getWebSockets().map((ws) => ws.deserializeAttachment());

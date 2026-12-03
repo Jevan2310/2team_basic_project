@@ -6,6 +6,7 @@ import authRoutes from './modules/auth/auth.routes.js';
 import userRoutes from './modules/users/users.routes.js';
 import departmentRoutes from './modules/departments/departments.routes.js';
 import roomRoutes from './modules/rooms/rooms.routes.js';
+import driveRoutes from './modules/drive/drive.routes.js';
 import { REALTIME_NAME } from './realtime/io.js';
 export { Realtime } from './realtime/Realtime.js';
 
@@ -21,6 +22,7 @@ app.route('/api/auth', authRoutes);
 app.route('/api/users', userRoutes);
 app.route('/api/departments', departmentRoutes);
 app.route('/api/rooms', roomRoutes);
+app.route('/api/drive', driveRoutes);
 
 // 실시간: WebSocket 연결은 Durable Object 로 그대로 넘긴다 (로그인 확인은 Durable Object 안에서)
 app.get('/ws', (c) => {

@@ -40,3 +40,9 @@ export function getIo() {
     in: (target) => ({ socketsLeave: (room) => leave(target, room) }),
   };
 }
+
+// 지금 접속해 있는 사람 id 목록 (Socket.IO 의 fetchSockets 대신)
+export async function onlineUserIds() {
+  const local = getStore()?.realtime;
+  return local ? local.onlineUserIds() : realtimeStub().onlineUserIds();
+}

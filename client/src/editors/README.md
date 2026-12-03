@@ -43,7 +43,7 @@
 - `FileViewer.jsx` — 탭 하나의 내용: 열기(서명 주소), 저장(Ctrl+S, 보고 있는 탭만), 보기 전용 표시, 다른 사람이 저장하면 알림(새 내용 불러오기), 미리보기 없는 형식은 정보+내려받기, 편집기 오류 막기
 - 왼쪽 탐색기: `components/drive/Explorer.jsx`, 휴지통 탭: `components/drive/TrashView.jsx`
 - 편집기 약속: props `blob, file, readOnly, saverRef, onDirty` — 고치면 `onDirty()`, `saverRef.current = async () => Blob`
-- 서버: `server/src/modules/drive/content.routes.js` — `PUT /api/drive/files/:id/content` (편집 권한, 판 확인으로 덮어쓰기 방지, DB 바뀜 없음)
+- 서버: `worker/src/modules/drive/content.routes.js` — `PUT /api/drive/files/:id/content` (본문 = 내용, 헤더 X-Base-Version) (편집 권한, 판 확인으로 덮어쓰기 방지, DB 바뀜 없음)
 
 ## 알려진 한계 (시험하면서 확인할 것)
 - CSV: 보기만. 표 라이브러리가 CSV 를 저장하면 따옴표 안 쉼표·줄 끝·한글(CP949·BOM)이 망가져서 막아 둠
