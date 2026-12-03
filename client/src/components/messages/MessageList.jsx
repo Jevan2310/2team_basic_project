@@ -6,8 +6,10 @@ const dateOf = (createdAt) => createdAt?.slice(0, 10) ?? '';
 const minutesOf = (createdAt) => (createdAt ? new Date(createdAt.replace(' ', 'T')).getTime() / 60000 : 0);
 
 // 같은 사람이 이어서 보낸 글(같은 날, 5분 이내)은 프로필·이름을 한 번만 보여 준다 (텔레그램·디스코드처럼)
-// 사람(과 봇)이 보낸 말풍선 메시지 (글·파일 카드·봇 답). 시스템 안내는 빠짐
-const fromPerson = (m) => m?.type === 'text' || m?.type === 'file' || m?.type === 'bot';
+// 사람(과 봇)이 보낸 말풍선 메시지 (글·파일 카드·폴더 카드·업무 카드·봇 답). 시스템 안내는 빠짐
+// 여기 있어야 내가 보낸 것이 오른쪽에 보이고 삭제 메뉴가 나온다
+const PERSON_TYPES = ['text', 'file', 'folder', 'card', 'bot'];
+const fromPerson = (m) => PERSON_TYPES.includes(m?.type);
 
 function isContinued(m, prev) {
   return (
