@@ -344,7 +344,7 @@ function Row({ room, date, bookings, past, onPick }) {
 // ── 캘린더 (월) ──
 // 내 일정은 서버에 저장(실제, 나만·부서·전체 공개), Google 일정은 연결하면 실제 내 구글 캘린더에서,
 // 회의실 예약·휴가·공지는 아직 시연 데이터
-const toGoogleItem = (e) => ({ id: `g${e.id}`, date: e.date, time: e.time, title: e.title, kind: 'google', link: e.link });
+const toGoogleItem = (e) => ({ id: `g${e.id}`, date: e.date, time: e.time, end: e.end, title: e.title, kind: 'google', link: e.link, location: e.location });
 // 캘린더 일정: 내 것(mine, 누르면 수정) / 남이 부서·전체에 공개한 것(shared, 보기만, 이름 표시)
 const toMineItem = (e) => ({
   id: `m${e.id}:${e.day}`,
@@ -394,7 +394,7 @@ export function CalendarPage({ toast }) {
   const demoItems = useMemo(
     () => [
       ...state.events,
-      ...state.bookings.map((b) => ({ id: `b${b.id}`, date: b.date, time: hh(b.start), title: `${b.title} (${MEETING_ROOMS.find((r) => r.id === b.room).name})`, kind: 'meeting' })),
+      ...state.bookings.map((b) => ({ id: `b${b.id}`, date: b.date, time: hh(b.start), end: hh(b.end), title: `${b.title} (${MEETING_ROOMS.find((r) => r.id === b.room).name})`, kind: 'meeting' })),
     ],
     [state.events, state.bookings],
   );
@@ -545,8 +545,14 @@ export function CalendarPage({ toast }) {
 
       {dayOpen && (
         <DayDialog
-          title={dateLabel(dayOpen)}
-          items={byDay(dayOpen).map((e) => ({ ...e, color: itemColor(e), mine: e.kind === 'mine', label: dayLabel(e) }))}
+          date={dayOpen}
+          items={byDay(dayOpen).map((e) => ({
+            ...e,
+            color: itemColor(e),
+            mine: e.kind === 'mine',
+            end: e.event ? (e.event.allDay ? null : e.event.end) : e.end,
+            label: [e.location, dayLabel(e)].filter(Boolean).join(' · '),
+          }))}
           onAdd={() => {
             setEditor({ date: dayOpen });
             setDayOpen(null);

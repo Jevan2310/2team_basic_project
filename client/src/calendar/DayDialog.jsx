@@ -4,10 +4,44 @@ import { useAuth } from '../auth/useAuth.js';
 import Icon from './Icon.jsx';
 import { deleteEvent } from './useCalendar.js';
 
-// 날짜 칸을 누르면 뜨는 그날 창: 그날 일정 목록 + 일정 추가
-// 내 일정은 줄마다 [수정] [삭제], 남이 공유한 일정은 눌러서 보기
-// items: [{ id, time, title, color, label, kind, mine, event, link }]
-export default function DayDialog({ title, items, onAdd, onEdit, onView, onClose, toast }) {
+// 날짜 칸을 누르면 뜨는 그날 창 (네이버 캘린더처럼)
+//   [시간: 오전 10:00 / 끝 시각 흐리게 | 색 세로 막대 | 제목 + 흐린 설명]
+// 내 일정은 줄 오른쪽 흐린 연필·휴지통, 남이 공유한 일정은 눌러서 보기
+// items: [{ id, time, end, title, color, label, kind, mine, event, link }]
+const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+// 'YYYY-MM-DD' → "12. 3. 목"
+function dayTitle(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  return `${m}. ${d}. ${DAYS[new Date(y, m - 1, d).getDay()]}`;
+}
+
+// '14:05' → { ampm: '오후', hm: '2:05' }
+function ampm(hm) {
+  if (!hm || !/^\d{2}:\d{2}$/.test(hm)) return null;
+  const [h, m] = hm.split(':').map(Number);
+  return { ampm: h < 12 ? '오전' : '오후', hm: `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}` };
+}
+
+function When({ time, end }) {
+  const s = ampm(time);
+  if (!s) return <span className="tt-dv-when">{time === '종일' ? '종일' : time}</span>;
+  const e = ampm(end);
+  return (
+    <span className="tt-dv-when">
+      <span>
+        <i>{s.ampm}</i> {s.hm}
+      </span>
+      {e && (
+        <span className="end">
+          <i>{e.ampm}</i> {e.hm}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export default function DayDialog({ date, items, onAdd, onEdit, onView, onClose, toast }) {
   const { token } = useAuth();
   const [confirmId, setConfirmId] = useState(null); // 삭제 확인 중인 일정 id
   const [busy, setBusy] = useState(false);
@@ -25,40 +59,46 @@ export default function DayDialog({ title, items, onAdd, onEdit, onView, onClose
     }
   };
 
+  const open = (e) => {
+    if (e.mine) onEdit(e.event);
+    else if (e.kind === 'shared') onView(e.event);
+  };
+
   return (
-    <Dialog title={title} onClose={onClose} wide>
-      <div className="dialog-form tt-day">
-        <section>
-          <h3>일정 {items.length > 0 && <small className="muted">{items.length}개</small>}</h3>
-          {items.length === 0 ? (
-            <p className="muted tt-empty">이 날 일정이 없어요</p>
-          ) : (
-            <ul className="tt-day-list">
-              {items.map((e) => (
-                <li key={e.id}>
-                  <span className="tt-dot" style={{ background: e.color }} />
-                  <span className="tt-time">{e.time}</span>
-                  <span className="tt-day-main">
-                    {e.mine ? (
-                      <button type="button" className="tt-day-ev" onClick={() => onEdit(e.event)}>
-                        {e.title}
-                      </button>
-                    ) : e.kind === 'shared' ? (
-                      <button type="button" className="tt-day-ev" onClick={() => onView(e.event)}>
-                        {e.title}
-                      </button>
-                    ) : e.link ? (
-                      <a href={e.link} target="_blank" rel="noreferrer">
-                        {e.title}
-                      </a>
-                    ) : (
-                      <span>{e.title}</span>
-                    )}
-                    <small className="muted">{e.label}</small>
+    <Dialog title={dayTitle(date)} onClose={onClose} wide>
+      <div className="tt-dv">
+        {items.length === 0 ? (
+          <p className="muted tt-dv-empty">이 날 일정이 없어요</p>
+        ) : (
+          <ul className="tt-dv-list">
+            {items.map((e) => {
+              const clickable = e.mine || e.kind === 'shared';
+              const body = (
+                <>
+                  <When time={e.time} end={e.end} />
+                  <span className="tt-dv-bar" style={{ '--c': e.color }} aria-hidden="true" />
+                  <span className="tt-dv-text">
+                    <strong>{e.title}</strong>
+                    {e.label && <small>{e.label}</small>}
                   </span>
+                </>
+              );
+              return (
+                <li key={e.id} className={confirmId === e.event?.id ? 'asking' : ''}>
+                  {clickable ? (
+                    <button type="button" className="tt-dv-row" onClick={() => open(e)}>
+                      {body}
+                    </button>
+                  ) : e.link ? (
+                    <a className="tt-dv-row" href={e.link} target="_blank" rel="noreferrer">
+                      {body}
+                    </a>
+                  ) : (
+                    <div className="tt-dv-row">{body}</div>
+                  )}
                   {e.mine &&
                     (confirmId === e.event.id ? (
-                      <span className="tt-day-actions">
+                      <span className="tt-dv-actions show">
                         <span className="tt-day-ask">삭제할까요?</span>
                         <button type="button" className="tt-act danger" disabled={busy} onClick={() => remove(e.event)}>
                           삭제
@@ -68,27 +108,24 @@ export default function DayDialog({ title, items, onAdd, onEdit, onView, onClose
                         </button>
                       </span>
                     ) : (
-                      <span className="tt-day-actions">
-                        <button type="button" className="tt-act" onClick={() => onEdit(e.event)} aria-label={`${e.title} 수정`}>
-                          <Icon name="pencil" size={14} /> 수정
+                      <span className="tt-dv-actions">
+                        <button type="button" className="tt-dv-icon" onClick={() => onEdit(e.event)} aria-label={`${e.title} 수정`} title="수정">
+                          <Icon name="pencil" size={16} />
                         </button>
-                        <button type="button" className="tt-act" onClick={() => setConfirmId(e.event.id)} aria-label={`${e.title} 삭제`}>
-                          <Icon name="trash" size={14} /> 삭제
+                        <button type="button" className="tt-dv-icon" onClick={() => setConfirmId(e.event.id)} aria-label={`${e.title} 삭제`} title="삭제">
+                          <Icon name="trash" size={16} />
                         </button>
                       </span>
                     ))}
                 </li>
-              ))}
-            </ul>
-          )}
-        </section>
+              );
+            })}
+          </ul>
+        )}
 
         <div className="dialog-buttons">
-          <button type="button" onClick={onClose}>
-            닫기
-          </button>
           <button type="button" className="primary" onClick={onAdd}>
-            ＋ 이 날 일정 추가
+            ＋ 일정 추가
           </button>
         </div>
       </div>

@@ -329,6 +329,29 @@ label.tt-chip.pick:has(input:focus-visible) { outline: 2px solid var(--primary);
 .tt-act:hover { background: #f6f7f9; }
 .tt-act.danger { background: #d14343; border-color: #d14343; color: #fff; }
 .tt-act.danger:hover { background: #b83232; }
+/* 그날 창 (네이버 캘린더 느낌): 시간 | 색 막대 | 제목·설명 */
+.tt-dv { display: flex; flex-direction: column; gap: 8px; }
+.dialog:has(.tt-dv) > header h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+.tt-dv-empty { margin: 8px 0 4px; }
+.tt-dv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow-y: auto; }
+.tt-dv-list li { position: relative; display: flex; align-items: stretch; border-radius: 10px; }
+.tt-dv-list li:hover, .tt-dv-list li:focus-within { background: #f6f7f9; }
+.tt-dv-row { flex: 1; min-width: 0; display: grid; grid-template-columns: 76px 4px minmax(0, 1fr); gap: 14px; align-items: stretch; padding: 10px 10px; border: none; background: none; font: inherit; color: var(--text); text-align: left; text-decoration: none; cursor: default; }
+button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
+.tt-dv-when { display: flex; flex-direction: column; gap: 2px; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--text); padding-top: 1px; }
+.tt-dv-when span { white-space: nowrap; }
+.tt-dv-when i { font-style: normal; font-size: 12.5px; color: var(--muted); margin-right: 2px; }
+.tt-dv-when .end { color: var(--muted); }
+.tt-dv-bar { width: 4px; border-radius: 2px; background: color-mix(in srgb, var(--c) 55%, white); }
+.tt-dv-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tt-dv-text strong { font-size: 15.5px; font-weight: 600; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+.tt-dv-text small { font-size: 12.5px; color: var(--muted); }
+.tt-dv-actions { display: flex; align-items: center; gap: 2px; padding-right: 6px; opacity: 0.35; transition: opacity 0.15s ease; }
+.tt-dv-list li:hover .tt-dv-actions, .tt-dv-list li:focus-within .tt-dv-actions, .tt-dv-actions.show { opacity: 1; }
+.tt-dv-icon { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: none; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.tt-dv-icon:hover { background: #e9ecef; color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .tt-dv-actions { transition: none; } }
+
 /* 남의 일정 보기 */
 .tt-evview { display: flex; flex-direction: column; gap: 12px; }
 .tt-evview h3 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; }
