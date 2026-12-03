@@ -2,9 +2,9 @@ import { useState } from 'react';
 import Dialog from '../components/common/Dialog.jsx';
 import { useAuth } from '../auth/useAuth.js';
 import { useGoogleStatus, connectGoogle, connectFeed, disconnectGoogle } from './googleCalendar.js';
-import Icon from '../calendar/Icon.jsx';
+import GoogleG from './GoogleG.jsx';
 
-// 캘린더 화면 오른쪽 위의 연동 아이콘(⇄). 마우스를 올리면 "Google 캘린더 연결" 이름이 뜬다
+// 캘린더 화면 오른쪽 위의 구글 G 아이콘. 마우스를 올리면 "Google 캘린더 연결" 이름이 뜬다
 // 연결 안 됨 → 누르면 연결 방법 고르는 창: ① 주소로 연결 (바로 가능, 보기만) ② 구글 계정으로 연결 (서버 설정이 있을 때만)
 // 연결됨 → 아이콘에 초록 점, 누르면 연결 정보와 "연결 끊기"
 export default function GoogleConnect({ toast }) {
@@ -22,7 +22,7 @@ export default function GoogleConnect({ toast }) {
   return (
     <>
       <button type="button" className={`tt-iconbtn ${connected ? 'is-on' : ''}`} onClick={onClick} disabled={!status} aria-label={tip} data-tip={tip}>
-        <Icon name="sync" size={18} />
+        <GoogleG size={17} />
         {connected && <span className="tt-iconbtn-dot" aria-hidden="true" />}
       </button>
       {open && !connected && status && <ConnectDialog configured={status.configured} token={token} toast={toast} onClose={() => setOpen(false)} />}
