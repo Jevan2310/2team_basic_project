@@ -30,7 +30,8 @@ function PageHead({ icon, title, sub, children, proto = true }) {
     <header className="tt-page-head">
       <div>
         <h1>
-          {icon} {title} {proto && <span className="tt-proto">시연</span>}
+          {icon && `${icon} `}
+          {title} {proto && <span className="tt-proto">시연</span>}
         </h1>
         {sub && <p className="muted">{sub}</p>}
       </div>
@@ -414,7 +415,7 @@ export function CalendarPage({ toast }) {
 
   return (
     <div className="tt-page">
-      <PageHead icon="📅" title="캘린더" proto={false}>
+      <PageHead title="캘린더" proto={false}>
         <button type="button" className="primary" onClick={() => setEditor({ date: t })}>
           ＋ 일정 추가
         </button>
