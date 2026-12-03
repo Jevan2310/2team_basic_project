@@ -161,5 +161,6 @@
 - 남의 일정은 `mine: false` 로 오고 화면에서 보기만 돼요. 누구에게 공개했는지(`shareUsers`·`shareTeams`)는 만든 사람에게만 보내요
 - 색: `red orange yellow green teal sky blue purple pink brown gray` 중 하나 (기본 blue). 목록은 서버 `modules/calendar/calendar.rules.js` 와 화면 `calendar/calendarOptions.js` 에 같이 있음 (바꿀 때 둘 다)
 - 고치기·지우기는 공개 범위와 상관없이 **만든 사람만** (남의 일정은 404). 한 사람당 일정 5000개까지
+- 실시간: 바뀌면 볼 수 있는 사람들에게 소켓 `calendar:changed` → 새로고침 없이 반영 ([소켓 이벤트](소켓-이벤트.md)). 구글 주소 연결 일정은 서버가 5분마다 다시 받음
 - 화면: 캘린더에서 날짜 칸을 누르면 그날 창(그날 일정 · 추가), 내 일정을 누르면 수정 창(삭제는 한 번 더 확인). 남의 공유 일정은 "이름 · 제목"으로 연하게. 홈 "오늘 일정"에도 보임. 새 일정 창에서 "내 Google 캘린더에도 추가" (구글 계정 연결이면 바로, 주소 연결이면 저장 뒤 추가 링크)
 - **AI 봇에서 쓰기**: 실제 처리는 `modules/calendar/calendar.service.js` 의 `listEvents / getEvent / createEvent / updateEvent / deleteEvent(userId, …)`. REST 와 같은 함수라 봇 도구(tool)로 그대로 연결하면 돼요. `userId` 는 **질문한 사람**으로 넘겨서 봇도 그 사람이 볼 수 있는 일정만 보고 그 사람 일정만 고치게 하고, 수정·삭제는 봇이 바로 하지 말고 "확인 카드 → 사람이 누르면 실행"으로

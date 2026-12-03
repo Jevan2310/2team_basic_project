@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../auth/useAuth.js';
+import { socket } from '../lib/socket.js';
 
 // TeamTalk 캘린더 일정 (서버 /api/calendar 에 저장)
 //   useMyEvents(from, to)   → { events, error }   내 일정 + 같은 부서·전체에 공개된 남의 일정
@@ -13,6 +14,11 @@ const bump = () => {
   version += 1;
   listeners.forEach((fn) => fn());
 };
+// 실시간: 누가 나에게 보이는 일정을 바꾸면 서버가 calendar:changed 를 보낸다 → 목록 다시 받기
+// 다시 연결됐을 때도 (끊긴 사이 바뀐 것을 놓치지 않게)
+socket.on('calendar:changed', bump);
+socket.io.on('reconnect', bump);
+
 const subscribe = (fn) => {
   listeners.add(fn);
   return () => listeners.delete(fn);
