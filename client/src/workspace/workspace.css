@@ -189,7 +189,7 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 .tt-sw.past { background: repeating-linear-gradient(45deg, #e5e7eb, #e5e7eb 3px, #fafafa 3px, #fafafa 6px); }
 
 /* 캘린더 */
-.tt-cal-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-areas: 'top top' 'grid side' 'legend .'; gap: 12px 14px; align-items: start; }
+.tt-cal-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-areas: 'top top' 'grid side' 'legend .'; gap: 12px 40px; align-items: start; }
 .tt-cal-top { grid-area: top; display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
 .tt-cal-nav { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 /* 연도·월 버튼 + 휠 */
@@ -210,16 +210,19 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 .tt-monthpick-foot { display: flex; gap: 8px; margin-top: 10px; }
 .tt-page .tt-cal-nav .tt-monthpick-foot button { flex: 1; padding: 7px 0; border-radius: 8px; font-size: 13.5px; font-weight: 600; }
 .tt-page .tt-cal-nav .tt-monthpick-foot button.tt-mp-go { background: var(--primary); border-color: var(--primary); color: #fff; }
-/* ‹ 오늘 › 붙은 버튼 */
-.tt-navgroup { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 999px; padding: 2px; background: var(--surface); }
-.tt-page .tt-cal-nav .tt-navgroup button { display: grid; place-items: center; height: 28px; min-width: 28px; padding: 0 6px; border: none; border-radius: 999px; background: none; color: var(--muted); font-size: 13px; font-weight: 600; }
-.tt-page .tt-cal-nav .tt-navgroup button:hover { background: #f3f4f6; color: var(--text); }
-.tt-page .tt-cal-nav .tt-navgroup button.tt-navgroup-today { padding: 0 10px; color: var(--text); }
 .tt-cal-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .tt-page .tt-cal-actions button { white-space: nowrap; height: 34px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 600; }
 .tt-page .tt-cal-actions button.tt-help { width: 34px; padding: 0; }
 .tt-page .tt-cal-actions .tt-help { border-radius: 50%; font-weight: 700; color: var(--muted); }
 .tt-cal { grid-area: grid; position: relative; }
+/* 달 넘기기 화살표: 달력 양옆, 평소엔 흐릿하게 */
+.tt-page .tt-cal button.tt-cal-side { position: absolute; top: 220px; z-index: 2; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muted); opacity: 0.4; transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease; }
+.tt-page .tt-cal button.tt-cal-side.prev { left: -28px; }
+.tt-page .tt-cal button.tt-cal-side.next { right: -34px; }
+.tt-page .tt-cal button.tt-cal-side:hover { opacity: 1; background: #f1f3f5; color: var(--text); }
+.tt-page .tt-cal button.tt-cal-side:focus-visible { opacity: 1; outline: 2px solid var(--primary); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .tt-page .tt-cal button.tt-cal-side { transition: none; } }
+@media (max-width: 720px) { .tt-page .tt-cal button.tt-cal-side.prev { left: -6px; } .tt-page .tt-cal button.tt-cal-side.next { right: -6px; } }
 /* 일정 추가 동그란 버튼 (달력 오른쪽 아래) */
 .tt-page .tt-cal button.tt-fab { position: absolute; right: 16px; bottom: 16px; z-index: 3; display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: none; border-radius: 50%; background: var(--primary); color: #fff; box-shadow: 0 6px 16px color-mix(in srgb, var(--primary) 35%, transparent), 0 2px 4px rgb(16 24 40 / 0.12); transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease; }
 .tt-page .tt-cal button.tt-fab:hover { transform: translateY(-2px); background: color-mix(in srgb, var(--primary) 88%, black); box-shadow: 0 10px 22px color-mix(in srgb, var(--primary) 40%, transparent), 0 3px 6px rgb(16 24 40 / 0.14); }

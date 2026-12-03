@@ -437,21 +437,6 @@ export function CalendarPage({ toast }) {
               </button>
               {picker && <MonthPicker value={ym} today={t} onPick={setYm} onClose={() => setPicker(false)} />}
             </div>
-            <div className="tt-navgroup" role="group" aria-label="달 이동">
-              <button type="button" onClick={() => move(-1)} aria-label="이전 달">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M15 6l-6 6 6 6" />
-                </svg>
-              </button>
-              <button type="button" className="tt-navgroup-today" onClick={() => setYm(t.slice(0, 7))}>
-                오늘
-              </button>
-              <button type="button" onClick={() => move(1)} aria-label="다음 달">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M9 6l6 6-6 6" />
-                </svg>
-              </button>
-            </div>
           </div>
         <div className="tt-cal-actions">
           <GoogleConnect toast={toast} />
@@ -461,6 +446,17 @@ export function CalendarPage({ toast }) {
         </div>
         </div>
           <div className="tt-cal">
+            {/* 달 넘기기: 달력 양옆에 흐릿한 화살표 (마우스를 올리면 진해짐) */}
+            <button type="button" className="tt-cal-side prev" onClick={() => move(-1)} aria-label="이전 달" title="이전 달">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M15 5l-7 7 7 7" />
+              </svg>
+            </button>
+            <button type="button" className="tt-cal-side next" onClick={() => move(1)} aria-label="다음 달" title="다음 달">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
             {/* 일정 추가: 달력 오른쪽 아래 동그란 버튼 (달력 칸 자리를 차지하지 않게 absolute) */}
             <button type="button" className="tt-fab" onClick={() => setEditor({ date: t })} aria-label="일정 추가" title="일정 추가">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
