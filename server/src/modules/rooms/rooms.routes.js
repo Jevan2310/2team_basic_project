@@ -3,6 +3,7 @@ import { requireAuth } from '../../middleware/requireAuth.js';
 import { getIo } from '../../socket/io.js';
 import { listRooms, findRoom, listMembers, findMember, createRoom, joinRoom, leaveRoom, isMember, canSeeRoom, listViewerIds } from './rooms.service.js';
 import { canChatWith, getOrCreateDirectRoom, withPartner } from './direct.service.js';
+import { syncDepartmentRoom } from './department.service.js';
 import { leaveBlockedReason } from './rooms.access.js';
 import { publicProfile } from '../auth/auth.service.js';
 import { listMessages, listMessagesAfter, saveMessage } from '../messages/messages.service.js';
@@ -31,6 +32,8 @@ async function emitMembers(room, data) {
 
 // GET /api/rooms → { rooms: [...] }
 router.get('/', async (req, res) => {
+  // 부서방을 지금 부서에 맞춘다. 실패해도 나머지 방 목록은 보여 준다
+  await syncDepartmentRoom(req.user).catch((err) => console.error('[부서방]', err));
   res.json({ rooms: await withPartner(await listRooms(req.user.id), req.user.id) });
 });
 

@@ -3,12 +3,13 @@ import { NavLink, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { useUnread } from '../notifications/useUnread.js';
 import Avatar from '../components/users/Avatar.jsx';
+import DepartmentList from './DepartmentList.jsx';
 import DirectList from './DirectList.jsx';
 import { STATUSES, useDemo } from './demoData.js';
 import { MENUS } from './menus.js';
 
 // 메인 화면 왼쪽 (TeamTalk 시안 구조): 워크스페이스 · 검색 · 바로가기 · 채널 · 1:1 대화 · 내 프로필
-// ✅ 진짜로 동작: 채널 목록·만들기·안 읽은 수, 1:1 대화(DirectList), AI 봇, 드라이브·편집기
+// ✅ 진짜로 동작: 채널 목록·만들기·안 읽은 수, 부서방(DepartmentList), 1:1 대화(DirectList), AI 봇, 드라이브·편집기
 // 시연: 업무 메뉴(공지·결재·회의실·캘린더·주간보고·요청)는 예시 데이터, 검색·상태는 화면만
 export default function Sidebar({ roomsApi, onProto, open, onClose }) {
   const { user } = useAuth();
@@ -21,7 +22,7 @@ export default function Sidebar({ roomsApi, onProto, open, onClose }) {
   const [error, setError] = useState('');
   const [showOthers, setShowOthers] = useState(false);
 
-  const channels = rooms.filter((r) => r.type !== 'bot' && r.type !== 'direct');
+  const channels = rooms.filter((r) => r.type === 'group');
   const joined = channels.filter((r) => r.joined);
   const others = channels.filter((r) => !r.joined);
   const botRoom = rooms.find((r) => r.type === 'bot');
@@ -132,6 +133,8 @@ export default function Sidebar({ roomsApi, onProto, open, onClose }) {
             </>
           )}
         </section>
+
+        <DepartmentList rooms={rooms} loading={loading} />
 
         <DirectList roomsApi={roomsApi} />
       </nav>

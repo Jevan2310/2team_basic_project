@@ -5,7 +5,7 @@ import { CAN_SEE_ROOM } from './rooms.access.js';
 // 안 읽은 개수 = 내 책갈피(last_read_message_id)보다 뒤에 온, 남이 보낸 일반 메시지 수
 export async function listRooms(userId) {
   const [rows] = await pool.query(
-    `SELECT r.id, r.name, r.type, r.department, r.created_at AS createdAt,
+    `SELECT r.id, COALESCE(r.department, r.name) AS name, r.type, r.department, r.created_at AS createdAt,
             (SELECT COUNT(*) FROM room_members m JOIN users u ON u.id = m.user_id
               WHERE m.room_id = r.id AND ${CAN_SEE_ROOM}) AS memberCount,
             (me.user_id IS NOT NULL) AS joined,
@@ -29,7 +29,8 @@ export async function listRooms(userId) {
 
 export async function findRoom(roomId) {
   const [rows] = await pool.query(
-    'SELECT id, name, type, created_by AS createdBy, owner_id AS ownerId, department, created_at AS createdAt FROM rooms WHERE id = ?',
+    // 부서방 이름은 항상 지금 부서 이름 (부서 이름이 바뀌면 같이 바뀜)
+    'SELECT id, COALESCE(department, name) AS name, type, created_by AS createdBy, owner_id AS ownerId, department, created_at AS createdAt FROM rooms WHERE id = ?',
     [roomId],
   );
   return rows[0] ?? null;

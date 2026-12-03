@@ -15,7 +15,7 @@
 | PUT | `/api/users/me/avatar` | ✅ | 본문 = 이미지 파일 그대로, `Content-Type: image/jpeg \| image/png \| image/webp` (2MB 이하) | `{ user }` + 소켓 `user:updated` | 400 사진이 아님, 413 너무 큼 |
 | DELETE | `/api/users/me/avatar` | ✅ | — | `{ user }` (`avatarUrl: null`) + 소켓 `user:updated` | — |
 | GET | `/api/departments` | — | — | `{ departments: [{ id, name }] }` | — |
-| GET | `/api/rooms` | ✅ | — | `{ rooms: [{ id, name, type, department, createdAt, memberCount, joined, unreadCount }] }` — 내가 볼 수 있는 방만: 단체방(`group`) 전부 + 내 봇 방(`bot`, 맨 위) + 내 1:1 방(`direct`) + 지금 내 부서방(`department`) | — |
+| GET | `/api/rooms` | ✅ | — | `{ rooms: [{ id, name, type, department, createdAt, memberCount, joined, unreadCount }] }` — 내가 볼 수 있는 방만: 단체방(`group`) 전부 + 내 봇 방(`bot`, 맨 위) + 내 1:1 방(`direct`) + 지금 내 부서방(`department`). 부를 때마다 부서방을 지금 부서에 맞춘다 (방이 없으면 만들고 자동 참여, 예전 부서방에서는 빠짐) | — |
 | POST | `/api/rooms` | ✅ | `{ name }` (1~30자) | `201 { room }` + 소켓 `room:created` | 400 이름 규칙 |
 | POST | `/api/rooms/direct` | ✅ | `{ userId }` 상대 | `{ room }` 둘의 1:1 방 (없으면 만들고 201 + 두 사람에게 소켓 `room:created`). `room.name`은 **보는 사람 기준 상대 이름**, `room.partner` = `{ id, nickname, department, role, avatarUrl }` (방 목록·방 정보도 같음) | 400 나 자신, 404 없는 사용자·봇 |
 | GET | `/api/rooms/:roomId` | ✅ | — | `{ room, members: [{ id, nickname, department, role, avatarUrl, joinedAt, lastReadMessageId }], joined }` | 404 없는 방·볼 수 없는 방 (아래 `:roomId` API 모두 같음) |
