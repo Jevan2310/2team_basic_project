@@ -29,7 +29,7 @@ export function useRooms() {
 
   useEffect(() => {
     const onCreated = (room) =>
-      setRooms((prev) => (prev.some((r) => r.id === room.id) ? prev : [...prev, { ...room, joined: room.createdBy === user.id }]));
+      setRooms((prev) => (prev.some((r) => r.id === room.id) ? prev : [...prev, { ...room, joined: room.type === 'direct' || room.createdBy === user.id }])); // 1:1 방은 만들 때 둘 다 참여
     const onMembers = ({ roomId, change, user: who }) =>
       setRooms((prev) =>
         prev.map((r) =>
@@ -40,11 +40,15 @@ export function useRooms() {
       );
     socket.on('room:created', onCreated);
     socket.on('room:members', onMembers);
+    socket.on('connect', reload); // 끊긴 사이 생긴 방(1:1 등)도 보이게
+    socket.on('user:updated', reload); // 1:1 방 이름은 상대 이름이라, 이름·사진이 바뀌면 다시 받는다
     return () => {
       socket.off('room:created', onCreated);
       socket.off('room:members', onMembers);
+      socket.off('connect', reload);
+      socket.off('user:updated', reload);
     };
-  }, [user.id]);
+  }, [user.id, reload]);
 
   const create = useCallback(
     async (name) => {
@@ -62,8 +66,18 @@ export function useRooms() {
     return room.id;
   }, [token]);
 
+  // 1:1 방: 없으면 만들고 방을 돌려준다
+  const openDirect = useCallback(
+    async (userId) => {
+      const { room } = await api('/rooms/direct', { method: 'POST', body: { userId }, token });
+      setRooms((prev) => (prev.some((r) => r.id === room.id) ? prev : [...prev, { ...room, joined: true, memberCount: 2 }]));
+      return room;
+    },
+    [token],
+  );
+
   // 방에 들어가면 joined 표시 (실제 참여는 방 화면이 POST /join)
   const markJoined = useCallback((id) => setRooms((prev) => prev.map((r) => (r.id === id ? { ...r, joined: true } : r))), []);
 
-  return { rooms, loading, error, create, openBot, markJoined, reload };
+  return { rooms, loading, error, create, openBot, openDirect, markJoined, reload };
 }

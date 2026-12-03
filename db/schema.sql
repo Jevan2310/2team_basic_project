@@ -45,13 +45,18 @@ CREATE TABLE users (
 CREATE TABLE rooms (
   id          INT AUTO_INCREMENT PRIMARY KEY,
   name        VARCHAR(50) NOT NULL,
-  type        VARCHAR(20) NOT NULL DEFAULT 'group',        -- group 단체방 / bot 봇 1:1 방 (확장: direct / notice …)
+  type        VARCHAR(20) NOT NULL DEFAULT 'group',        -- group 단체방 / bot 봇 1:1 방 / direct 1:1 방 / department 부서방 (확장: notice …)
   created_by  INT NULL,                                    -- 만든 사람 (기본 방은 NULL)
   owner_id    INT NULL,                                    -- 봇 1:1 방의 주인 (사람 한 명당 하나)
+  direct_key  VARCHAR(25) NULL,                            -- 1:1 방의 두 사람 '작은id:큰id' (같은 두 사람 방은 하나)
+  department  VARCHAR(50) NULL,                            -- 부서방의 부서 (부서마다 하나, 부서가 없어지면 NULL = 아무도 못 봄)
   created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
   CONSTRAINT fk_rooms_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE,
-  UNIQUE KEY uq_rooms_bot_owner (type, owner_id)
+  UNIQUE KEY uq_rooms_bot_owner (type, owner_id),
+  UNIQUE KEY uq_rooms_direct_key (direct_key),
+  UNIQUE KEY uq_rooms_department (department),
+  CONSTRAINT fk_rooms_department FOREIGN KEY (department) REFERENCES departments(name) ON UPDATE CASCADE ON DELETE SET NULL
 );
 
 -- 방 참여자 + 어디까지 읽었는지 (읽음 표시·안 읽은 개수의 기준)
@@ -261,4 +266,5 @@ INSERT INTO schema_migrations (version, name) VALUES
   ('011', '011_봇.sql'),
   ('012', '012_구글_캘린더.sql'),
   ('013', '013_구글_캘린더_주소.sql'),
-  ('014', '014_캘린더_내일정.sql');
+  ('014', '014_캘린더_내일정.sql'),
+  ('015', '015_채팅방_종류.sql');

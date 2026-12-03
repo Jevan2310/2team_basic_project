@@ -31,7 +31,7 @@ export default function RoomList({ onSelect }) {
       setRooms((prev) =>
         prev.some((r) => r.id === room.id)
           ? prev
-          : [...prev, { ...room, joined: room.createdBy === user.id }],
+          : [...prev, { ...room, joined: room.type === 'direct' || room.createdBy === user.id }],
       );
     };
     const onMembers = ({ roomId, change, user: who }) => {
@@ -124,6 +124,8 @@ export default function RoomList({ onSelect }) {
                   {counts[room.id] > 0 && <span className="badge-unread">{counts[room.id] > 99 ? '99+' : counts[room.id]}</span>}
                   {room.type === 'bot' ? (
                     <span>나만 보는 방</span>
+                  ) : room.type === 'direct' ? (
+                    <span>1:1 대화</span>
                   ) : (
                     <>
                       {room.joined && <span className="badge-joined">참여 중</span>}

@@ -1,11 +1,13 @@
 import { pool } from '../../db.js';
+import { CAN_SEE_ROOM } from './rooms.access.js';
 
-// 방 목록 + 참여자 수 + 내가 들어가 있는지 + 안 읽은 개수 (단체방 전부 + 내 봇 1:1 방, 봇 방이 맨 위)
+// 방 목록 + 참여자 수 + 내가 들어가 있는지 + 안 읽은 개수 (내가 볼 수 있는 방만 → rooms.access.js, 봇 방이 맨 위)
 // 안 읽은 개수 = 내 책갈피(last_read_message_id)보다 뒤에 온, 남이 보낸 일반 메시지 수
 export async function listRooms(userId) {
   const [rows] = await pool.query(
-    `SELECT r.id, r.name, r.type, r.created_at AS createdAt,
-            (SELECT COUNT(*) FROM room_members m WHERE m.room_id = r.id) AS memberCount,
+    `SELECT r.id, r.name, r.type, r.department, r.created_at AS createdAt,
+            (SELECT COUNT(*) FROM room_members m JOIN users u ON u.id = m.user_id
+              WHERE m.room_id = r.id AND ${CAN_SEE_ROOM}) AS memberCount,
             (me.user_id IS NOT NULL) AS joined,
             CASE WHEN me.user_id IS NULL THEN 0 ELSE (
               SELECT COUNT(*) FROM messages msg
@@ -16,37 +18,60 @@ export async function listRooms(userId) {
                  AND (msg.user_id IS NULL OR msg.user_id <> ?)
             ) END AS unreadCount
        FROM rooms r
-       LEFT JOIN room_members me ON me.room_id = r.id AND me.user_id = ?
-      WHERE r.type = 'group' OR (r.type = 'bot' AND r.owner_id = ?)
+       JOIN users u ON u.id = ?
+       LEFT JOIN room_members me ON me.room_id = r.id AND me.user_id = u.id
+      WHERE ${CAN_SEE_ROOM}
       ORDER BY r.type = 'bot' DESC, r.id`,
-    [userId, userId, userId],
+    [userId, userId],
   );
   return rows.map((r) => ({ ...r, joined: Boolean(r.joined) }));
 }
 
 export async function findRoom(roomId) {
   const [rows] = await pool.query(
-    'SELECT id, name, type, created_by AS createdBy, owner_id AS ownerId, created_at AS createdAt FROM rooms WHERE id = ?',
+    'SELECT id, name, type, created_by AS createdBy, owner_id AS ownerId, department, created_at AS createdAt FROM rooms WHERE id = ?',
     [roomId],
   );
   return rows[0] ?? null;
 }
 
+// 이 사람이 볼 수 있는 방인지 (아직 참여 전이어도 됨). 규칙은 rooms.access.js
+export async function canSeeRoom(roomId, userId) {
+  const [rows] = await pool.query(`SELECT 1 FROM rooms r JOIN users u ON u.id = ? WHERE r.id = ? AND ${CAN_SEE_ROOM}`, [userId, roomId]);
+  return rows.length > 0;
+}
+
+// 이 방을 볼 수 있는 사람 id 목록 (방 소식을 볼 수 있는 사람에게만 보낼 때)
+export async function listViewerIds(roomId) {
+  const [rows] = await pool.query(`SELECT u.id FROM rooms r JOIN users u WHERE r.id = ? AND ${CAN_SEE_ROOM}`, [roomId]);
+  return rows.map((r) => r.id);
+}
+
+// 참여자 목록. 참여 기록이 있어도 지금 볼 수 없는 사람(부서를 옮긴 사람)은 뺀다
 export async function listMembers(roomId) {
   const [rows] = await pool.query(
     `SELECT u.id, u.nickname, u.department, u.role, u.avatar_url AS avatarUrl, m.joined_at AS joinedAt,
             m.last_read_message_id AS lastReadMessageId
        FROM room_members m
        JOIN users u ON u.id = m.user_id
-      WHERE m.room_id = ?
+       JOIN rooms r ON r.id = m.room_id
+      WHERE m.room_id = ? AND ${CAN_SEE_ROOM}
       ORDER BY m.joined_at`,
     [roomId],
   );
   return rows;
 }
 
+// 참여자인지 = 참여 기록이 있고 + 지금도 볼 수 있는 방 (메시지 읽기·보내기·반응이 모두 이 확인을 거친다)
 export async function isMember(roomId, userId) {
-  const [rows] = await pool.query('SELECT 1 FROM room_members WHERE room_id = ? AND user_id = ?', [roomId, userId]);
+  const [rows] = await pool.query(
+    `SELECT 1
+       FROM room_members m
+       JOIN rooms r ON r.id = m.room_id
+       JOIN users u ON u.id = m.user_id
+      WHERE m.room_id = ? AND m.user_id = ? AND ${CAN_SEE_ROOM}`,
+    [roomId, userId],
+  );
   return rows.length > 0;
 }
 
@@ -107,8 +132,15 @@ export async function markRead(roomId, userId, messageId) {
   return result.affectedRows === 1;
 }
 
-// 방 참여자 id 목록 (알림 보낼 때)
+// 방 참여자 id 목록 (알림 보낼 때). 지금 볼 수 없는 사람은 빼서 예전 부서방 알림이 가지 않게
 export async function listMemberIds(roomId) {
-  const [rows] = await pool.query('SELECT user_id AS id FROM room_members WHERE room_id = ?', [roomId]);
+  const [rows] = await pool.query(
+    `SELECT u.id
+       FROM room_members m
+       JOIN rooms r ON r.id = m.room_id
+       JOIN users u ON u.id = m.user_id
+      WHERE m.room_id = ? AND ${CAN_SEE_ROOM}`,
+    [roomId],
+  );
   return rows.map((r) => r.id);
 }

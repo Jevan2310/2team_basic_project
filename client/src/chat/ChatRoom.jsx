@@ -7,6 +7,7 @@ import ReadersDialog from '../components/messages/ReadersDialog.jsx';
 import Dialog from '../components/common/Dialog.jsx';
 import PersonRow from '../components/users/PersonRow.jsx';
 import ShareFileDialog from './ShareFileDialog.jsx';
+import { roomTitle } from './roomTitle.js';
 import { useRoomMessages } from './useRoomMessages.js';
 import { DRAG_FILE, DRAG_FOLDER, dragKindOf } from '../lib/drag.js';
 import CardComposer from '../workspace/CardComposer.jsx';
@@ -48,6 +49,8 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
 
   // 봇 1:1 방 (12단계): 나가기·참여자 없음. AI 키가 없으면 "찾은 문서만" 안내
   const isBotRoom = room?.type === 'bot';
+  // 나가기는 단체방만 (1:1 방·부서방·봇 방은 서버도 거절함 → 버튼을 아예 안 보여 줌)
+  const canLeave = room?.type === 'group';
   const [botStatus, setBotStatus] = useState(null);
   useEffect(() => {
     if (!isBotRoom) return;
@@ -170,13 +173,13 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
       )}
       <header className="room-header">
         {!embedded && <button type="button" className="back-link" onClick={onBack} aria-label="채팅방 목록으로">←</button>}
-        <h1>{isBotRoom ? room.name : `# ${room.name}`}</h1>
+        <h1>{roomTitle(room)}</h1>
         {!isBotRoom && (
           <>
             <button type="button" className="link-button" onClick={() => setShowMembers((v) => !v)} aria-expanded={showMembers}>
               👥 {members.length}
             </button>
-            <button type="button" className="link-button danger" onClick={() => setConfirmLeave(true)}>나가기</button>
+            {canLeave && <button type="button" className="link-button danger" onClick={() => setConfirmLeave(true)}>나가기</button>}
           </>
         )}
         {headerExtra}

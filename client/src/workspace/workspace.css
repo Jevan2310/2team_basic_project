@@ -36,6 +36,7 @@
 .tt-strong { font-weight: 700; }
 .tt-more { color: var(--muted); font-size: 13px; }
 .tt-person { display: inline-flex; align-items: center; gap: 6px; }
+.tt-direct-pick { max-height: 220px; overflow-y: auto; border-bottom: 1px solid var(--border); margin-bottom: 4px; } /* 1:1 상대 고르기 */
 .tt-person small { color: var(--muted); font-size: 11px; }
 .tt-add { display: flex; gap: 6px; padding: 4px 6px 6px; }
 .tt-add input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font: inherit; font-size: 13px; }
