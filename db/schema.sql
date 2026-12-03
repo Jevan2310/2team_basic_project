@@ -199,6 +199,14 @@ CREATE TABLE google_accounts (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+-- 구글 캘린더 주소로 연결 (013): iCal 비공개 주소, 서버에서 잠근 값
+CREATE TABLE calendar_feeds (
+  user_id       INT PRIMARY KEY,
+  url           TEXT NOT NULL,
+  connected_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE TABLE schema_migrations (
   version     VARCHAR(20) PRIMARY KEY,
   name        VARCHAR(255) NOT NULL,
@@ -210,4 +218,5 @@ INSERT INTO schema_migrations (version, name) VALUES
   ('009', '009_부서목록_공유드라이브.sql'),
   ('010', '010_폴더_권한.sql'),
   ('011', '011_봇.sql'),
-  ('012', '012_구글_캘린더.sql');
+  ('012', '012_구글_캘린더.sql'),
+  ('013', '013_구글_캘린더_주소.sql');

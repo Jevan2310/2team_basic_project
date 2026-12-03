@@ -3,7 +3,7 @@ import Dialog from '../components/common/Dialog.jsx';
 import { MEETING_ROOMS, useDemo, shiftDay } from './demoData.js';
 import { SLASH_COMMANDS, emptyValues, checkValues, isFree, googleEventFrom } from './cards.js';
 import { useAuth } from '../auth/useAuth.js';
-import { useGoogleStatus, addGoogleEvent } from '../google/googleCalendar.js';
+import { useGoogleStatus, addGoogleEvent, googleTemplateUrl } from '../google/googleCalendar.js';
 
 const HOURS = Array.from({ length: 10 }, (_, i) => 9 + i); // 9 ~ 18시
 
@@ -34,11 +34,14 @@ export default function CardComposer({ kind, initial, rooms, onSubmit, onClose }
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   // 구글 캘린더를 연결했으면 회의실 예약·휴가를 내 구글 캘린더에도 넣을 수 있다 (사람이 체크할 때만)
+  //   구글 계정 연결(oauth) → 서버가 바로 추가 / 주소 연결(ical, 보기만) → 저장 뒤 "Google 캘린더에 추가" 링크
   const { token } = useAuth();
   const google = useGoogleStatus();
   const canGoogle = Boolean(google?.connected) && (kind === 'meeting' || kind === 'vacation');
+  const direct = Boolean(google?.canAdd);
   const [toGoogle, setToGoogle] = useState(false);
-  const [sent, setSent] = useState(false); // 카드는 보냈는데 구글에만 실패 → 버튼을 "닫기"로
+  const [sent, setSent] = useState(false); // 저장은 끝남 → 버튼을 "닫기"로 (구글에만 실패했거나, 추가 링크를 보여 줄 때)
+  const [addLink, setAddLink] = useState(null);
   const meta = SLASH_COMMANDS.find((c) => c.id === kind);
   const set = (key) => (e) => setV((prev) => ({ ...prev, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const setNum = (key) => (e) => setV((prev) => ({ ...prev, [key]: Number(e.target.value) }));
@@ -54,6 +57,12 @@ export default function CardComposer({ kind, initial, rooms, onSubmit, onClose }
     if (!result.ok) {
       setBusy(false);
       return setError(result.message);
+    }
+    if (canGoogle && toGoogle && !direct) {
+      setBusy(false);
+      setSent(true);
+      setAddLink(googleTemplateUrl(googleEventFrom(kind, v)));
+      return;
     }
     if (canGoogle && toGoogle) {
       try {
@@ -151,7 +160,7 @@ export default function CardComposer({ kind, initial, rooms, onSubmit, onClose }
               참석자 <small>(선택)</small>
               <input value={v.people} onChange={set('people')} maxLength={60} placeholder="예) 개발팀 전원" />
             </label>
-            {taken && <p className="form-error">그 시간에는 이미 예약이 있어요.</p>}
+            {taken && !sent && <p className="form-error">그 시간에는 이미 예약이 있어요.</p>}
           </>
         )}
 
@@ -205,8 +214,18 @@ export default function CardComposer({ kind, initial, rooms, onSubmit, onClose }
         {canGoogle && (
           <label className="composer-check google">
             <input type="checkbox" checked={toGoogle} onChange={(e) => setToGoogle(e.target.checked)} disabled={sent} /> 내 Google 캘린더에도 추가
-            {google.email && <small className="muted"> ({google.email})</small>}
+            {direct ? google.email && <small className="muted"> ({google.email})</small> : <small className="muted"> (저장 뒤 추가 링크를 눌러 구글에서 저장)</small>}
           </label>
+        )}
+        {addLink && (
+          <p className="tt-gadd">
+            <span>
+              저장했어요. 아래 링크를 누르면 내용이 채워진 구글 캘린더가 열려요. 거기서 <strong>저장</strong>을 눌러 주세요.
+            </span>
+            <a className="tt-gadd-link" href={addLink} target="_blank" rel="noreferrer">
+              📅 Google 캘린더에 추가 ↗
+            </a>
+          </p>
         )}
 
         {error && <p className="form-error">{error}</p>}

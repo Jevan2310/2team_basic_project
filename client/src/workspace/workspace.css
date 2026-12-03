@@ -205,6 +205,14 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 .tt-cal-ev[href]:hover { filter: brightness(0.95); }
 .tt-google-on { align-self: center; font-size: 13px; color: #0e7490; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-check.google { color: #0e7490; }
+.tt-gconnect section { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+.tt-gconnect h3 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+.tt-gconnect input { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-weight: 400; }
+.tt-gconnect section > button { align-self: flex-start; }
+.tt-gsteps { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.7; }
+.tt-gdisabled { background: #fafbfc; }
+.tt-gadd { margin: 0; padding: 10px 12px; border-radius: 8px; background: #ecfeff; color: #155e75; font-size: 13.5px; display: flex; flex-direction: column; gap: 6px; }
+.tt-gadd-link { align-self: flex-start; font-weight: 700; }
 .tt-upcoming .tt-list li, .tt-start li { justify-content: flex-start !important; }
 .tt-reports li { flex-direction: column; align-items: stretch; }
 .tt-reports li button { display: flex; justify-content: space-between; align-items: center; border: none !important; background: none !important; padding: 2px !important; width: 100%; }

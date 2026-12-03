@@ -6,14 +6,20 @@ import { requireAuth } from '../../middleware/requireAuth.js';
 import { isConfigured, buildAuthUrl, exchangeCode, revokeToken, googleError, CALENDAR_SCOPE } from './google.oauth.js';
 import { saveAccount, getAccount, removeAccount } from './google.store.js';
 import { listEvents, createEvent } from './google.calendar.js';
+import { getFeed, saveFeed, removeFeed, listFeedEvents } from './google.ical.js';
 
-// /api/google — 구글 캘린더 연동 (사람마다 자기 구글 계정)
-//   GET    /status       연결 상태 { configured, connected, email }
-//   GET    /auth-url     구글 허락 화면 주소 { url }  → 화면이 그 주소로 이동
+// /api/google — 구글 캘린더 연동 (사람마다 자기 캘린더). 연결 방법 두 가지:
+//   ① 주소로 연결 (ical): 구글 캘린더의 "iCal 비공개 주소"를 붙여 넣기. 콘솔 설정 없이 바로, 보기만
+//   ② 구글 계정으로 연결 (oauth): 서버 .env 에 GOOGLE_CLIENT_ID·SECRET 이 있을 때만. 보기 + 일정 추가
+//   둘 다 연결돼 있으면 ② 를 쓴다.
+//
+//   GET    /status       { configured, connected, mode: 'oauth'|'ical'|null, canAdd, email, connectedAt }
+//   PUT    /ical         { url } 주소로 연결 (한 번 받아 읽어 보고 저장)
+//   GET    /auth-url     구글 허락 화면 주소 { url }  → 화면이 그 주소로 이동 (② 설정 없으면 503)
 //   GET    /callback     구글이 돌려보내는 곳 (로그인 표 없이 옴, state 로 누구인지 확인) → /w/calendar 로 이동
-//   DELETE /             연결 끊기
+//   DELETE /             연결 끊기 (두 방법 모두)
 //   GET    /events?from=YYYY-MM-DD&to=YYYY-MM-DD   내 일정
-//   POST   /events       일정 추가 { title, date, allDay, endDate | start, end, location, description }
+//   POST   /events       일정 추가 (② 만) { title, date, allDay, endDate | start, end, location, description }
 const router = Router();
 
 // state 는 주소창·방문 기록에 남으므로 로그인 표와 다른 열쇠로 서명한다 (새어도 로그인 표로 쓸 수 없게)
@@ -30,15 +36,40 @@ const handle = (fn) => async (req, res) => {
 };
 
 const needConfig = () => {
-  if (!isConfigured()) throw googleError(503, '서버에 구글 연동 설정(GOOGLE_CLIENT_ID·GOOGLE_CLIENT_SECRET)이 없어요. server/.env.example 참고', 'google_not_configured');
+  if (!isConfigured()) throw googleError(503, '구글 계정으로 연결은 현재 이용할 수 없어요 (관리자 설정 필요). 주소로 연결을 이용해 주세요.', 'google_not_configured');
 };
+
+// 지금 쓸 연결: 구글 계정(oauth) > 주소(ical) > 없음
+async function connectionOf(userId) {
+  const account = isConfigured() ? await getAccount(userId) : null;
+  if (account) return { mode: 'oauth', account };
+  const feed = await getFeed(userId);
+  if (feed) return { mode: 'ical', feed };
+  return { mode: null };
+}
 
 router.get(
   '/status',
   requireAuth,
   handle(async (req, res) => {
-    const account = isConfigured() ? await getAccount(req.user.id) : null;
-    res.json({ configured: isConfigured(), connected: Boolean(account), email: account?.email ?? null, connectedAt: account?.connectedAt ?? null });
+    const c = await connectionOf(req.user.id);
+    res.json({
+      configured: isConfigured(),
+      connected: Boolean(c.mode),
+      mode: c.mode,
+      canAdd: c.mode === 'oauth',
+      email: c.account?.email ?? null,
+      connectedAt: c.account?.connectedAt ?? c.feed?.connectedAt ?? null,
+    });
+  }),
+);
+
+router.put(
+  '/ical',
+  requireAuth,
+  handle(async (req, res) => {
+    await saveFeed(req.user.id, req.body?.url);
+    res.json({ ok: true });
   }),
 );
 
@@ -85,6 +116,7 @@ router.delete(
   '/',
   requireAuth,
   handle(async (req, res) => {
+    await removeFeed(req.user.id);
     const refreshToken = await removeAccount(req.user.id);
     if (refreshToken) await revokeToken(refreshToken);
     res.json({ ok: true });
@@ -95,8 +127,10 @@ router.get(
   '/events',
   requireAuth,
   handle(async (req, res) => {
-    needConfig();
-    res.json({ events: await listEvents(req.user.id, req.query.from, req.query.to) });
+    const c = await connectionOf(req.user.id);
+    if (c.mode === 'oauth') return res.json({ mode: 'oauth', events: await listEvents(req.user.id, req.query.from, req.query.to) });
+    if (c.mode === 'ical') return res.json({ mode: 'ical', events: await listFeedEvents(req.user.id, c.feed.url, req.query.from, req.query.to) });
+    throw googleError(409, '구글 캘린더가 연결돼 있지 않아요.', 'google_not_connected');
   }),
 );
 

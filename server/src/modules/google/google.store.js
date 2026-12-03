@@ -8,7 +8,7 @@ import { refreshAccessToken, reconnectError, googleError } from './google.oauth.
 
 const key = () => crypto.createHash('sha256').update(`teamtalk-google-token:${config.google.tokenKey}`).digest();
 
-function lock(text) {
+export function lock(text) {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key(), iv);
   const body = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
@@ -16,7 +16,7 @@ function lock(text) {
 }
 
 // 열쇠가 바뀌었거나(JWT_SECRET 변경 등) 값이 망가졌으면 null
-function unlock(value) {
+export function unlock(value) {
   try {
     const [iv, tag, body] = value.split('.').map((s) => Buffer.from(s, 'base64'));
     const decipher = crypto.createDecipheriv('aes-256-gcm', key(), iv);
