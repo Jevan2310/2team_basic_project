@@ -1,0 +1,59 @@
+import { useRef, useState } from 'react';
+
+// 다가오는 일정 목록을 perPage 개씩 페이지로 나눠 옆으로 넘겨 본다.
+// 휴대폰·트랙패드는 손가락으로 밀기(스크롤 스냅), 마우스는 끌어서 넘기기, 아래 점(1·2·3…)을 눌러도 이동
+export default function UpcomingPager({ items, perPage = 5, renderItem, empty }) {
+  const box = useRef(null);
+  const drag = useRef(null);
+  const [page, setPage] = useState(0);
+  const pages = [];
+  for (let i = 0; i < items.length; i += perPage) pages.push(items.slice(i, i + perPage));
+  const current = Math.min(page, Math.max(pages.length - 1, 0)); // 일정이 줄어 페이지가 없어진 경우
+
+  const go = (n) => {
+    const el = box.current;
+    if (!el) return;
+    const to = Math.max(0, Math.min(n, pages.length - 1));
+    el.scrollTo({ left: to * el.clientWidth, behavior: 'smooth' });
+    setPage(to);
+  };
+
+  if (items.length === 0) return <p className="muted tt-empty">{empty}</p>;
+
+  return (
+    <div className="tt-pager">
+      <div
+        ref={box}
+        className="tt-pager-track"
+        onScroll={(e) => setPage(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
+        onPointerDown={(e) => {
+          if (e.pointerType === 'mouse') drag.current = e.clientX;
+        }}
+        onPointerUp={(e) => {
+          if (drag.current === null) return;
+          const dx = e.clientX - drag.current;
+          drag.current = null;
+          if (Math.abs(dx) > 40) go(current + (dx < 0 ? 1 : -1)); // 오른쪽 → 왼쪽으로 끌면 다음 페이지
+        }}
+        onPointerLeave={() => {
+          drag.current = null;
+        }}
+      >
+        {pages.map((list, i) => (
+          <ul key={i} className="tt-list tt-pager-page" aria-hidden={i !== current}>
+            {list.map(renderItem)}
+          </ul>
+        ))}
+      </div>
+      {pages.length > 1 && (
+        <div className="tt-pager-dots" role="tablist" aria-label="페이지">
+          {pages.map((_, i) => (
+            <button key={i} type="button" role="tab" aria-selected={i === current} className={i === current ? 'on' : ''} onClick={() => go(i)}>
+              {i + 1}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

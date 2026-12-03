@@ -94,22 +94,18 @@ function ConnectDialog({ configured, token, toast, onClose }) {
       <form className="dialog-form composer tt-gconnect" onSubmit={submit}>
         <section>
           <h3>
-            ① 캘린더 주소로 연결 <span className="tt-real">바로 가능</span>
+            ① 캘린더 주소로 연결 <small className="muted">보기만</small>
           </h3>
-          <p className="muted composer-hint">내 구글 일정을 TeamTalk 캘린더·홈에서 같이 봐요. (보기만 · TeamTalk 일정은 "Google 캘린더에 추가" 링크로 넣어요)</p>
           <ol className="tt-gsteps">
             <li>
-              컴퓨터에서{' '}
               <a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noreferrer">
                 Google 캘린더 설정 ↗
               </a>{' '}
-              을 열어요.
+              → 내 캘린더 → <strong>캘린더 통합</strong>
             </li>
-            <li>왼쪽 <strong>내 캘린더의 설정</strong>에서 내 이름(캘린더)을 눌러요.</li>
             <li>
-              아래쪽 <strong>캘린더 통합</strong> → <strong>iCal 형식의 비공개 주소</strong>를 복사해요.
+              <strong>iCal 형식의 비공개 주소</strong> 복사 → 아래에 붙여 넣기
             </li>
-            <li>아래 칸에 붙여 넣고 연결을 눌러요.</li>
           </ol>
           <label>
             iCal 형식의 비공개 주소
@@ -122,9 +118,7 @@ function ConnectDialog({ configured, token, toast, onClose }) {
               autoFocus
             />
           </label>
-          <p className="muted composer-hint">
-            🔒 이 주소를 아는 사람은 내 일정을 모두 볼 수 있어요. 다른 곳에 올리지 마세요. 새어 나갔다면 같은 화면의 <strong>재설정</strong>을 눌러 주세요. (서버에는 잠가서 저장해요)
-          </p>
+          <p className="muted composer-hint">🔒 이 주소는 다른 곳에 올리지 마세요.</p>
           {error && <p className="form-error">{error}</p>}
           <div className="dialog-buttons">
             <button type="button" onClick={onClose}>
@@ -138,9 +132,7 @@ function ConnectDialog({ configured, token, toast, onClose }) {
 
         <section className={configured ? '' : 'tt-gdisabled'}>
           <h3>② Google 계정으로 연결 {!configured && <span className="tt-proto">현재 이용 불가</span>}</h3>
-          <p className="muted composer-hint">
-            구글 로그인으로 허락하면 보기에 더해 회의실 예약·휴가를 <strong>내 구글 캘린더에 바로 추가</strong>할 수 있어요.
-          </p>
+          <p className="muted composer-hint">보기 + 구글 캘린더에 바로 추가</p>
           {configured ? (
             <button type="button" disabled={busy} onClick={oauth}>
               Google 계정으로 연결
@@ -150,7 +142,7 @@ function ConnectDialog({ configured, token, toast, onClose }) {
               <button type="button" disabled>
                 Google 계정으로 연결
               </button>
-              <p className="muted composer-hint">현재 이용할 수 없어요. 회사(관리자)가 구글 연동 설정을 마치면 열려요.</p>
+              <p className="muted composer-hint">현재 이용할 수 없어요 (관리자 설정 필요)</p>
             </>
           )}
         </section>

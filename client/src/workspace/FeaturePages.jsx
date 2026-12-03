@@ -7,6 +7,8 @@ import EventDialog from '../calendar/EventDialog.jsx';
 import DayDialog from '../calendar/DayDialog.jsx';
 import { useMyEvents, spreadByDay } from '../calendar/useCalendar.js';
 import { colorHex, visibilityLabel } from '../calendar/calendarOptions.js';
+import UpcomingPager from '../calendar/UpcomingPager.jsx';
+import CalendarGuide from '../calendar/CalendarGuide.jsx';
 import { emitAck } from '../lib/socket.js';
 import CardComposer from './CardComposer.jsx';
 import { buildCard } from './cards.js';
@@ -23,12 +25,12 @@ const md = (key) => {
 };
 
 // 화면 위쪽 제목 줄 (시연 표시 포함)
-function PageHead({ icon, title, sub, children }) {
+function PageHead({ icon, title, sub, children, proto = true }) {
   return (
     <header className="tt-page-head">
       <div>
         <h1>
-          {icon} {title} <span className="tt-proto">시연</span>
+          {icon} {title} {proto && <span className="tt-proto">시연</span>}
         </h1>
         {sub && <p className="muted">{sub}</p>}
       </div>
@@ -361,7 +363,7 @@ export function CalendarPage({ toast }) {
   const keyOf = (d) => `${ym}-${String(d).padStart(2, '0')}`;
   const monthFrom = keyOf(1);
   const monthTo = keyOf(days);
-  const soonTo = shiftDay(t, 14);
+  const soonTo = shiftDay(t, 6); // 다가오는 일정: 오늘부터 7일
 
   // 구글 허락 화면에서 돌아왔을 때 (?google=connected 등) 결과를 알려 주고 주소에서 지운다
   const [params, setParams] = useSearchParams();
@@ -380,6 +382,7 @@ export function CalendarPage({ toast }) {
 
   const [dayOpen, setDayOpen] = useState(null); // 'YYYY-MM-DD'
   const [editor, setEditor] = useState(null); // { event } 수정 | { date } 추가
+  const [guide, setGuide] = useState(false);
 
   const demoItems = useMemo(
     () => [
@@ -411,11 +414,14 @@ export function CalendarPage({ toast }) {
 
   return (
     <div className="tt-page">
-      <PageHead icon="📅" title="캘린더" sub="날짜를 누르면 그날 일정을 보고 추가해요. 일정은 저장되고(실제) 나만·부서·전체로 공개할 수 있어요. Google 캘린더를 연결하면 내 구글 일정도 같이 보여요.">
+      <PageHead icon="📅" title="캘린더" proto={false}>
         <button type="button" className="primary" onClick={() => setEditor({ date: t })}>
           ＋ 일정 추가
         </button>
         <GoogleConnect toast={toast} />
+        <button type="button" className="tt-help" onClick={() => setGuide(true)} aria-label="캘린더 사용법" title="사용법">
+          ?
+        </button>
       </PageHead>
       {loadError && <p className="form-error">{loadError}</p>}
       <div className="tt-cal-wrap">
@@ -462,23 +468,25 @@ export function CalendarPage({ toast }) {
                   }}
                 >
                   <span className="tt-cal-day">{i + 1}</span>
-                  {evs.slice(0, 3).map((e) => (
+                  {evs.slice(0, 4).map((e) => (
                     <EventChip key={e.id} e={e} className="tt-cal-ev" onOpen={openEvent} />
                   ))}
-                  {evs.length > 3 && <small className="muted">+{evs.length - 3}</small>}
+                  {evs.length > 4 && <small className="muted tt-cal-more">+{evs.length - 4}</small>}
                 </div>
               );
             })}
           </div>
         </div>
         <aside className="tt-card tt-upcoming">
-          <h2>다가오는 일정 (2주)</h2>
-          {upcoming.length === 0 && <p className="muted tt-empty">2주 안에 일정이 없어요</p>}
-          <ul className="tt-list">
-            {upcoming.map((e) => (
+          <h2>다가오는 일정 <small className="muted">7일</small></h2>
+          <UpcomingPager
+            items={upcoming}
+            perPage={6}
+            empty="7일 안에 일정이 없어요"
+            renderItem={(e) => (
               <li key={e.id}>
                 <span className="tt-dot" style={{ background: itemColor(e) }} />
-                <span>
+                <span className="tt-up-text">
                   {e.kind === 'mine' ? (
                     <button type="button" className="link-button tt-up-ev" onClick={(ev) => openEvent(e, ev)}>
                       {e.title}
@@ -491,13 +499,12 @@ export function CalendarPage({ toast }) {
                     e.title
                   )}
                   <small className="muted">
-                    {' '}
-                    · {dateLabel(e.date)} {e.time}
+                    {md(e.date)} {e.time}
                   </small>
                 </span>
               </li>
-            ))}
-          </ul>
+            )}
+          />
         </aside>
       </div>
 
@@ -517,6 +524,7 @@ export function CalendarPage({ toast }) {
         />
       )}
       {editor && <EventDialog event={editor.event} date={editor.date} onClose={() => setEditor(null)} toast={toast} />}
+      {guide && <CalendarGuide onClose={() => setGuide(false)} />}
     </div>
   );
 }

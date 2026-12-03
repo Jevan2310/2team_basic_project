@@ -196,7 +196,7 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 .tt-cal-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 3px; }
 .tt-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--border); border-left: 1px solid var(--border); }
 .tt-cal-dow { padding: 6px; font-size: 12px; color: var(--muted); text-align: center; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); background: #fafbfc; }
-.tt-cal-cell { min-height: 92px; padding: 4px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--surface); min-width: 0; }
+.tt-cal-cell { min-height: 128px; padding: 4px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--surface); min-width: 0; }
 .tt-cal-cell.empty { background: #fafbfc; }
 .tt-cal-cell.today .tt-cal-day { background: var(--primary); color: #fff; }
 .tt-cal-day { align-self: flex-start; font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
@@ -248,6 +248,25 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 .tt-gdisabled { background: #fafbfc; }
 .tt-gadd { margin: 0; padding: 10px 12px; border-radius: 8px; background: #ecfeff; color: #155e75; font-size: 13.5px; display: flex; flex-direction: column; gap: 6px; }
 .tt-gadd-link { align-self: flex-start; font-weight: 700; }
+.tt-cal-more { padding-left: 4px; }
+.tt-page .tt-head-actions .tt-help { width: 36px; padding: 7px 0; border-radius: 50%; font-weight: 700; color: var(--muted); }
+/* 다가오는 일정: 페이지 넘기기 */
+.tt-upcoming h2 small { font-size: 12px; font-weight: 400; margin-left: 4px; }
+.tt-pager-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; cursor: grab; }
+.tt-pager-track::-webkit-scrollbar { display: none; }
+.tt-pager-track:active { cursor: grabbing; }
+.tt-pager-page { flex: 0 0 100%; scroll-snap-align: start; margin: 0; min-width: 0; }
+.tt-pager-dots { display: flex; justify-content: center; gap: 4px; margin-top: 8px; }
+.tt-page .tt-pager-dots button { min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); }
+.tt-page .tt-pager-dots button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.tt-up-text { display: flex; flex-direction: column; min-width: 0; }
+.tt-up-text > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-up-text small { font-size: 12px; }
+/* 사용법 창 */
+.tt-guide-body { display: flex; flex-direction: column; gap: 14px; font-size: 14px; line-height: 1.6; }
+.tt-guide-body h3 { margin: 0 0 4px; font-size: 15px; }
+.tt-guide-body ul { margin: 0; padding-left: 18px; }
+.tt-guide-body p { margin: 0; }
 .tt-upcoming .tt-list li, .tt-start li { justify-content: flex-start !important; }
 .tt-reports li { flex-direction: column; align-items: stretch; }
 .tt-reports li button { display: flex; justify-content: space-between; align-items: center; border: none !important; background: none !important; padding: 2px !important; width: 100%; }
