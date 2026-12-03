@@ -222,6 +222,13 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 .tt-colors label.on::after { content: '✓'; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 14px; }
 .tt-colors label:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
 .tt-colors input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.tt-vis { display: flex; flex-wrap: wrap; gap: 6px; border: none; padding: 0; margin: 0; }
+.tt-vis legend { font-size: 13.5px; font-weight: 600; margin-bottom: 6px; padding: 0; }
+.tt-vis label { flex-direction: row !important; align-items: center; gap: 4px; flex: none !important; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; font-weight: 400 !important; cursor: pointer; }
+.tt-vis label.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, white); color: var(--primary); font-weight: 600 !important; }
+.tt-vis label:has(input:disabled) { opacity: 0.45; cursor: not-allowed; }
+.tt-vis label:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+.tt-vis input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .tt-day section { display: flex; flex-direction: column; gap: 8px; }
 .tt-day h3 { margin: 0; font-size: 14.5px; }
 .tt-day-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

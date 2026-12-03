@@ -35,6 +35,7 @@ export const MEETING_ROOMS = [
 
 export const EVENT_KINDS = {
   mine: { label: '내 일정', color: '#3e63dd' }, // 실제 저장 (일정마다 색은 사용자가 고름)
+  shared: { label: '공유 일정', color: '#64748b' }, // 남이 부서·전체에 공개한 일정 (실제, 보기만)
   meeting: { label: '회의', color: '#3b6fd8' },
   notice: { label: '공지', color: '#d97706' },
   vacation: { label: '휴가', color: '#16a34a' },

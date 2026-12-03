@@ -25,7 +25,7 @@ export default function Home({ rooms }) {
   const today = [
     ...state.bookings.filter((b) => b.date === t).map((b) => ({ key: `b${b.id}`, time: hh(b.start), title: b.title, sub: `${MEETING_ROOMS.find((r) => r.id === b.room).name} · ${hh(b.start)}~${hh(b.end)}${b.mine ? ' · 내 예약' : ''}`, kind: '회의', past: b.end <= new Date().getHours() })),
     ...state.events.filter((e) => e.date === t).map((e) => ({ key: `e${e.id}`, time: e.time, title: e.title, sub: '', kind: '일정' })),
-    ...mine.events.map((e) => ({ key: `m${e.id}`, time: e.allDay ? '종일' : e.start, title: e.title, sub: `내 일정${e.allDay ? '' : ` · ~${e.end}`}`, kind: '내 일정', past: !e.allDay && e.end <= nowHm() })),
+    ...mine.events.map((e) => ({ key: `m${e.id}`, time: e.allDay ? '종일' : e.start, title: e.title, sub: `${e.mine ? '내 일정' : `${e.owner.nickname} 공유`}${e.allDay ? '' : ` · ~${e.end}`}`, kind: '일정', past: !e.allDay && e.end <= nowHm() })),
     ...google.events.map((e) => ({ key: `g${e.id}`, time: e.time, title: e.title, sub: `Google${e.end ? ` · ~${e.end}` : ''}${e.location ? ` · ${e.location}` : ''}`, kind: 'Google', past: !e.allDay && Boolean(e.end) && e.end <= nowHm() })),
   ].sort((a, b) => a.time.localeCompare(b.time));
   const total = unreadRooms.length + todo.length + notices.length + today.length;

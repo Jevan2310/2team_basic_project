@@ -3,6 +3,9 @@
 // 네이버 캘린더처럼 정해진 색만 (이름으로 저장 → 나중에 다크 모드 등에서 실제 색을 바꾸기 쉬움)
 export const COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'sky', 'blue', 'purple', 'pink', 'brown', 'gray'];
 
+// 공개 범위: 나만 / 만든 사람과 같은 부서 / 전체
+export const VISIBILITY = ['private', 'dept', 'all'];
+
 export const MAX_EVENTS_PER_USER = 5000;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -37,15 +40,17 @@ export function cleanEvent(input) {
   if (memo.length > 500) throw badRequest('메모는 500자까지예요.');
   const color = v.color === undefined ? 'blue' : v.color;
   if (!COLORS.includes(color)) throw badRequest('정해진 색 중에서 골라 주세요.');
+  const visibility = v.visibility === undefined ? 'private' : v.visibility;
+  if (!VISIBILITY.includes(visibility)) throw badRequest('공개 범위는 나만·부서·전체 중에서 골라 주세요.');
 
   if (v.allDay === false) {
     if (!TIME_RE.test(v.start ?? '') || !TIME_RE.test(v.end ?? '')) throw badRequest('시작·끝 시각을 골라 주세요.');
     if (v.end <= v.start) throw badRequest('끝나는 시각이 시작보다 늦어야 해요.');
-    return { title, start_date: v.date, end_date: v.date, all_day: false, start_time: v.start, end_time: v.end, color, memo };
+    return { title, start_date: v.date, end_date: v.date, all_day: false, start_time: v.start, end_time: v.end, color, memo, visibility };
   }
   const endDate = v.endDate ?? v.date;
   if (!isDate(endDate)) throw badRequest('끝나는 날을 골라 주세요.');
   if (endDate < v.date) throw badRequest('끝나는 날이 시작하는 날보다 앞이에요.');
   if (daysBetween(v.date, endDate) > 365) throw badRequest('종일 일정은 1년까지만 넣을 수 있어요.');
-  return { title, start_date: v.date, end_date: endDate, all_day: true, start_time: null, end_time: null, color, memo };
+  return { title, start_date: v.date, end_date: endDate, all_day: true, start_time: null, end_time: null, color, memo, visibility };
 }

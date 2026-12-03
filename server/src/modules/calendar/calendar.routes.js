@@ -3,9 +3,9 @@ import { requireAuth } from '../../middleware/requireAuth.js';
 import { toId } from '../../lib/validate.js';
 import { listEvents, createEvent, updateEvent, deleteEvent, notFound } from './calendar.service.js';
 
-// /api/calendar — TeamTalk 캘린더의 "내 일정" (지금은 본인만 봄). 실제 처리는 calendar.service.js
-//   GET    /events?from=YYYY-MM-DD&to=YYYY-MM-DD   그 기간에 걸친 내 일정
-//   POST   /events          { title, date, endDate, allDay, start, end, color, memo } → 201 { event }
+// /api/calendar — TeamTalk 캘린더 일정 (내 일정 + 같은 부서·전체에 공개된 남의 일정). 실제 처리는 calendar.service.js
+//   GET    /events?from=YYYY-MM-DD&to=YYYY-MM-DD   그 기간에 걸친 일정 (내 것 + 볼 수 있는 남의 것, mine 으로 구분)
+//   POST   /events          { title, date, endDate, allDay, start, end, color, memo, visibility } → 201 { event }
 //   PATCH  /events/:id      같은 모양 (전체를 다시 보냄) → { event }
 //   DELETE /events/:id
 const router = Router();

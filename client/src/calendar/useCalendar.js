@@ -2,8 +2,9 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../auth/useAuth.js';
 
-// TeamTalk 캘린더의 "내 일정" (서버 /api/calendar 에 저장, 본인만 봄)
-//   useMyEvents(from, to)   → { events, error }   events: [{ id, title, date, endDate, allDay, start, end, color, memo }]
+// TeamTalk 캘린더 일정 (서버 /api/calendar 에 저장)
+//   useMyEvents(from, to)   → { events, error }   내 일정 + 같은 부서·전체에 공개된 남의 일정
+//     events: [{ id, title, date, endDate, allDay, start, end, color, memo, visibility, owner: { id, nickname, department }, mine }]
 //   createEvent / updateEvent / deleteEvent → 끝나면 목록을 다시 받는다
 
 let version = 0;

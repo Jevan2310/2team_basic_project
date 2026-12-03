@@ -6,7 +6,7 @@ import { useGoogleEvents, CONNECT_RESULT } from '../google/googleCalendar.js';
 import EventDialog from '../calendar/EventDialog.jsx';
 import DayDialog from '../calendar/DayDialog.jsx';
 import { useMyEvents, spreadByDay } from '../calendar/useCalendar.js';
-import { colorHex } from '../calendar/calendarOptions.js';
+import { colorHex, visibilityLabel } from '../calendar/calendarOptions.js';
 import { emitAck } from '../lib/socket.js';
 import CardComposer from './CardComposer.jsx';
 import { buildCard } from './cards.js';
@@ -336,10 +336,19 @@ function Row({ room, date, bookings, past, onPick }) {
 }
 
 // ── 캘린더 (월) ──
-// 내 일정은 서버에 저장(실제, 본인만), Google 일정은 연결하면 실제 내 구글 캘린더에서,
+// 내 일정은 서버에 저장(실제, 나만·부서·전체 공개), Google 일정은 연결하면 실제 내 구글 캘린더에서,
 // 회의실 예약·휴가·공지는 아직 시연 데이터
 const toGoogleItem = (e) => ({ id: `g${e.id}`, date: e.date, time: e.time, title: e.title, kind: 'google', link: e.link });
-const toMineItem = (e) => ({ id: `m${e.id}:${e.day}`, date: e.day, time: e.allDay ? '종일' : e.start, title: e.title, kind: 'mine', color: colorHex(e.color), event: e });
+// 캘린더 일정: 내 것(mine, 누르면 수정) / 남이 부서·전체에 공개한 것(shared, 보기만, 이름 표시)
+const toMineItem = (e) => ({
+  id: `m${e.id}:${e.day}`,
+  date: e.day,
+  time: e.allDay ? '종일' : e.start,
+  title: e.mine ? e.title : `${e.owner.nickname} · ${e.title}`,
+  kind: e.mine ? 'mine' : 'shared',
+  color: colorHex(e.color),
+  event: e,
+});
 const itemColor = (e) => e.color ?? EVENT_KINDS[e.kind].color;
 
 export function CalendarPage({ toast }) {
@@ -402,7 +411,7 @@ export function CalendarPage({ toast }) {
 
   return (
     <div className="tt-page">
-      <PageHead icon="📅" title="캘린더" sub="날짜를 누르면 그날 일정을 보고 추가해요. 내 일정은 저장돼요(실제). Google 캘린더를 연결하면 내 구글 일정도 같이 보여요.">
+      <PageHead icon="📅" title="캘린더" sub="날짜를 누르면 그날 일정을 보고 추가해요. 일정은 저장되고(실제) 나만·부서·전체로 공개할 수 있어요. Google 캘린더를 연결하면 내 구글 일정도 같이 보여요.">
         <button type="button" className="primary" onClick={() => setEditor({ date: t })}>
           ＋ 일정 추가
         </button>
@@ -495,7 +504,7 @@ export function CalendarPage({ toast }) {
       {dayOpen && (
         <DayDialog
           title={`📅 ${dateLabel(dayOpen)}`}
-          items={byDay(dayOpen).map((e) => ({ ...e, color: itemColor(e), mine: e.kind === 'mine', label: e.kind === 'mine' ? '내 일정' : `${EVENT_KINDS[e.kind].label}${e.kind === 'google' ? '' : ' (시연)'}` }))}
+          items={byDay(dayOpen).map((e) => ({ ...e, color: itemColor(e), mine: e.kind === 'mine', label: dayLabel(e) }))}
           onAdd={() => {
             setEditor({ date: dayOpen });
             setDayOpen(null);
@@ -510,6 +519,13 @@ export function CalendarPage({ toast }) {
       {editor && <EventDialog event={editor.event} date={editor.date} onClose={() => setEditor(null)} toast={toast} />}
     </div>
   );
+}
+
+// 그날 창의 오른쪽 작은 글씨: 내 일정(공개 범위) / 공유한 사람 / 구글 / 시연
+function dayLabel(e) {
+  if (e.kind === 'mine') return `내 일정 · ${visibilityLabel(e.event.visibility)}`;
+  if (e.kind === 'shared') return `${visibilityLabel(e.event.visibility)} 공유 · ${e.event.owner.department ?? ''}`;
+  return `${EVENT_KINDS[e.kind].label}${e.kind === 'google' ? '' : ' (시연)'}`;
 }
 
 // 달력 칸 안의 일정 한 줄. 내 일정은 누르면 수정 창, 구글 일정은 구글 캘린더에서 열림

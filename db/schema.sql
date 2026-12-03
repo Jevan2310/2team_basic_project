@@ -219,10 +219,12 @@ CREATE TABLE calendar_events (
   end_time    CHAR(5) NULL,
   color       VARCHAR(10) NOT NULL DEFAULT 'blue',
   memo        VARCHAR(500) NOT NULL DEFAULT '',
+  visibility  VARCHAR(10) NOT NULL DEFAULT 'private',
   created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-  KEY idx_cal_user_range (user_id, start_date, end_date)
+  KEY idx_cal_user_range (user_id, start_date, end_date),
+  KEY idx_cal_shared_range (visibility, start_date, end_date)
 );
 
 CREATE TABLE schema_migrations (

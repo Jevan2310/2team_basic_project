@@ -16,3 +16,11 @@ export const COLORS = [
 ];
 export const colorHex = (key) => (COLORS.find((c) => c.key === key) ?? COLORS[6]).hex;
 
+
+// 공개 범위. 고치기·지우기는 언제나 만든 사람만
+export const VISIBILITY = [
+  { key: 'private', icon: '🔒', label: '나만', desc: '나만 봐요' },
+  { key: 'dept', icon: '👥', label: '우리 부서', desc: '나와 같은 부서 사람들도 봐요' },
+  { key: 'all', icon: '🌐', label: '전체', desc: '회사 모두가 봐요' },
+];
+export const visibilityLabel = (key) => VISIBILITY.find((o) => o.key === key)?.label ?? '';
