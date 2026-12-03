@@ -189,8 +189,14 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 .tt-sw.past { background: repeating-linear-gradient(45deg, #e5e7eb, #e5e7eb 3px, #fafafa 3px, #fafafa 6px); }
 
 /* 캘린더 */
-.tt-cal-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; align-items: start; }
-.tt-cal-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.tt-cal-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-areas: 'top top' 'grid side'; gap: 10px 14px; align-items: start; }
+.tt-cal-top { grid-area: top; display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.tt-cal-nav { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tt-cal-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.tt-page .tt-cal-actions button { white-space: nowrap; }
+.tt-page .tt-cal-actions .tt-help { width: 36px; padding: 7px 0; border-radius: 50%; font-weight: 700; color: var(--muted); }
+.tt-cal { grid-area: grid; }
+.tt-upcoming { grid-area: side; }
 .tt-cal-nav strong { font-size: 17px; }
 .tt-cal-legend { margin-left: auto; display: flex; gap: 10px; font-size: 12.5px; color: var(--muted); }
 .tt-cal-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 3px; }
@@ -295,7 +301,6 @@ label.tt-chip.pick:has(input:focus-visible) { outline: 2px solid var(--primary);
 .tt-icon { flex: none; vertical-align: -2px; }
 .tt-day-edit { display: inline-flex; margin-left: 4px; }
 .tt-cal-more { padding-left: 4px; }
-.tt-page .tt-head-actions .tt-help { width: 36px; padding: 7px 0; border-radius: 50%; font-weight: 700; color: var(--muted); }
 /* 다가오는 일정: 페이지 넘기기 */
 .tt-upcoming h2 small { font-size: 12px; font-weight: 400; margin-left: 4px; }
 .tt-pager-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; cursor: grab; }
@@ -379,7 +384,7 @@ label.tt-chip.pick:has(input:focus-visible) { outline: 2px solid var(--primary);
   .tt-app.with-panel { grid-template-columns: 240px minmax(0, 1fr) 280px; }
   .tt-app { grid-template-columns: 240px minmax(0, 1fr); }
   .tt-stats { grid-template-columns: repeat(2, 1fr); }
-  .tt-cal-wrap { grid-template-columns: 1fr; }
+  .tt-cal-wrap { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'top' 'grid' 'side'; }
 }
 @media (max-width: 860px) {
   .tt-app, .tt-app.with-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }

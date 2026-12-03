@@ -420,18 +420,11 @@ export function CalendarPage({ toast }) {
 
   return (
     <div className="tt-page">
-      <PageHead title="캘린더" proto={false}>
-        <button type="button" className="primary" onClick={() => setEditor({ date: t })}>
-          ＋ 일정 추가
-        </button>
-        <GoogleConnect toast={toast} />
-        <button type="button" className="tt-help" onClick={() => setGuide(true)} aria-label="캘린더 사용법" title="사용법">
-          ?
-        </button>
-      </PageHead>
+      <PageHead title="캘린더" proto={false} />
       {loadError && <p className="form-error">{loadError}</p>}
+      {/* 맨 위 한 줄: [달 이동 · 색 설명 · 버튼], 그 아래 [달력 | 다가오는 일정] — 두 칸의 윗선이 맞는다 */}
       <div className="tt-cal-wrap">
-        <div>
+        <div className="tt-cal-top">
           <div className="tt-cal-nav">
             <button type="button" onClick={() => move(-1)} aria-label="이전 달">‹</button>
             <strong>
@@ -447,6 +440,16 @@ export function CalendarPage({ toast }) {
               ))}
             </span>
           </div>
+        <div className="tt-cal-actions">
+          <button type="button" className="primary" onClick={() => setEditor({ date: t })}>
+            ＋ 일정 추가
+          </button>
+          <GoogleConnect toast={toast} />
+          <button type="button" className="tt-help" onClick={() => setGuide(true)} aria-label="캘린더 사용법" title="사용법">
+            ?
+          </button>
+        </div>
+        </div>
           <div className="tt-cal">
             {['일', '월', '화', '수', '목', '금', '토'].map((d) => (
               <div key={d} className="tt-cal-dow">{d}</div>
@@ -482,7 +485,6 @@ export function CalendarPage({ toast }) {
               );
             })}
           </div>
-        </div>
         <aside className="tt-card tt-upcoming">
           <h2>다가오는 일정 <small className="muted">7일</small></h2>
           <UpcomingPager
