@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 
-// 다가오는 일정 목록을 perPage 개씩 페이지로 나눠 옆으로 넘겨 본다.
+// 다가오는 일정 목록을 perPage 개씩 페이지로 나눠 옆으로 넘겨 본다. renderItem(item, 페이지 안 번호, 그 페이지 목록)
 // 휴대폰·트랙패드는 손가락으로 밀기(스크롤 스냅), 마우스는 끌어서 넘기기, 아래 화살표·점을 눌러도 이동
 export default function UpcomingPager({ items, perPage = 5, renderItem, empty }) {
   const box = useRef(null);
@@ -58,7 +58,7 @@ export default function UpcomingPager({ items, perPage = 5, renderItem, empty })
       >
         {pages.map((list, i) => (
           <ul key={i} className="tt-list tt-pager-page" aria-hidden={i !== current}>
-            {list.map(renderItem)}
+            {list.map((item, i) => renderItem(item, i, list))}
           </ul>
         ))}
       </div>

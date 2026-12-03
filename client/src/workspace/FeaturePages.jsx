@@ -10,6 +10,8 @@ import Icon from '../calendar/Icon.jsx';
 import { useMyEvents, spreadByDay } from '../calendar/useCalendar.js';
 import { colorHex, visibilityLabel, sharedLabel } from '../calendar/calendarOptions.js';
 import UpcomingPager from '../calendar/UpcomingPager.jsx';
+import When from '../calendar/When.jsx';
+import { dayTitle } from '../calendar/dates.js';
 import CalendarGuide from '../calendar/CalendarGuide.jsx';
 import MonthPicker from '../calendar/MonthPicker.jsx';
 import { emitAck } from '../lib/socket.js';
@@ -518,27 +520,35 @@ export function CalendarPage({ toast }) {
             items={upcoming}
             perPage={6}
             empty="7일 안에 일정이 없어요"
-            renderItem={(e) => (
-              <li key={e.id}>
-                <span className="tt-dot" style={{ background: itemColor(e) }} />
-                <span className="tt-up-text">
+            renderItem={(e, i, list) => {
+              const body = (
+                <>
+                  <When time={e.time} end={e.end ?? (e.event && !e.event.allDay ? e.event.end : null)} />
+                  <span className="tt-dv-bar" style={{ '--c': itemColor(e) }} aria-hidden="true" />
+                  <span className="tt-dv-text">
+                    <strong>{e.title}</strong>
+                    <small>{dayLabel(e)}</small>
+                  </span>
+                </>
+              );
+              return (
+                <li key={e.id} className="tt-up-item">
+                  {/* 날짜가 바뀌는 곳(또는 페이지 첫 줄)에 "12. 3. 목" 머리글 */}
+                  {(i === 0 || list[i - 1].date !== e.date) && <span className={`tt-up-day ${e.date === t ? 'today' : ''}`}>{e.date === t ? `오늘 · ${dayTitle(e.date)}` : dayTitle(e.date)}</span>}
                   {e.kind === 'mine' || e.kind === 'shared' ? (
-                    <button type="button" className="link-button tt-up-ev" onClick={(ev) => openEvent(e, ev)}>
-                      {e.title}
+                    <button type="button" className="tt-dv-row" onClick={(ev) => openEvent(e, ev)}>
+                      {body}
                     </button>
                   ) : e.link ? (
-                    <a href={e.link} target="_blank" rel="noreferrer">
-                      {e.title}
+                    <a className="tt-dv-row" href={e.link} target="_blank" rel="noreferrer">
+                      {body}
                     </a>
                   ) : (
-                    e.title
+                    <div className="tt-dv-row">{body}</div>
                   )}
-                  <small className="muted">
-                    {md(e.date)} {e.time}
-                  </small>
-                </span>
-              </li>
-            )}
+                </li>
+              );
+            }}
           />
         </aside>
       </div>
