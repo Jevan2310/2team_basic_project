@@ -201,6 +201,10 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 .tt-cal-cell.today .tt-cal-day { background: var(--primary); color: #fff; }
 .tt-cal-day { align-self: flex-start; font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
 .tt-cal-ev { font-size: 11.5px; padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--c) 14%, white); color: color-mix(in srgb, var(--c) 80%, black); border-left: 3px solid var(--c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-cal-ev[href] { text-decoration: none; display: block; }
+.tt-cal-ev[href]:hover { filter: brightness(0.95); }
+.tt-google-on { align-self: center; font-size: 13px; color: #0e7490; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-check.google { color: #0e7490; }
 .tt-upcoming .tt-list li, .tt-start li { justify-content: flex-start !important; }
 .tt-reports li { flex-direction: column; align-items: stretch; }
 .tt-reports li button { display: flex; justify-content: space-between; align-items: center; border: none !important; background: none !important; padding: 2px !important; width: 100%; }

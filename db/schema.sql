@@ -189,6 +189,16 @@ CREATE TABLE file_chunks (
   FULLTEXT KEY ft_chunk (content) WITH PARSER ngram
 );
 
+-- 구글 캘린더 연동 (012): 사람마다 연결한 구글 계정 하나, refresh_token 은 서버에서 잠근 값
+CREATE TABLE google_accounts (
+  user_id        INT PRIMARY KEY,
+  google_email   VARCHAR(255) NULL,
+  refresh_token  TEXT NOT NULL,
+  scope          VARCHAR(500) NOT NULL,
+  connected_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE TABLE schema_migrations (
   version     VARCHAR(20) PRIMARY KEY,
   name        VARCHAR(255) NOT NULL,
@@ -199,4 +209,5 @@ INSERT INTO schema_migrations (version, name) VALUES
   ('008', '008_프로필_사진.sql'),
   ('009', '009_부서목록_공유드라이브.sql'),
   ('010', '010_폴더_권한.sql'),
-  ('011', '011_봇.sql');
+  ('011', '011_봇.sql'),
+  ('012', '012_구글_캘린더.sql');

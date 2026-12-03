@@ -38,6 +38,7 @@ export const EVENT_KINDS = {
   notice: { label: '공지', color: '#d97706' },
   vacation: { label: '휴가', color: '#16a34a' },
   personal: { label: '개인', color: '#9333ea' },
+  google: { label: 'Google', color: '#0891b2' }, // 연결한 내 구글 캘린더 (실제)
 };
 
 // 처음 시연 데이터 (오늘을 기준으로 날짜를 만든다)

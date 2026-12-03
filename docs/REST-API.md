@@ -120,3 +120,22 @@
 - 답: 찾은 조각 최대 6개 + 질문을 Claude 에게 (`server/.env` 의 `ANTHROPIC_API_KEY`, `BOT_MODEL`, `BOT_EFFORT`). 문서에 없는 내용은 "찾지 못했어요". 출처는 Claude 인용(citations)으로 실제 쓴 문서만
 - 키가 없으면 AI 없이 찾은 문서 앞부분만 보여 줌
 - 사람마다 10분에 20번, 한 번에 하나씩. 외부 전송: 질문과 찾은 조각만 Anthropic 으로 감
+
+## 구글 캘린더 연동 API (`/api/google`, 콜백 말고는 모두 로그인 필요)
+사람마다 **자기 구글 계정**을 연결해요. 서버 `.env` 에 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET` 이 없으면 `configured: false` 이고 나머지 기능은 그대로예요.
+
+| 요청 | 하는 일 | 응답 |
+|---|---|---|
+| `GET /api/google/status` | 연결 상태 | `{ configured, connected, email, connectedAt }` |
+| `GET /api/google/auth-url` | 구글 허락 화면 주소 (화면이 이 주소로 이동) | `{ url }` |
+| `GET /api/google/callback?code&state` | 구글이 돌려보내는 곳 (로그인 표 없음, `state` 로 사람 확인) | `/w/calendar?google=connected·denied·scope·expired·error` 로 이동 |
+| `DELETE /api/google` | 연결 끊기 (구글 쪽 허락도 취소) | `{ ok: true }` |
+| `GET /api/google/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | 내 기본 캘린더 일정 (최대 62일) | `{ events: [{ id, date, time('HH:MM'·'종일'), end, title, location, link, allDay, fromTeamTalk }] }` |
+| `POST /api/google/events` | 일정 추가 `{ title, date, allDay, endDate }` 또는 `{ title, date, start, end }` (+ `location`, `description`) | `201 { event }` |
+
+- 오류는 `{ message, code }`. `code: google_reconnect`(409) → 구글에서 허락이 취소·만료됨, 화면에서 다시 연결 / `google_not_configured`(503) / `google_unreachable`(502)
+- 허락 범위: `openid email` + `calendar.events` (일정 보기·추가만, 캘린더 삭제·공유 설정 권한 없음)
+- 저장: `google_accounts` 표에 refresh token 을 **잠가서**(AES-256-GCM, 열쇠는 `GOOGLE_TOKEN_KEY` 또는 `JWT_SECRET` 에서 만듦) 저장. 1시간짜리 access token 은 서버 메모리에만
+- `state` 는 로그인 표와 다른 열쇠로 서명 (10분). 주소창에 남아도 로그인 표로 쓸 수 없음
+- 화면: 캘린더 메뉴의 "Google 캘린더 연결" → 달력·다가오는 일정·홈 "오늘 일정"에 구글 일정(실제)이 같이 보임. 회의실 예약·휴가 카드 창에서 "내 Google 캘린더에도 추가"를 체크하면 넣어 줌
+- 구글 앱이 "테스트" 상태면: 콘솔에 등록한 **테스트 사용자**만 연결할 수 있고, 연결이 **7일 뒤 만료**돼 다시 연결해야 해요

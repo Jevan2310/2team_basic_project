@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import Dialog from '../components/common/Dialog.jsx';
 import { MEETING_ROOMS, useDemo, shiftDay } from './demoData.js';
-import { SLASH_COMMANDS, emptyValues, checkValues, isFree } from './cards.js';
+import { SLASH_COMMANDS, emptyValues, checkValues, isFree, googleEventFrom } from './cards.js';
+import { useAuth } from '../auth/useAuth.js';
+import { useGoogleStatus, addGoogleEvent } from '../google/googleCalendar.js';
 
 const HOURS = Array.from({ length: 10 }, (_, i) => 9 + i); // 9 ~ 18시
 
@@ -31,6 +33,12 @@ export default function CardComposer({ kind, initial, rooms, onSubmit, onClose }
   const [roomId, setRoomId] = useState(rooms?.[0]?.id ?? '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // 구글 캘린더를 연결했으면 회의실 예약·휴가를 내 구글 캘린더에도 넣을 수 있다 (사람이 체크할 때만)
+  const { token } = useAuth();
+  const google = useGoogleStatus();
+  const canGoogle = Boolean(google?.connected) && (kind === 'meeting' || kind === 'vacation');
+  const [toGoogle, setToGoogle] = useState(false);
+  const [sent, setSent] = useState(false); // 카드는 보냈는데 구글에만 실패 → 버튼을 "닫기"로
   const meta = SLASH_COMMANDS.find((c) => c.id === kind);
   const set = (key) => (e) => setV((prev) => ({ ...prev, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const setNum = (key) => (e) => setV((prev) => ({ ...prev, [key]: Number(e.target.value) }));
@@ -43,8 +51,20 @@ export default function CardComposer({ kind, initial, rooms, onSubmit, onClose }
     if (problem) return setError(problem);
     setBusy(true);
     const result = await onSubmit(v, rooms ? Number(roomId) || null : undefined);
+    if (!result.ok) {
+      setBusy(false);
+      return setError(result.message);
+    }
+    if (canGoogle && toGoogle) {
+      try {
+        await addGoogleEvent(token, googleEventFrom(kind, v));
+      } catch (err) {
+        setBusy(false);
+        setSent(true);
+        return setError(`저장은 됐지만 구글 캘린더에는 넣지 못했어요: ${err.message}`);
+      }
+    }
     setBusy(false);
-    if (!result.ok) return setError(result.message);
     onClose();
   };
 
@@ -182,12 +202,25 @@ export default function CardComposer({ kind, initial, rooms, onSubmit, onClose }
           </label>
         )}
 
+        {canGoogle && (
+          <label className="composer-check google">
+            <input type="checkbox" checked={toGoogle} onChange={(e) => setToGoogle(e.target.checked)} disabled={sent} /> 내 Google 캘린더에도 추가
+            {google.email && <small className="muted"> ({google.email})</small>}
+          </label>
+        )}
+
         {error && <p className="form-error">{error}</p>}
         <div className="dialog-buttons">
-          <button type="button" onClick={onClose}>취소</button>
-          <button type="submit" className="primary" disabled={busy}>
-            {rooms ? (roomId ? '저장하고 알리기' : '저장') : '보내기'}
-          </button>
+          {sent ? (
+            <button type="button" className="primary" onClick={onClose}>닫기</button>
+          ) : (
+            <>
+              <button type="button" onClick={onClose}>취소</button>
+              <button type="submit" className="primary" disabled={busy}>
+                {rooms ? (roomId ? '저장하고 알리기' : '저장') : '보내기'}
+              </button>
+            </>
+          )}
         </div>
       </form>
     </Dialog>
