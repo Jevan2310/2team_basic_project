@@ -9,10 +9,10 @@ export default function CalendarGuide({ onClose }) {
           <h3>일정</h3>
           <ul>
             <li>
-              <strong>날짜 칸</strong>을 누르면 그날 일정을 보고 추가할 수 있어요. 위쪽 <strong>＋ 일정 추가</strong>는 오늘 날짜로 열려요.
+              <strong>날짜 칸</strong>을 누르면 그날 일정을 보고 추가할 수 있어요. 달력 오른쪽 아래 <strong>＋</strong> 버튼은 오늘 날짜로 열려요.
             </li>
             <li>
-              색이 채워진 칸이 <strong>내 일정</strong>이에요. 누르면 수정·삭제할 수 있어요.
+              색이 채워진 칸이 <strong>내 일정</strong>이에요. 누르거나, 날짜 칸을 열어 <strong>수정·삭제</strong> 버튼을 쓰면 돼요.
             </li>
             <li>종일 일정은 여러 날로, 시간 일정은 하루 안에서 정할 수 있어요.</li>
           </ul>
