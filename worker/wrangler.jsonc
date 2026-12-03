@@ -1,6 +1,6 @@
 // TeamTalk Worker 설정 (화면 + API + 실시간을 Worker 하나로)
 // 로컬: npm run dev  → D1·R2·Durable Objects 를 내 컴퓨터에서 흉내 (.wrangler/state, GitHub 에 안 올림)
-// 배포: 팀 Cloudflare 계정에서 D1·R2 를 만든 뒤 아래 database_id 를 실제 값으로 바꾸고 npm run deploy
+// 배포: main 에 병합되면 Cloudflare Workers Builds 가 자동 배포 (직접 할 때는 npm run deploy)
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "teamtalk",
@@ -20,7 +20,7 @@
     {
       "binding": "DB",
       "database_name": "teamtalk",
-      "database_id": "00000000-0000-0000-0000-000000000000", // 배포할 때 wrangler d1 create teamtalk 결과로 바꾸기
+      "database_id": "62257d1e-9463-43c8-ab18-ee30d64fc347", // Cloudflare 대시보드에서 만든 D1 teamtalk (비밀 값 아님, 로컬 개발은 이 값과 상관없이 내 컴퓨터 DB)
       "migrations_dir": "migrations"
     }
   ],
