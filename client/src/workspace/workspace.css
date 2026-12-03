@@ -229,6 +229,19 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 .tt-vis label:has(input:disabled) { opacity: 0.45; cursor: not-allowed; }
 .tt-vis label:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
 .tt-vis input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+/* 공개 대상 고르기 (직원·팀) */
+.tt-share { display: flex; flex-direction: column; gap: 6px; }
+.tt-share > input { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-weight: 400; }
+.tt-share-list { list-style: none; margin: 0; padding: 4px; max-height: 150px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+.tt-share-list li { padding: 3px 6px; font-size: 13.5px; }
+.tt-share-list label { flex-direction: row !important; align-items: center; gap: 6px; font-weight: 400 !important; cursor: pointer; }
+.tt-share-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tt-chip { padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 13px; cursor: pointer; color: var(--text); }
+button.tt-chip { background: color-mix(in srgb, var(--primary) 10%, white); border-color: var(--primary); color: var(--primary); }
+label.tt-chip.pick { flex-direction: row !important; flex: none !important; font-weight: 400 !important; }
+label.tt-chip.pick.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, white); color: var(--primary); font-weight: 600 !important; }
+label.tt-chip.pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+label.tt-chip.pick:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
 .tt-day section { display: flex; flex-direction: column; gap: 8px; }
 .tt-day h3 { margin: 0; font-size: 14.5px; }
 .tt-day-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

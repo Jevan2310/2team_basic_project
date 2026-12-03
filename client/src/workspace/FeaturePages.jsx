@@ -6,7 +6,7 @@ import { useGoogleEvents, CONNECT_RESULT } from '../google/googleCalendar.js';
 import EventDialog from '../calendar/EventDialog.jsx';
 import DayDialog from '../calendar/DayDialog.jsx';
 import { useMyEvents, spreadByDay } from '../calendar/useCalendar.js';
-import { colorHex, visibilityLabel } from '../calendar/calendarOptions.js';
+import { colorHex, visibilityLabel, sharedLabel } from '../calendar/calendarOptions.js';
 import UpcomingPager from '../calendar/UpcomingPager.jsx';
 import CalendarGuide from '../calendar/CalendarGuide.jsx';
 import { emitAck } from '../lib/socket.js';
@@ -532,7 +532,7 @@ export function CalendarPage({ toast }) {
 // 그날 창의 오른쪽 작은 글씨: 내 일정(공개 범위) / 공유한 사람 / 구글 / 시연
 function dayLabel(e) {
   if (e.kind === 'mine') return `내 일정 · ${visibilityLabel(e.event.visibility)}`;
-  if (e.kind === 'shared') return `${visibilityLabel(e.event.visibility)} 공유 · ${e.event.owner.department ?? ''}`;
+  if (e.kind === 'shared') return `${sharedLabel(e.event.visibility)}${e.event.owner.department ? ` · ${e.event.owner.department}` : ''}`;
   return `${EVENT_KINDS[e.kind].label}${e.kind === 'google' ? '' : ' (시연)'}`;
 }
 

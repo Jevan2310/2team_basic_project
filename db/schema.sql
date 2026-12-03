@@ -227,6 +227,27 @@ CREATE TABLE calendar_events (
   KEY idx_cal_shared_range (visibility, start_date, end_date)
 );
 
+-- 캘린더 공개 범위 "직원 선택": 이 일정을 볼 수 있는 직원
+CREATE TABLE calendar_event_users (
+  event_id  INT NOT NULL,
+  user_id   INT NOT NULL,
+  PRIMARY KEY (event_id, user_id),
+  KEY idx_ceu_user (user_id),
+  FOREIGN KEY (event_id) REFERENCES calendar_events(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- 캘린더 공개 범위 "팀 선택": 이 일정을 볼 수 있는 팀(부서). 부서 이름이 바뀌면 같이 바뀌고, 부서가 없어지면 빠짐
+CREATE TABLE calendar_event_departments (
+  event_id    INT NOT NULL,
+  department  VARCHAR(50) NOT NULL,
+  PRIMARY KEY (event_id, department),
+  KEY idx_ced_department (department),
+  FOREIGN KEY (event_id) REFERENCES calendar_events(id) ON DELETE CASCADE,
+  FOREIGN KEY (department) REFERENCES departments(name) ON UPDATE CASCADE ON DELETE CASCADE
+);
+
+
 CREATE TABLE schema_migrations (
   version     VARCHAR(20) PRIMARY KEY,
   name        VARCHAR(255) NOT NULL,

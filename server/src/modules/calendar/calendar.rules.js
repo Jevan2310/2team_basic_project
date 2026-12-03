@@ -3,8 +3,10 @@
 // 네이버 캘린더처럼 정해진 색만 (이름으로 저장 → 나중에 다크 모드 등에서 실제 색을 바꾸기 쉬움)
 export const COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'sky', 'blue', 'purple', 'pink', 'brown', 'gray'];
 
-// 공개 범위: 나만 / 만든 사람과 같은 부서 / 전체
-export const VISIBILITY = ['private', 'dept', 'all'];
+// 공개 범위: 나만 / 고른 직원 / 고른 팀(부서) / 전체
+export const VISIBILITY = ['private', 'people', 'teams', 'all'];
+export const MAX_SHARE_PEOPLE = 50;
+export const MAX_SHARE_TEAMS = 20;
 
 export const MAX_EVENTS_PER_USER = 5000;
 
@@ -41,16 +43,31 @@ export function cleanEvent(input) {
   const color = v.color === undefined ? 'blue' : v.color;
   if (!COLORS.includes(color)) throw badRequest('정해진 색 중에서 골라 주세요.');
   const visibility = v.visibility === undefined ? 'private' : v.visibility;
-  if (!VISIBILITY.includes(visibility)) throw badRequest('공개 범위는 나만·부서·전체 중에서 골라 주세요.');
+  if (!VISIBILITY.includes(visibility)) throw badRequest('공개 범위는 나만·직원·팀·전체 중에서 골라 주세요.');
+  // 직원 선택: 사람 id 목록 / 팀 선택: 부서 이름 목록 (있는 사람·부서인지는 service 에서 DB 로 확인)
+  let shareUsers = [];
+  let shareTeams = [];
+  if (visibility === 'people') {
+    if (!Array.isArray(v.shareUsers)) throw badRequest('공개할 직원을 골라 주세요.');
+    shareUsers = [...new Set(v.shareUsers.map(Number))].filter((n) => Number.isSafeInteger(n) && n > 0);
+    if (shareUsers.length === 0) throw badRequest('공개할 직원을 한 명 이상 골라 주세요.');
+    if (shareUsers.length > MAX_SHARE_PEOPLE) throw badRequest(`직원은 ${MAX_SHARE_PEOPLE}명까지 고를 수 있어요.`);
+  }
+  if (visibility === 'teams') {
+    if (!Array.isArray(v.shareTeams)) throw badRequest('공개할 팀을 골라 주세요.');
+    shareTeams = [...new Set(v.shareTeams.filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim()))];
+    if (shareTeams.length === 0) throw badRequest('공개할 팀을 하나 이상 골라 주세요.');
+    if (shareTeams.length > MAX_SHARE_TEAMS || shareTeams.some((t) => t.length > 50)) throw badRequest(`팀은 ${MAX_SHARE_TEAMS}개까지 고를 수 있어요.`);
+  }
 
   if (v.allDay === false) {
     if (!TIME_RE.test(v.start ?? '') || !TIME_RE.test(v.end ?? '')) throw badRequest('시작·끝 시각을 골라 주세요.');
     if (v.end <= v.start) throw badRequest('끝나는 시각이 시작보다 늦어야 해요.');
-    return { title, start_date: v.date, end_date: v.date, all_day: false, start_time: v.start, end_time: v.end, color, memo, visibility };
+    return { title, start_date: v.date, end_date: v.date, all_day: false, start_time: v.start, end_time: v.end, color, memo, visibility, shareUsers, shareTeams };
   }
   const endDate = v.endDate ?? v.date;
   if (!isDate(endDate)) throw badRequest('끝나는 날을 골라 주세요.');
   if (endDate < v.date) throw badRequest('끝나는 날이 시작하는 날보다 앞이에요.');
   if (daysBetween(v.date, endDate) > 365) throw badRequest('종일 일정은 1년까지만 넣을 수 있어요.');
-  return { title, start_date: v.date, end_date: endDate, all_day: true, start_time: null, end_time: null, color, memo, visibility };
+  return { title, start_date: v.date, end_date: endDate, all_day: true, start_time: null, end_time: null, color, memo, visibility, shareUsers, shareTeams };
 }

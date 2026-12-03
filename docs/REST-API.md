@@ -151,13 +151,14 @@
 ## 캘린더 API (`/api/calendar`, 모두 로그인 필요)
 | 요청 | 하는 일 | 응답 |
 |---|---|---|
-| `GET /api/calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | 그 기간에 걸친 일정 (최대 62일): 내 일정 + 남이 공개한 일정 | `{ events: [{ id, title, date, endDate, allDay, start, end, color, memo, visibility, owner: { id, nickname, department }, mine, updatedAt }] }` |
+| `GET /api/calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | 그 기간에 걸친 일정 (최대 62일): 내 일정 + 나에게 공개된 남의 일정 | `{ events: [{ id, title, date, endDate, allDay, start, end, color, memo, visibility, owner: { id, nickname, department }, mine, updatedAt, (내 일정만) shareUsers: [{ id, nickname, department }], shareTeams: [부서 이름] }] }` |
 | `POST /api/calendar/events` | 일정 추가 | `201 { event }` |
 | `PATCH /api/calendar/events/:id` | 일정 수정 (전체를 다시 보냄) | `{ event }` |
 | `DELETE /api/calendar/events/:id` | 일정 삭제 | `{ ok: true }` |
 
-- 일정 보내는 값: `{ title(1~100자), date, allDay, endDate(종일, 포함·최대 1년) | start·end('HH:MM', 하루 안), color, memo(500자), visibility }`
-- 공개 범위 `visibility`: `private`(나만, 기본) / `dept`(만든 사람과 **지금** 같은 부서인 사람, 부서 없는 사람은 못 고름) / `all`(전체). 남의 일정은 `mine: false` 로 오고 화면에서 보기만 돼요
+- 일정 보내는 값: `{ title(1~100자), date, allDay, endDate(종일, 포함·최대 1년) | start·end('HH:MM', 하루 안), color, memo(500자), visibility, shareUsers?, shareTeams? }`
+- 공개 범위 `visibility`: `private`(나만, 기본) / `people`(고른 직원, `shareUsers: [id]` 1~50명, 나 자신·봇 제외) / `teams`(고른 팀에 **지금** 속한 사람, `shareTeams: [부서 이름]` 1~20개) / `all`(전체). 표: `calendar_event_users`·`calendar_event_departments`
+- 남의 일정은 `mine: false` 로 오고 화면에서 보기만 돼요. 누구에게 공개했는지(`shareUsers`·`shareTeams`)는 만든 사람에게만 보내요
 - 색: `red orange yellow green teal sky blue purple pink brown gray` 중 하나 (기본 blue). 목록은 서버 `modules/calendar/calendar.rules.js` 와 화면 `calendar/calendarOptions.js` 에 같이 있음 (바꿀 때 둘 다)
 - 고치기·지우기는 공개 범위와 상관없이 **만든 사람만** (남의 일정은 404). 한 사람당 일정 5000개까지
 - 화면: 캘린더에서 날짜 칸을 누르면 그날 창(그날 일정 · 추가), 내 일정을 누르면 수정 창(삭제는 한 번 더 확인). 남의 공유 일정은 "이름 · 제목"으로 연하게. 홈 "오늘 일정"에도 보임. 새 일정 창에서 "내 Google 캘린더에도 추가" (구글 계정 연결이면 바로, 주소 연결이면 저장 뒤 추가 링크)

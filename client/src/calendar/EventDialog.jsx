@@ -3,6 +3,7 @@ import Dialog from '../components/common/Dialog.jsx';
 import { useAuth } from '../auth/useAuth.js';
 import { COLORS, VISIBILITY } from './calendarOptions.js';
 import { createEvent, updateEvent, deleteEvent } from './useCalendar.js';
+import { PeoplePicker, TeamPicker } from './SharePicker.jsx';
 import { useGoogleStatus, addGoogleEvent, googleTemplateUrl } from '../google/googleCalendar.js';
 
 // 내 일정 추가·수정 창. event 가 있으면 수정(삭제 버튼도), 없으면 date 날짜로 새 일정
@@ -13,8 +14,20 @@ export default function EventDialog({ event, date, onClose, toast }) {
   const editing = Boolean(event);
   const [v, setV] = useState(() =>
     editing
-      ? { title: event.title, date: event.date, endDate: event.endDate, allDay: event.allDay, start: event.start ?? '09:00', end: event.end ?? '10:00', color: event.color, memo: event.memo, visibility: event.visibility }
-      : { title: '', date, endDate: date, allDay: false, start: '09:00', end: '10:00', color: 'blue', memo: '', visibility: 'private' },
+      ? {
+          title: event.title,
+          date: event.date,
+          endDate: event.endDate,
+          allDay: event.allDay,
+          start: event.start ?? '09:00',
+          end: event.end ?? '10:00',
+          color: event.color,
+          memo: event.memo,
+          visibility: event.visibility,
+          shareUsers: (event.shareUsers ?? []).map((u) => u.id),
+          shareTeams: event.shareTeams ?? [],
+        }
+      : { title: '', date, endDate: date, allDay: false, start: '09:00', end: '10:00', color: 'blue', memo: '', visibility: 'private', shareUsers: [], shareTeams: [] },
   );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -44,7 +57,17 @@ export default function EventDialog({ event, date, onClose, toast }) {
     if (!v.title.trim()) return setError('일정 제목을 적어 주세요.');
     if (v.allDay && v.endDate < v.date) return setError('끝나는 날이 시작하는 날보다 앞이에요.');
     if (!v.allDay && v.end <= v.start) return setError('끝나는 시각이 시작보다 늦어야 해요.');
-    const common = { title: v.title, date: v.date, color: v.color, memo: v.memo, visibility: v.visibility };
+    if (v.visibility === 'people' && v.shareUsers.length === 0) return setError('공개할 직원을 한 명 이상 골라 주세요.');
+    if (v.visibility === 'teams' && v.shareTeams.length === 0) return setError('공개할 팀을 하나 이상 골라 주세요.');
+    const common = {
+      title: v.title,
+      date: v.date,
+      color: v.color,
+      memo: v.memo,
+      visibility: v.visibility,
+      ...(v.visibility === 'people' ? { shareUsers: v.shareUsers } : {}),
+      ...(v.visibility === 'teams' ? { shareTeams: v.shareTeams } : {}),
+    };
     const body = v.allDay ? { ...common, endDate: v.endDate, allDay: true } : { ...common, allDay: false, start: v.start, end: v.end };
     if (editing) return run(() => updateEvent(token, event.id, body), '일정을 고쳤어요.');
 
@@ -134,16 +157,24 @@ export default function EventDialog({ event, date, onClose, toast }) {
 
         <fieldset className="tt-vis" disabled={saved}>
           <legend>공개 범위</legend>
-          {VISIBILITY.map((o) => {
-            const off = o.key === 'dept' && !user?.department;
-            return (
-              <label key={o.key} className={v.visibility === o.key ? 'on' : ''} title={off ? '프로필에 부서가 없어서 고를 수 없어요' : o.desc}>
-                <input type="radio" name="visibility" value={o.key} checked={v.visibility === o.key} onChange={set('visibility')} disabled={off} />
-                {o.icon} {o.key === 'dept' && user?.department ? user.department : o.label}
-              </label>
-            );
-          })}
+          {VISIBILITY.map((o) => (
+            <label key={o.key} className={v.visibility === o.key ? 'on' : ''}>
+              <input
+                type="radio"
+                name="visibility"
+                value={o.key}
+                checked={v.visibility === o.key}
+                onChange={() =>
+                  // 팀 선택을 처음 고르면 내 팀을 미리 체크
+                  setV((p) => ({ ...p, visibility: o.key, shareTeams: o.key === 'teams' && p.shareTeams.length === 0 && user?.department ? [user.department] : p.shareTeams }))
+                }
+              />
+              {o.icon} {o.label}
+            </label>
+          ))}
         </fieldset>
+        {v.visibility === 'people' && <PeoplePicker value={v.shareUsers} onChange={(shareUsers) => setV((p) => ({ ...p, shareUsers }))} disabled={saved} />}
+        {v.visibility === 'teams' && <TeamPicker value={v.shareTeams} onChange={(shareTeams) => setV((p) => ({ ...p, shareTeams }))} disabled={saved} />}
 
         <label>
           메모 <small>(선택{v.visibility !== 'private' ? ' · 공개 범위의 사람들도 볼 수 있어요' : ''})</small>
