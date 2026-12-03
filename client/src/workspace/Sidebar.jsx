@@ -1,18 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { useUnread } from '../notifications/useUnread.js';
-import { api } from '../lib/api.js';
 import Avatar from '../components/users/Avatar.jsx';
+import DepartmentList from './DepartmentList.jsx';
+import DirectList from './DirectList.jsx';
 import { STATUSES, useDemo } from './demoData.js';
 import { MENUS } from './menus.js';
 import { todoFor } from './approval.js';
 
 // 메인 화면 왼쪽 (TeamTalk 시안 구조): 워크스페이스 · 검색 · 바로가기 · 채널 · 1:1 대화 · 내 프로필
-// ✅ 진짜로 동작: 채널 목록·만들기·안 읽은 수, AI 봇, 드라이브·편집기
-// 시연: 업무 메뉴(공지·결재·회의실·캘린더·주간보고·요청)는 예시 데이터, 검색·1:1·상태는 화면만
+// ✅ 진짜로 동작: 채널 목록·만들기·안 읽은 수, 부서방(DepartmentList), 1:1 대화(DirectList), AI 봇, 드라이브·편집기
+// 시연: 업무 메뉴(공지·결재·회의실·캘린더·주간보고·요청)는 예시 데이터, 검색·상태는 화면만
 export default function Sidebar({ roomsApi, onProto, open, onClose }) {
-  const { user, token } = useAuth();
+  const { user } = useAuth();
   const { counts } = useUnread();
   const demo = useDemo();
   const navigate = useNavigate();
@@ -21,15 +22,8 @@ export default function Sidebar({ roomsApi, onProto, open, onClose }) {
   const [newName, setNewName] = useState('');
   const [error, setError] = useState('');
   const [showOthers, setShowOthers] = useState(false);
-  const [people, setPeople] = useState([]);
 
-  useEffect(() => {
-    api('/users', { token })
-      .then((d) => setPeople(d.users.filter((u) => u.id !== user.id).slice(0, 4)))
-      .catch(() => {});
-  }, [token, user.id]);
-
-  const channels = rooms.filter((r) => r.type !== 'bot');
+  const channels = rooms.filter((r) => r.type === 'group');
   const joined = channels.filter((r) => r.joined);
   const others = channels.filter((r) => !r.joined);
   const botRoom = rooms.find((r) => r.type === 'bot');
@@ -141,19 +135,9 @@ export default function Sidebar({ roomsApi, onProto, open, onClose }) {
           )}
         </section>
 
-        <section>
-          <h3>
-            1:1 대화 <span className="tt-soon">SOON</span>
-          </h3>
-          {people.map((p) => (
-            <button key={p.id} type="button" className="tt-nav" onClick={() => onProto(`${p.nickname}님과 1:1 대화`)}>
-              <span className="tt-person">
-                <Avatar user={p} size={20} /> {p.nickname}
-                {p.department && <small>{p.department}</small>}
-              </span>
-            </button>
-          ))}
-        </section>
+        <DepartmentList rooms={rooms} loading={loading} />
+
+        <DirectList roomsApi={roomsApi} />
       </nav>
 
       <div className="tt-me">

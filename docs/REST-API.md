@@ -15,11 +15,12 @@
 | PUT | `/api/users/me/avatar` | ✅ | 본문 = 이미지 파일 그대로, `Content-Type: image/jpeg \| image/png \| image/webp` (2MB 이하) | `{ user }` + 소켓 `user:updated` | 400 사진이 아님, 413 너무 큼 |
 | DELETE | `/api/users/me/avatar` | ✅ | — | `{ user }` (`avatarUrl: null`) + 소켓 `user:updated` | — |
 | GET | `/api/departments` | — | — | `{ departments: [{ id, name }] }` | — |
-| GET | `/api/rooms` | ✅ | — | `{ rooms: [{ id, name, type, createdAt, memberCount, joined, unreadCount }] }` — 단체방 전부 + 내 봇 1:1 방(`type: 'bot'`, 맨 위) | — |
+| GET | `/api/rooms` | ✅ | — | `{ rooms: [{ id, name, type, department, createdAt, memberCount, joined, unreadCount }] }` — 내가 볼 수 있는 방만: 단체방(`group`) 전부 + 내 봇 방(`bot`, 맨 위) + 내 1:1 방(`direct`) + 지금 내 부서방(`department`). 부를 때마다 부서방을 지금 부서에 맞춘다 (방이 없으면 만들고 자동 참여, 예전 부서방에서는 빠짐) | — |
 | POST | `/api/rooms` | ✅ | `{ name }` (1~30자) | `201 { room }` + 소켓 `room:created` | 400 이름 규칙 |
-| GET | `/api/rooms/:roomId` | ✅ | — | `{ room, members: [{ id, nickname, department, role, avatarUrl, joinedAt, lastReadMessageId }], joined }` | 404 없는 방 |
+| POST | `/api/rooms/direct` | ✅ | `{ userId }` 상대 | `{ room }` 둘의 1:1 방 (없으면 만들고 201 + 두 사람에게 소켓 `room:created`). `room.name`은 **보는 사람 기준 상대 이름**, `room.partner` = `{ id, nickname, department, role, avatarUrl }` (방 목록·방 정보도 같음) | 400 나 자신, 404 없는 사용자·봇 |
+| GET | `/api/rooms/:roomId` | ✅ | — | `{ room, members: [{ id, nickname, department, role, avatarUrl, joinedAt, lastReadMessageId }], joined }` | 404 없는 방·볼 수 없는 방 (아래 `:roomId` API 모두 같음) |
 | POST | `/api/rooms/:roomId/join` | ✅ | — | `{ joined: true, isNew }` + 처음이면 소켓 `room:members` | 404 |
-| POST | `/api/rooms/:roomId/leave` | ✅ | — | `{ left }` + 소켓 `room:members` | 400 봇 방, 404 |
+| POST | `/api/rooms/:roomId/leave` | ✅ | — | `{ left }` + 소켓 `room:members` | 400 봇 방·1:1 방·부서방 (나갈 수 없음), 404 |
 | POST | `/api/bot/room` | ✅ | — | `{ room }` 내 봇 1:1 방 (없으면 만들고 봇 인사말) — 12단계 | — |
 | GET | `/api/bot/status` | ✅ | — | `{ ai, model, files }` AI 키가 있는지, 봇이 읽어 둔 파일 수 | — |
 | GET | `/api/rooms/:roomId/messages?before=&after=&limit=` | ✅ 참여자만 | `before`: 이 id보다 이전 (이전 대화 불러오기) / `after`: 이 id보다 뒤 (다시 연결됐을 때 빈틈 채우기) / 둘 다 없으면 최근. `limit` 1~100 (기본 50). 정수가 아닌 값은 무시 | `{ messages, hasMore }` (오래된 것 → 최근 순) | 403 참여 안 함, 404 |

@@ -70,7 +70,7 @@ export default function DrivePanel({ roomId, roomName }) {
     if (!roomId) return;
     setNote('');
     const result = await emitAck(event, { roomId, ...data });
-    setNote(result.ok ? `✔ ${label}을(를) # ${roomName}에 공유했어요` : result.message);
+    setNote(result.ok ? `✔ ${label}을(를) ${roomName}에 공유했어요` : result.message);
   };
 
   const renderFolder = (f, depth) => {

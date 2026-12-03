@@ -32,6 +32,13 @@ export function useRoomMessages(id, { onGone }) {
     lastIdRef.current = messages.at(-1)?.id ?? 0;
   }, [messages]);
 
+  // onGone 은 부모가 다시 그려질 때마다 새 함수로 올 수 있다 → ref 에 최신 것만 담아 두고 아래 "방 입장"의 조건에서는 뺀다
+  // (조건에 넣으면 새 메시지가 올 때마다 방에 다시 들어가서, 남의 글 슬라이드 효과가 바로 끊기고 API 요청도 반복됨)
+  const onGoneRef = useRef(onGone);
+  useEffect(() => {
+    onGoneRef.current = onGone;
+  }, [onGone]);
+
   // 방에 들어오면: 참여 → 소켓 방 입장 → 방 정보·참여자·최근 메시지
   useEffect(() => {
     let cancelled = false;
@@ -53,7 +60,7 @@ export function useRoomMessages(id, { onGone }) {
       } catch (err) {
         if (cancelled) return;
         // 팝업이 기억하던 방이 지워졌거나 없으면 오류 화면 대신 방 목록으로
-        if (err.status === 404) return onGone();
+        if (err.status === 404) return onGoneRef.current();
         setError(err.message);
       }
     })();
@@ -61,7 +68,7 @@ export function useRoomMessages(id, { onGone }) {
       cancelled = true;
       socket.emit('room:leave', { roomId: id });
     };
-  }, [id, token, onGone]);
+  }, [id, token]);
 
   // 실시간: 새 메시지, 메시지 변경(수정·삭제·반응), 참여자 변화, 소켓 재연결 (연결 상태 표시는 useSocketConnected)
   useEffect(() => {

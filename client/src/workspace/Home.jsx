@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
+import { roomTitle } from '../chat/roomTitle.js';
 import { useUnread } from '../notifications/useUnread.js';
 import { useDemo, todayKey, dateLabel, MEETING_ROOMS } from './demoData.js';
 import { useGoogleEvents } from '../google/googleCalendar.js';
@@ -59,7 +60,7 @@ export default function Home({ rooms }) {
               {unreadRooms.map((r) => (
                 <li key={r.id}>
                   <Link to={`/rooms/${r.id}`}>
-                    <span># {r.name}</span>
+                    <span>{roomTitle(r)}</span>
                     <span className="badge-unread">{counts[r.id]}</span>
                   </Link>
                 </li>

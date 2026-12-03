@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import ChatRoom from '../chat/ChatRoom.jsx';
+import { roomTitle } from '../chat/roomTitle.js';
 import { useChatWidget } from '../chat/useChatWidget.js';
 import Sidebar from './Sidebar.jsx';
 import { MENUS } from './menus.js';
@@ -44,7 +45,8 @@ export default function MainPage() {
   }, []);
   const onProto = useCallback((name) => toast(`🚧 "${name}" — 화면만 있는 다음 단계 기능이에요`), [toast]);
 
-  const joinedChannels = roomsApi.rooms.filter((r) => r.joined && r.type !== 'bot');
+  // 업무 카드를 "알릴 채널" 목록. 봇 방과 1:1 방은 뺀다 (공지 등이 개인 대화로 잘못 가지 않게)
+  const joinedChannels = roomsApi.rooms.filter((r) => r.joined && r.type !== 'bot' && r.type !== 'direct');
   const room = roomsApi.rooms.find((r) => r.id === roomId);
   const isBot = room?.type === 'bot';
   const Page = menu ? PAGES[menu] : null;
@@ -84,7 +86,7 @@ export default function MainPage() {
   return (
     <div className={`tt-app ${roomId && panel && !isBot ? 'with-panel' : ''}`}>
       <button type="button" className="tt-nav-toggle" onClick={() => setNavOpen(true)} aria-label="메뉴 열기">
-        ☰ {room ? `# ${room.name}` : (menuLabel ?? '오늘')}
+        ☰ {room ? roomTitle(room) : (menuLabel ?? '오늘')}
       </button>
       {navOpen && <div className="tt-scrim" onClick={() => setNavOpen(false)} />}
       <Sidebar roomsApi={roomsApi} onProto={onProto} open={navOpen} onClose={() => setNavOpen(false)} />
@@ -98,7 +100,7 @@ export default function MainPage() {
             </div>
             <button type="button" className="tt-icon-btn" onClick={() => setPanel(null)} aria-label="패널 닫기">✕</button>
           </header>
-          {panel === 'drive' ? <DrivePanel roomId={roomId} roomName={room?.name ?? ''} /> : <RoomInfo roomId={roomId} />}
+          {panel === 'drive' ? <DrivePanel roomId={roomId} roomName={room ? roomTitle(room) : ''} /> : <RoomInfo roomId={roomId} />}
         </aside>
       )}
       {toastText && (
