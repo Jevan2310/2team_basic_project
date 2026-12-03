@@ -22,7 +22,7 @@ export default function GoogleConnect({ toast }) {
   return (
     <>
       <button type="button" className={`tt-iconbtn ${connected ? 'is-on' : ''}`} onClick={onClick} disabled={!status} aria-label={tip} data-tip={tip}>
-        <GoogleG size={17} />
+        <GoogleG size={14} />
         {connected && <span className="tt-iconbtn-dot" aria-hidden="true" />}
       </button>
       {open && !connected && status && <ConnectDialog configured={status.configured} token={token} toast={toast} onClose={() => setOpen(false)} />}
