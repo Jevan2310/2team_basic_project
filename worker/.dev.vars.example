@@ -1,0 +1,16 @@
+# 로컬 개발용 비밀 값 → 이 파일을 .dev.vars 로 복사해서 채운다 (.dev.vars 는 GitHub 에 올리지 않음)
+# 배포할 때는 같은 이름으로 npx wrangler secret put <이름>
+
+# 로그인 표 서명 열쇠 (16자 이상 아무 긴 문자열). 바꾸면 모두 로그아웃됨
+JWT_SECRET=여기에-아무-긴-문자열-16자-이상
+
+# (선택) AI 봇 답. 없으면 찾은 문서만 보여 줌
+# ANTHROPIC_API_KEY=
+# BOT_MODEL=claude-opus-5-5
+# BOT_EFFORT=low
+
+# (선택) 구글 계정으로 연결. 없으면 "주소로 연결"만
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
+# GOOGLE_REDIRECT_URI=http://localhost:5173/api/google/callback
+# GOOGLE_TOKEN_KEY=
