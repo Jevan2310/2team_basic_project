@@ -454,8 +454,10 @@ export function CalendarPage({ toast }) {
                 <path d="M12 5v14M5 12h14" />
               </svg>
             </button>
-            {['일', '월', '화', '수', '목', '금', '토'].map((d) => (
-              <div key={d} className="tt-cal-dow">{d}</div>
+            {['일', '월', '화', '수', '목', '금', '토'].map((d, i) => (
+              <div key={d} className={`tt-cal-dow ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}`}>
+                {d}
+              </div>
             ))}
             {Array.from({ length: first }, (_, i) => (
               <div key={`x${i}`} className="tt-cal-cell empty" />
@@ -487,6 +489,9 @@ export function CalendarPage({ toast }) {
                 </div>
               );
             })}
+            {Array.from({ length: (7 - ((first + days) % 7)) % 7 }, (_, i) => (
+              <div key={`y${i}`} className="tt-cal-cell empty" />
+            ))}
           </div>
         <aside className="tt-card tt-upcoming">
           <h2>다가오는 일정 <small className="muted">7일</small></h2>
