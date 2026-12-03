@@ -3,7 +3,7 @@ import Dialog from '../components/common/Dialog.jsx';
 // 캘린더 사용법 (화면에 설명을 늘어놓지 않고 "❔ 사용법" 버튼으로만)
 export default function CalendarGuide({ onClose }) {
   return (
-    <Dialog title="📅 캘린더 사용법" onClose={onClose} wide>
+    <Dialog title="캘린더 사용법" onClose={onClose} wide>
       <div className="tt-guide-body">
         <section>
           <h3>일정</h3>
@@ -20,7 +20,7 @@ export default function CalendarGuide({ onClose }) {
         <section>
           <h3>공개 범위</h3>
           <ul>
-            <li>🔒 나만 · 🧑‍🤝‍🧑 직원 선택 · 👥 팀 선택 · 🌐 전체 중에서 골라요. 공개한 사람들은 메모도 같이 봐요.</li>
+            <li>나만 · 직원 선택 · 팀 선택 · 전체 중에서 골라요. 공개한 사람들은 메모도 같이 봐요.</li>
             <li>직원 선택은 이름·팀으로 찾아서 여러 명, 팀 선택은 여러 팀을 고를 수 있어요 (처음엔 내 팀이 체크돼 있어요).</li>
             <li>남이 공유한 일정은 <strong>이름 · 제목</strong>으로 연하게 보이고, 보기만 할 수 있어요.</li>
           </ul>

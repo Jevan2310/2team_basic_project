@@ -19,10 +19,10 @@ export const colorHex = (key) => (COLORS.find((c) => c.key === key) ?? COLORS[6]
 
 // 공개 범위. 고치기·지우기는 언제나 만든 사람만
 export const VISIBILITY = [
-  { key: 'private', icon: '🔒', label: '나만', shared: '' },
-  { key: 'people', icon: '🧑‍🤝‍🧑', label: '직원 선택', shared: '직원 공유' },
-  { key: 'teams', icon: '👥', label: '팀 선택', shared: '팀 공유' },
-  { key: 'all', icon: '🌐', label: '전체', shared: '전체 공유' },
+  { key: 'private', icon: 'lock', label: '나만', shared: '' },
+  { key: 'people', icon: 'user', label: '직원 선택', shared: '직원 공유' },
+  { key: 'teams', icon: 'team', label: '팀 선택', shared: '팀 공유' },
+  { key: 'all', icon: 'globe', label: '전체', shared: '전체 공유' },
 ];
 export const visibilityLabel = (key) => VISIBILITY.find((o) => o.key === key)?.label ?? '';
 export const sharedLabel = (key) => VISIBILITY.find((o) => o.key === key)?.shared ?? '';

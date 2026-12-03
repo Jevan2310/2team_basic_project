@@ -222,10 +222,11 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 .tt-colors label.on::after { content: '✓'; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 14px; }
 .tt-colors label:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
 .tt-colors input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.tt-vis { display: flex; flex-wrap: wrap; gap: 6px; border: none; padding: 0; margin: 0; }
-.tt-vis legend { font-size: 13.5px; font-weight: 600; margin-bottom: 6px; padding: 0; }
-.tt-vis label { flex-direction: row !important; align-items: center; gap: 4px; flex: none !important; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; font-weight: 400 !important; cursor: pointer; }
-.tt-vis label.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, white); color: var(--primary); font-weight: 600 !important; }
+.tt-vis { display: inline-flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--border); border-radius: 10px; padding: 3px; margin: 0; background: #f6f7f9; align-self: flex-start; }
+.tt-field-label { font-size: 13.5px; font-weight: 600; margin-bottom: -4px; }
+.tt-vis label { flex-direction: row !important; align-items: center; gap: 6px; flex: none !important; padding: 6px 12px; border-radius: 8px; font-weight: 500 !important; font-size: 13.5px; color: var(--muted); cursor: pointer; }
+.tt-vis label:hover { color: var(--text); }
+.tt-vis label.on { background: var(--surface); color: var(--primary); font-weight: 600 !important; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
 .tt-vis label:has(input:disabled) { opacity: 0.45; cursor: not-allowed; }
 .tt-vis label:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
 .tt-vis input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -260,7 +261,9 @@ label.tt-chip.pick:has(input:focus-visible) { outline: 2px solid var(--primary);
 .tt-gsteps { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.7; }
 .tt-gdisabled { background: #fafbfc; }
 .tt-gadd { margin: 0; padding: 10px 12px; border-radius: 8px; background: #ecfeff; color: #155e75; font-size: 13.5px; display: flex; flex-direction: column; gap: 6px; }
-.tt-gadd-link { align-self: flex-start; font-weight: 700; }
+.tt-gadd-link { align-self: flex-start; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
+.tt-icon { flex: none; vertical-align: -2px; }
+.tt-day-edit { display: inline-flex; margin-left: 4px; }
 .tt-cal-more { padding-left: 4px; }
 .tt-page .tt-head-actions .tt-help { width: 36px; padding: 7px 0; border-radius: 50%; font-weight: 700; color: var(--muted); }
 /* 다가오는 일정: 페이지 넘기기 */

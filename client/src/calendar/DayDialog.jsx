@@ -1,4 +1,5 @@
 import Dialog from '../components/common/Dialog.jsx';
+import Icon from './Icon.jsx';
 
 // 날짜 칸을 누르면 뜨는 그날 창: 그날 일정 목록 + 일정 추가
 // items: [{ id, time, title, color, label, mine, event, link }]
@@ -18,7 +19,7 @@ export default function DayDialog({ title, items, onAdd, onEdit, onClose }) {
                   <span className="tt-time">{e.time}</span>
                   {e.mine ? (
                     <button type="button" className="tt-day-ev" onClick={() => onEdit(e.event)}>
-                      {e.title} <small className="muted">✏️</small>
+                      {e.title} <span className="muted tt-day-edit"><Icon name="pencil" size={13} /></span>
                     </button>
                   ) : e.link ? (
                     <a href={e.link} target="_blank" rel="noreferrer">

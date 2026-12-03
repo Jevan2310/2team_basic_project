@@ -4,6 +4,7 @@ import { useAuth } from '../auth/useAuth.js';
 import { COLORS, VISIBILITY } from './calendarOptions.js';
 import { createEvent, updateEvent, deleteEvent } from './useCalendar.js';
 import { PeoplePicker, TeamPicker } from './SharePicker.jsx';
+import Icon from './Icon.jsx';
 import { useGoogleStatus, addGoogleEvent, googleTemplateUrl } from '../google/googleCalendar.js';
 
 // 내 일정 추가·수정 창. event 가 있으면 수정(삭제 버튼도), 없으면 date 날짜로 새 일정
@@ -102,7 +103,7 @@ export default function EventDialog({ event, date, onClose, toast }) {
   const saved = Boolean(addLink) || googleFailed;
 
   return (
-    <Dialog title={editing ? '✏️ 일정 수정' : '＋ 일정 추가'} onClose={onClose} wide>
+    <Dialog title={editing ? '일정 수정' : '새 일정'} onClose={onClose} wide>
       <form className="dialog-form composer" onSubmit={submit}>
         <label>
           제목
@@ -155,8 +156,8 @@ export default function EventDialog({ event, date, onClose, toast }) {
           ))}
         </fieldset>
 
-        <fieldset className="tt-vis" disabled={saved}>
-          <legend>공개 범위</legend>
+        <span className="tt-field-label">공개 범위</span>
+        <fieldset className="tt-vis" disabled={saved} aria-label="공개 범위">
           {VISIBILITY.map((o) => (
             <label key={o.key} className={v.visibility === o.key ? 'on' : ''}>
               <input
@@ -169,7 +170,7 @@ export default function EventDialog({ event, date, onClose, toast }) {
                   setV((p) => ({ ...p, visibility: o.key, shareTeams: o.key === 'teams' && p.shareTeams.length === 0 && user?.department ? [user.department] : p.shareTeams }))
                 }
               />
-              {o.icon} {o.label}
+              <Icon name={o.icon} /> {o.label}
             </label>
           ))}
         </fieldset>
@@ -193,7 +194,7 @@ export default function EventDialog({ event, date, onClose, toast }) {
               저장했어요. 아래 링크를 누르면 내용이 채워진 구글 캘린더가 열려요. 거기서 <strong>저장</strong>을 눌러 주세요.
             </span>
             <a className="tt-gadd-link" href={addLink} target="_blank" rel="noreferrer">
-              📅 Google 캘린더에 추가 ↗
+              Google 캘린더에 추가 <Icon name="external" size={13} />
             </a>
           </p>
         )}

@@ -510,7 +510,7 @@ export function CalendarPage({ toast }) {
 
       {dayOpen && (
         <DayDialog
-          title={`📅 ${dateLabel(dayOpen)}`}
+          title={dateLabel(dayOpen)}
           items={byDay(dayOpen).map((e) => ({ ...e, color: itemColor(e), mine: e.kind === 'mine', label: dayLabel(e) }))}
           onAdd={() => {
             setEditor({ date: dayOpen });
