@@ -440,8 +440,8 @@ export function CalendarPage({ toast }) {
           </div>
         <div className="tt-cal-actions">
           <GoogleConnect toast={toast} />
-          <button type="button" className="tt-help" onClick={() => setGuide(true)} aria-label="캘린더 사용법" title="사용법">
-            ?
+          <button type="button" className="tt-iconbtn" onClick={() => setGuide(true)} aria-label="캘린더 사용법" data-tip="사용법">
+            <Icon name="help" size={18} />
           </button>
         </div>
         </div>

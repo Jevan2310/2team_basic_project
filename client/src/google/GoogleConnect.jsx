@@ -2,60 +2,71 @@ import { useState } from 'react';
 import Dialog from '../components/common/Dialog.jsx';
 import { useAuth } from '../auth/useAuth.js';
 import { useGoogleStatus, connectGoogle, connectFeed, disconnectGoogle } from './googleCalendar.js';
+import Icon from '../calendar/Icon.jsx';
 
-// 캘린더 화면 위쪽의 "Google 캘린더 연결" 버튼.
-// 누르면 연결 방법을 고르는 창: ① 주소로 연결 (바로 가능, 보기만) ② 구글 계정으로 연결 (서버 설정이 있을 때만)
-// 연결돼 있으면 "✓ Google …" 과 "연결 끊기"
+// 캘린더 화면 오른쪽 위의 연동 아이콘(⇄). 마우스를 올리면 "Google 캘린더 연결" 이름이 뜬다
+// 연결 안 됨 → 누르면 연결 방법 고르는 창: ① 주소로 연결 (바로 가능, 보기만) ② 구글 계정으로 연결 (서버 설정이 있을 때만)
+// 연결됨 → 아이콘에 초록 점, 누르면 연결 정보와 "연결 끊기"
 export default function GoogleConnect({ toast }) {
   const { token } = useAuth();
   const status = useGoogleStatus();
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
 
-  if (!status) return <button type="button" disabled>Google 확인 중…</button>;
-  if (status.failed) {
-    return (
-      <button type="button" onClick={() => toast('구글 연결 상태를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.')}>
-        Google 캘린더
-      </button>
-    );
-  }
-
-  if (status.connected) {
-    const label = status.mode === 'oauth' ? `✓ Google${status.email ? ` · ${status.email}` : ''}` : '✓ Google (주소 연결 · 보기만)';
-    return (
-      <>
-        <span className="tt-google-on" title={label}>
-          {label}
-        </span>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              await disconnectGoogle(token);
-              toast('구글 캘린더 연결을 끊었어요.');
-            } catch (err) {
-              toast(err.message);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          연결 끊기
-        </button>
-      </>
-    );
-  }
+  const connected = Boolean(status?.connected);
+  const tip = !status ? 'Google 확인 중…' : connected ? 'Google 캘린더 연결됨' : 'Google 캘린더 연결';
+  const onClick = () => {
+    if (status?.failed) return toast('구글 연결 상태를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+    setOpen(true);
+  };
 
   return (
     <>
-      <button type="button" className="primary" onClick={() => setOpen(true)}>
-        Google 캘린더 연결
+      <button type="button" className={`tt-iconbtn ${connected ? 'is-on' : ''}`} onClick={onClick} disabled={!status} aria-label={tip} data-tip={tip}>
+        <Icon name="sync" size={18} />
+        {connected && <span className="tt-iconbtn-dot" aria-hidden="true" />}
       </button>
-      {open && <ConnectDialog configured={status.configured} token={token} toast={toast} onClose={() => setOpen(false)} />}
+      {open && !connected && status && <ConnectDialog configured={status.configured} token={token} toast={toast} onClose={() => setOpen(false)} />}
+      {open && connected && <ConnectedDialog status={status} token={token} toast={toast} onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+// 연결됨: 어떤 방법으로 연결됐는지 + 연결 끊기
+function ConnectedDialog({ status, token, toast, onClose }) {
+  const [busy, setBusy] = useState(false);
+  const how = status.mode === 'oauth' ? `Google 계정으로 연결${status.email ? ` · ${status.email}` : ''}` : '캘린더 주소로 연결 · 보기만';
+  return (
+    <Dialog title="Google 캘린더" onClose={onClose}>
+      <div className="tt-gconnected">
+        <p>
+          <span className="tt-iconbtn-dot inline" aria-hidden="true" /> 연결됨 <small className="muted">· {how}</small>
+        </p>
+        <p className="muted composer-hint">내 구글 일정이 캘린더와 홈 "오늘 일정"에 같이 보여요.</p>
+        <div className="dialog-buttons">
+          <button
+            type="button"
+            className="tt-left"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await disconnectGoogle(token);
+                toast('구글 캘린더 연결을 끊었어요.');
+                onClose();
+              } catch (err) {
+                toast(err.message);
+                setBusy(false);
+              }
+            }}
+          >
+            연결 끊기
+          </button>
+          <button type="button" className="primary" onClick={onClose}>
+            닫기
+          </button>
+        </div>
+      </div>
+    </Dialog>
   );
 }
 
@@ -90,7 +101,7 @@ function ConnectDialog({ configured, token, toast, onClose }) {
   };
 
   return (
-    <Dialog title="📅 Google 캘린더 연결" onClose={onClose} wide>
+    <Dialog title="Google 캘린더 연결" onClose={onClose} wide>
       <form className="dialog-form composer tt-gconnect" onSubmit={submit}>
         <section>
           <h3>
