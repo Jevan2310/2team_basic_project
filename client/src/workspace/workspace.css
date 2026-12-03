@@ -280,9 +280,15 @@ label.tt-chip.pick:has(input:focus-visible) { outline: 2px solid var(--primary);
 .tt-pager-track::-webkit-scrollbar { display: none; }
 .tt-pager-track:active { cursor: grabbing; }
 .tt-pager-page { flex: 0 0 100%; scroll-snap-align: start; margin: 0; min-width: 0; }
-.tt-pager-dots { display: flex; justify-content: center; gap: 4px; margin-top: 8px; }
-.tt-page .tt-pager-dots button { min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); }
-.tt-page .tt-pager-dots button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.tt-pager-nav { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 10px; }
+.tt-page .tt-pager-nav button.tt-pager-arrow { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muted); }
+.tt-page .tt-pager-nav button.tt-pager-arrow:hover:not(:disabled) { background: #f1f3f5; color: var(--text); }
+.tt-page .tt-pager-nav button.tt-pager-arrow:disabled { opacity: 0.25; }
+.tt-pager-dots { display: flex; align-items: center; gap: 6px; }
+.tt-page .tt-pager-nav .tt-pager-dots button { width: 6px; height: 6px; padding: 0; border: none; border-radius: 999px; background: #d0d5dd; transition: width 0.2s ease, background-color 0.2s ease; }
+.tt-page .tt-pager-nav .tt-pager-dots button:hover { background: #98a2b3; }
+.tt-page .tt-pager-nav .tt-pager-dots button.on { width: 18px; background: var(--primary); }
+@media (prefers-reduced-motion: reduce) { .tt-page .tt-pager-nav .tt-pager-dots button { transition: none; } }
 .tt-up-text { display: flex; flex-direction: column; min-width: 0; }
 .tt-up-text > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tt-up-text small { font-size: 12px; }

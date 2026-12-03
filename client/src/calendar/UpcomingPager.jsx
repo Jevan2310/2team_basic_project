@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 
 // 다가오는 일정 목록을 perPage 개씩 페이지로 나눠 옆으로 넘겨 본다.
-// 휴대폰·트랙패드는 손가락으로 밀기(스크롤 스냅), 마우스는 끌어서 넘기기, 아래 점(1·2·3…)을 눌러도 이동
+// 휴대폰·트랙패드는 손가락으로 밀기(스크롤 스냅), 마우스는 끌어서 넘기기, 아래 화살표·점을 눌러도 이동
 export default function UpcomingPager({ items, perPage = 5, renderItem, empty }) {
   const box = useRef(null);
   const drag = useRef(null);
@@ -46,13 +46,30 @@ export default function UpcomingPager({ items, perPage = 5, renderItem, empty })
         ))}
       </div>
       {pages.length > 1 && (
-        <div className="tt-pager-dots" role="tablist" aria-label="페이지">
-          {pages.map((_, i) => (
-            <button key={i} type="button" role="tab" aria-selected={i === current} className={i === current ? 'on' : ''} onClick={() => go(i)}>
-              {i + 1}
-            </button>
-          ))}
-        </div>
+        <nav className="tt-pager-nav" aria-label="다가오는 일정 페이지">
+          <button type="button" className="tt-pager-arrow" onClick={() => go(current - 1)} disabled={current === 0} aria-label="이전 페이지">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 6l-6 6 6 6" />
+            </svg>
+          </button>
+          <div className="tt-pager-dots">
+            {pages.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                className={i === current ? 'on' : ''}
+                onClick={() => go(i)}
+                aria-label={`${i + 1}페이지`}
+                aria-current={i === current ? 'page' : undefined}
+              />
+            ))}
+          </div>
+          <button type="button" className="tt-pager-arrow" onClick={() => go(current + 1)} disabled={current === pages.length - 1} aria-label="다음 페이지">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </button>
+        </nav>
       )}
     </div>
   );
