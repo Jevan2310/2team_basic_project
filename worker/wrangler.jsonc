@@ -1,0 +1,42 @@
+// TeamTalk Worker 설정 (화면 + API + 실시간을 Worker 하나로)
+// 로컬: npm run dev  → D1·R2·Durable Objects 를 내 컴퓨터에서 흉내 (.wrangler/state, GitHub 에 안 올림)
+// 배포: 팀 Cloudflare 계정에서 D1·R2 를 만든 뒤 아래 database_id 를 실제 값으로 바꾸고 npm run deploy
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "teamtalk",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-15",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // 화면: client 를 빌드한 정적 파일. /api 와 /ws 는 Worker 코드가 먼저 받고, 나머지 주소는 화면(SPA)으로
+  "assets": {
+    "directory": "../client/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/ws", "/uploads/*"]
+  },
+
+  // DB (MySQL 대신 D1)
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "teamtalk",
+      "database_id": "00000000-0000-0000-0000-000000000000", // 배포할 때 wrangler d1 create teamtalk 결과로 바꾸기
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // 파일 저장소 (서버 디스크 storage/files·uploads 대신 R2)
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "teamtalk-files" }],
+
+  // 실시간 (Socket.IO 대신 Durable Object + WebSocket). 무료 요금제는 SQLite 방식 Durable Object 만 됨
+  "durable_objects": { "bindings": [{ "name": "REALTIME", "class_name": "Realtime" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Realtime"] }],
+
+  // 비밀이 아닌 설정 (비밀 값은 로컬 .dev.vars / 배포 wrangler secret put)
+  "vars": {
+    "GOOGLE_TIME_ZONE": "Asia/Seoul",
+    "MAX_FILE_MB": "50"
+  },
+
+  "observability": { "enabled": true }
+}

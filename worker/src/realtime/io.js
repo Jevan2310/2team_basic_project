@@ -1,0 +1,31 @@
+import { getEnv, getStore, waitUntil } from '../env.js';
+
+// Express 판 socket/io.js 의 getIo() 와 같은 모양:
+//   getIo().emit('event', data)                    → 접속한 모두
+//   getIo().to('user:3' | ['room:1', 'user:2']).emit(…) → 그 대상만
+// Worker(API) 에서 부르면 Durable Object 로 넘기고(응답 뒤에도 끝까지), Durable Object 안에서 부르면 바로 보낸다.
+
+export const REALTIME_NAME = 'global'; // 지금은 Durable Object 하나가 모든 접속을 맡는다
+
+export function realtimeStub(env = getEnv()) {
+  return env.REALTIME.get(env.REALTIME.idFromName(REALTIME_NAME));
+}
+
+function send(targets, event, data) {
+  const local = getStore()?.realtime; // Durable Object 안이면 그 객체
+  if (local) return local.broadcast(targets, event, data);
+  return waitUntil(realtimeStub().broadcast(targets, event, data));
+}
+
+export function getIo() {
+  return {
+    emit: (event, data) => send('all', event, data),
+    to: (target) => {
+      const targets = (Array.isArray(target) ? target : [target]).filter(Boolean);
+      return {
+        // 빈 목록이면 아무에게도 보내지 않음 (Socket.IO 는 빈 to() 가 "모두"였던 것 주의 → 여기선 안전하게 아무도)
+        emit: (event, data) => (targets.length ? send(targets, event, data) : Promise.resolve()),
+      };
+    },
+  };
+}
