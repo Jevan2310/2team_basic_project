@@ -72,21 +72,12 @@ export default function GoogleDocFrame({ file, token }) {
               공유
             </button>
           )}
-          <a className="icon-btn" href={url} target="_blank" rel="noreferrer" title="구글에서 새 탭으로 열기" aria-label="구글에서 새 탭으로 열기">
+          <a className="icon-btn" href={url} target="_blank" rel="noreferrer" title={`구글에서 새 탭으로 열기\n(여기 화면에 "액세스 권한 필요"나 로그인 창이 보이면, 이 브라우저가 ${email} 이 아닌 다른 구글 계정으로 로그인돼 있거나 쿠키가 막힌 거예요. 새 탭에서 열어 주세요)`} aria-label="구글에서 새 탭으로 열기">
             <Glyph name="openNew" size={20} />
           </a>
           <button type="button" className="icon-btn" onClick={download} title="오피스 파일로 내려받기" aria-label="오피스 파일로 내려받기">
             <Glyph name="download" size={20} />
           </button>
-          <span
-            className="icon-btn info"
-            tabIndex={0}
-            role="img"
-            aria-label="안내"
-            title={`화면에 "액세스 권한 필요"나 로그인 창이 보이면, 이 브라우저가 다른 구글 계정(${email}이 아닌)으로 로그인돼 있거나 쿠키가 막힌 거예요. 옆의 새 탭 버튼으로 열어 주세요.`}
-          >
-            <Glyph name="info" size={20} />
-          </span>
         </div>
       </header>
       <div className="viewer-body">
