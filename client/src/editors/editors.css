@@ -41,10 +41,7 @@
 .group-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .tab-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .tab-panel[hidden] { display: none; }
-.editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; }
-.welcome { max-width: 420px; color: var(--text); }
-.welcome-icon { font-size: 44px; margin-bottom: 8px; }
-.welcome ul { text-align: left; font-size: 13px; line-height: 1.9; padding-left: 18px; }
+.editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; background: #f4f5f7; }
 .drop-zone { position: absolute; inset: 6px; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--primary); border-radius: 10px; background: rgb(59 111 216 / 0.1); color: var(--primary); font-weight: 700; pointer-events: none; animation: fade-in 0.12s ease-out; z-index: 5; }
 .drop-zone.right { left: 50%; }
 .drop-zone.left { right: 50%; }
@@ -213,3 +210,16 @@
 .perm-add-btn { margin-left: auto; }
 .gshare-people .gshare-select, .gshare-link > .gshare-select, .gshare-picked .gshare-select { flex: none; }
 .perm-switch .gshare-who small { white-space: normal; line-height: 1.45; }
+
+/* 연 파일이 없을 때 (회색 바탕 = 비어 있음) */
+.welcome { display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 420px; color: var(--muted); }
+.welcome .drive-icon { color: #c4c9d1; }
+.welcome-title { margin: 0; font-size: 15px; font-weight: 600; color: #8a919c; }
+.welcome-shortcuts { display: grid; grid-template-columns: auto auto; column-gap: 20px; row-gap: 10px; margin: 6px 0 0; font-size: 13px; text-align: left; }
+.welcome-shortcuts dt { color: #8a919c; }
+.welcome-shortcuts dd { margin: 0; }
+.welcome-keys { display: inline-flex; gap: 4px; }
+.welcome-keys kbd { min-width: 22px; padding: 2px 6px; border: 1px solid #d9dde3; border-bottom-width: 2px; border-radius: 6px; background: #fbfbfc; font: 12px/1.4 ui-sans-serif, system-ui, sans-serif; color: #6b7280; text-align: center; }
+.welcome-tip { margin: 6px 0 0; font-size: 12px; color: #a3a9b2; }
+/* 빈 칸이면 위 탭 줄도 같은 회색으로 (흰 띠가 남지 않게) */
+.editor-group:has(.editor-empty) .tab-bar { background: #f4f5f7; border-bottom-color: transparent; }
