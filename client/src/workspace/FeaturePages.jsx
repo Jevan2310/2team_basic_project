@@ -446,7 +446,7 @@ export function CalendarPage({ toast }) {
               <button
                 key={k}
                 type="button"
-                className={hidden.has(k) ? 'off' : ''}
+                className={`tt-legend-item ${hidden.has(k) ? 'off' : ''}`}
                 style={{ '--c': v.color }}
                 aria-pressed={!hidden.has(k)}
                 title={hidden.has(k) ? `${v.label} 보이기` : `${v.label} 숨기기`}
