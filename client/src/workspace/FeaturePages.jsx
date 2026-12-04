@@ -6,6 +6,7 @@ import { useGoogleEvents, CONNECT_RESULT } from '../google/googleCalendar.js';
 import EventDialog from '../calendar/EventDialog.jsx';
 import DayDialog from '../calendar/DayDialog.jsx';
 import { useHolidays } from '../calendar/holidays.js';
+import KindFilter from '../calendar/KindFilter.jsx';
 import EventDetail from '../calendar/EventDetail.jsx';
 import Icon from '../calendar/Icon.jsx';
 import { useMyEvents, spreadByDay } from '../calendar/useCalendar.js';
@@ -252,7 +253,7 @@ const toMineItem = (e) => ({
 const itemColor = (e) => e.color ?? EVENT_KINDS[e.kind].color;
 const toHolidayItem = ([date, name]) => ({ id: `h${date}`, date, time: '종일', title: name, kind: 'holiday' });
 
-// 아래 색 설명을 눌러 종류별로 보이기·숨기기 (이 브라우저에 기억, 저장소가 막혀 있으면 이번만)
+// 일정 추가(+) 왼쪽 버튼의 말풍선에서 종류별로 보이기·숨기기 (이 브라우저에 기억, 저장소가 막혀 있으면 이번만)
 const HIDDEN_KEY = 'teamtalk.calHidden';
 const readHidden = () => {
   try {
@@ -441,21 +442,16 @@ export function CalendarPage({ toast }) {
             ))}
           </div>
         <div className="tt-cal-bottom">
-          <div className="tt-cal-legend" role="group" aria-label="보일 일정 종류 (눌러서 켜고 끄기)">
-            {Object.entries(EVENT_KINDS).map(([k, v]) => (
-              <button
-                key={k}
-                type="button"
-                className={`tt-legend-item ${hidden.has(k) ? 'off' : ''}`}
-                style={{ '--c': v.color }}
-                aria-pressed={!hidden.has(k)}
-                title={hidden.has(k) ? `${v.label} 보이기` : `${v.label} 숨기기`}
-                onClick={() => toggleKind(k)}
-              >
-                <i aria-hidden="true" /> {v.label}
-              </button>
-            ))}
-          </div>
+          <KindFilter
+            kinds={Object.entries(EVENT_KINDS)}
+            hidden={hidden}
+            onToggle={toggleKind}
+            onShowAll={() => {
+              const none = new Set();
+              saveHidden(none);
+              setHidden(none);
+            }}
+          />
           {/* 일정 추가: 달력 바로 아래 줄 오른쪽 동그란 버튼 (날짜 칸을 가리지 않게) */}
           <button type="button" className="tt-fab" onClick={() => setEditor({ date: t })} aria-label="일정 추가" title="일정 추가">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
