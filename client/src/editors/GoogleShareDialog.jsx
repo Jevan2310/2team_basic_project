@@ -225,7 +225,7 @@ function RoleSelect({ value, onChange, disabled, removable = false }) {
       ))}
       {removable && (
         <>
-          <option disabled>──────────</option>
+          <option disabled>───</option>
           <option value={REMOVE}>액세스 권한 삭제</option>
         </>
       )}
