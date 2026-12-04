@@ -397,3 +397,21 @@ a { color: var(--primary); text-decoration: none; }
 .bot-room-start .room-meta { font-size: 12px; color: var(--muted); }
 .auth-form .field-hint { display: block; margin-top: 2px; font-size: 12px; line-height: 1.5; color: var(--muted); font-weight: 400; }
 .profile-missing { max-width: 420px; }
+
+/* 드라이브 아이콘 (DriveIcon.jsx): 색 없는 선 아이콘, 글자색을 따라감 */
+.drive-icon { position: relative; display: inline-flex; flex: none; color: var(--muted); }
+.drive-icon svg, .drive-glyph { display: block; flex: none; }
+.drive-icon-g {
+  position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%;
+  display: grid; place-items: center; background: var(--surface, #fff); color: currentColor;
+  border: 1px solid currentColor; font: 700 6.5px/1 system-ui, sans-serif;
+}
+.tree-row.active .drive-icon, .tree-root.active .drive-glyph { color: var(--primary); }
+.tree-chevron { display: inline-flex; align-items: center; justify-content: center; }
+.tree-chevron svg { transition: transform 0.15s; }
+.tree-chevron.open svg { transform: rotate(90deg); }
+.tree-lock { display: inline-flex; margin-left: 4px; color: var(--muted); }
+.tree-root { display: flex; align-items: center; gap: 6px; }
+.tree-root .drive-glyph { color: var(--muted); }
+.tree-main { gap: 6px; }
+.tab-icon { display: inline-flex; align-items: center; }

@@ -3,7 +3,7 @@ import { syncPending } from '../bot/botIndex.js';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { socket } from '../lib/socket.js';
-import { driveApi, downloadFile, fileIcon, rankOf, uploadToFolder } from '../lib/drive.js';
+import { driveApi, downloadFile, rankOf, uploadToFolder } from '../lib/drive.js';
 import Explorer from '../components/drive/Explorer.jsx';
 import TrashView from '../components/drive/TrashView.jsx';
 import NameDialog from '../components/drive/NameDialog.jsx';
@@ -16,6 +16,8 @@ import ContextMenu from '../components/common/ContextMenu.jsx';
 import Dialog from '../components/common/Dialog.jsx';
 import PermissionDialog from '../components/drive/PermissionDialog.jsx';
 import EditorArea, { DRAG_FILE } from '../editors/EditorArea.jsx';
+import { FileIcon, Glyph } from '../components/drive/DriveIcon.jsx';
+import { displayName } from '../lib/fileKind.js';
 import FileViewer from '../editors/FileViewer.jsx';
 import { TRASH_TAB, fileTab, useEditorLayout } from '../editors/useEditorLayout.js';
 import { ALT, MOD, SAVE, SPLIT_DOWN, SPLIT_RIGHT } from '../editors/shortcuts.js';
@@ -322,11 +324,11 @@ export default function DrivePage({ trash = false }) {
 
   // ── 탭 내용 ──
   const tabInfo = (tab) => {
-    if (tab.kind === 'trash') return { label: '휴지통', icon: '🗑️' };
+    if (tab.kind === 'trash') return { label: '휴지통', icon: <Glyph name="trash" size={14} /> };
     const data = folderData.get(tab.folderId);
     const file = data?.files?.find((f) => f.id === tab.fileId);
     const name = file?.name ?? tab.name;
-    return { label: name, icon: fileIcon(name), title: `${pathName(tab.folderId)} › ${name}`, missing: Boolean(data && !file) };
+    return { label: displayName(name), icon: <FileIcon name={name} size={14} />, title: `${pathName(tab.folderId)} › ${name}`, missing: Boolean(data && !file) };
   };
   const renderTab = (tab, { focused, visible, onDirtyChange }) => {
     if (tab.kind === 'trash') {
@@ -458,7 +460,7 @@ export default function DrivePage({ trash = false }) {
 
         <div className="explorer-scroll">
           <button type="button" className={`tree-root ${selectedFolderId === null ? 'active' : ''}`} onClick={() => navigate('/drive')}>
-            🏠 드라이브
+            <Glyph name="home" /> 드라이브
           </button>
           {!tree && <p className="muted tree-note">불러오는 중…</p>}
           {tree && !tree.length && <p className="muted tree-note">볼 수 있는 폴더가 없어요. 관리자에게 권한을 요청하세요.</p>}
@@ -483,7 +485,7 @@ export default function DrivePage({ trash = false }) {
           )}
         </div>
         <button type="button" className={`tree-root trash-link ${activeTab?.kind === 'trash' ? 'active' : ''}`} onClick={openTrash}>
-          🗑️ 휴지통
+          <Glyph name="trash" /> 휴지통
         </button>
       </aside>
       <div className="sidebar-splitter" role="separator" aria-orientation="vertical" aria-label="탐색기 너비 조절" onPointerDown={startSidebarResize} />

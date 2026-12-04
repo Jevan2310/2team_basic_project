@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
-import { fileIcon, formatDate, formatSize, groupByParent } from '../../lib/drive.js';
+import { formatDate, formatSize, groupByParent } from '../../lib/drive.js';
+import { FileIcon, Glyph } from './DriveIcon.jsx';
+import { displayName } from '../../lib/fileKind.js';
 
 // 왼쪽 탐색기: 폴더와 그 안의 파일을 한 나무로 (VS Code 탐색기처럼)
 // - 폴더를 누르면 고르고 펼침/접음. 파일을 누르면 가운데에서 열기 (Ctrl·⌘·Alt + 누르기 = 오른쪽에 나란히)
@@ -89,10 +91,15 @@ export default function Explorer({
             }}
             title={f.locked ? `${f.name} — 위 폴더 권한을 이어받지 않는 폴더` : f.name}
           >
-            <span className="tree-chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>
-            <span aria-hidden="true">{open ? '📂' : '📁'}</span>
+            <span className={`tree-chevron${open ? ' open' : ''}`} aria-hidden="true">
+              <Glyph name="chevron" size={14} />
+            </span>
             <span className="tree-name">{f.name}</span>
-            {f.locked && <span aria-label="권한 끊김"> 🔒</span>}
+            {f.locked && (
+              <span className="tree-lock" aria-label="권한 끊김">
+                <Glyph name="lock" size={12} />
+              </span>
+            )}
           </button>
           <button type="button" className="tree-more" aria-label={`${f.name} 메뉴`} onClick={(e) => onFolderMenu(e, f)}>⋯</button>
         </div>
@@ -130,8 +137,8 @@ export default function Explorer({
         title={`${file.name}\n${formatSize(file.size)} · ${formatDate(file.updatedAt)}${file.uploadedBy ? ` · ${file.uploadedBy.nickname}` : ''}`}
       >
         <span className="tree-chevron" aria-hidden="true" />
-        <span aria-hidden="true">{fileIcon(file.name)}</span>
-        <span className="tree-name">{file.name}</span>
+        <FileIcon name={file.name} />
+        <span className="tree-name">{displayName(file.name)}</span>
       </button>
       <button type="button" className="tree-more" aria-label={`${file.name} 메뉴`} onClick={(e) => onFileMenu(e, file)}>⋯</button>
     </div>
