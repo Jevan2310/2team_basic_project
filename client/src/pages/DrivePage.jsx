@@ -407,7 +407,9 @@ export default function DrivePage({ trash = false }) {
   );
 
   return (
-    <div className={`drive-layout ${drawer || !hasTabs ? 'show-explorer' : ''}`}>
+    // 좁은 화면: 연 파일이 없으면 탐색기가 화면 전체(show-explorer), 파일을 연 채 ☰ 로 열면 왼쪽 서랍(drawer-open, 바깥을 누르면 닫힘)
+    <div className={`drive-layout ${!hasTabs ? 'show-explorer' : ''} ${drawer && hasTabs ? 'drawer-open' : ''}`}>
+      {drawer && hasTabs && <div className="drive-drawer-backdrop" onClick={() => setDrawer(false)} aria-hidden="true" />}
       <aside className="drive-sidebar" style={{ width: sidebarWidth }} aria-label="탐색기">
         <div className="explorer-header">
           {/* 제목을 누르면 맨 위로 (폴더 선택 해제 → 관리자는 맨 위에 새 폴더) */}
@@ -423,11 +425,6 @@ export default function DrivePage({ trash = false }) {
             <button type="button" title="더 보기" aria-label="더 보기" aria-haspopup="menu" onClick={(e) => openHeaderMenu(e, 'more')}>
               <Glyph name="more" size={20} />
             </button>
-            {hasTabs && (
-              <button type="button" className="only-sm" aria-label="탐색기 닫기" onClick={() => setDrawer(false)}>
-                <Glyph name="close" size={18} />
-              </button>
-            )}
           </div>
         </div>
 
