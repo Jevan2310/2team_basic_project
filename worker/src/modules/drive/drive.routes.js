@@ -9,7 +9,7 @@ import { signDownload, verifyDownload, LINK_SECONDS } from './downloadLink.js';
 import contentRoutes from './content.routes.js'; // [편집기 시험판 A]
 import { scheduleIndexSync } from '../bot/indexer.js';
 import { isGoogleStored } from './googleKinds.js';
-import { createGoogleFile, openGoogleFile, syncGoogleShares, renameInGoogle, exportGoogleFile, convertToGoogle } from './googleFiles.js';
+import { createGoogleFile, openGoogleFile, syncGoogleShares, renameInGoogle, exportGoogleFile, convertToGoogle, setShareMode } from './googleFiles.js';
 
 // 공유 드라이브 API. 권한 확인은 모두 drive.service → permissions.assertCan 에서 (S1)
 // DriveError(상태 코드 + 문구)는 index.js 의 공통 오류 처리가 그 코드로 답한다
@@ -69,7 +69,7 @@ router.get('/download/:token', async (c) => {
   if (isGoogleStored(file.storedName)) {
     // 구글 문서: 화면 안에서 보기는 구글 편집 화면으로 (여기서는 내용을 주지 않음), 내려받기는 오피스 파일로 바꿔서
     if (inline) return c.json({ message: '구글 문서는 편집기 탭에서 열어 주세요.' }, 400);
-    const res = await exportGoogleFile(file);
+    const res = await exportGoogleFile(user, file);
     waitUntil(drive.logActivity(user.id, 'download', { folderId: file.folderId, fileId: file.id, detail: { name: file.name } }));
     return res;
   }
@@ -192,8 +192,17 @@ router.post('/folders/:id/google', async (c) => {
   return c.json({ file }, 201);
 });
 
-// POST /api/drive/files/:id/google → { url, kind, email, role, owner }  구글 편집 화면 주소 (열 때 공유도 맞춤)
+// POST /api/drive/files/:id/google → { url, kind, email, role, owner, mode, canManage }  구글 편집 화면 주소 (열 때 공유도 맞춤)
 router.post('/files/:id/google', async (c) => c.json(await openGoogleFile(c.get('user'), idParam(c.req.param('id')))));
+
+// PATCH /api/drive/files/:id/google { mode: folder|view|private } → { mode }  공유 방식 (만든 사람만, 관리자는 언제나 편집자)
+router.patch('/files/:id/google', async (c) => {
+  const user = c.get('user');
+  const id = idParam(c.req.param('id'));
+  const result = await setShareMode(user, id, (await body(c)).mode);
+  await drive.logActivity(user.id, 'permission', { fileId: id, detail: { googleShare: result.mode } });
+  return c.json(result);
+});
 
 // POST /api/drive/files/:id/to-google → 201 { file }  워드·엑셀·PPT·CSV 를 구글 문서 사본으로 (같은 폴더, 원본은 그대로)
 router.post('/files/:id/to-google', async (c) => {

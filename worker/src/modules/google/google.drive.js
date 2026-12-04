@@ -104,6 +104,10 @@ export const addPermission = (userId, id, { email, role }) =>
     body: JSON.stringify({ type: 'user', role, emailAddress: email }),
   });
 
+// 공유가 구글에 아직 있는지 (만든 사람이 구글 화면에서 직접 뺐을 수 있음) → { id, role }
+export const getPermission = (userId, id, permissionId) =>
+  callDrive(userId, fileUrl(id, `/permissions/${encodeURIComponent(permissionId)}?fields=id,role`));
+
 export const updatePermission = (userId, id, permissionId, role) =>
   callDrive(userId, fileUrl(id, `/permissions/${encodeURIComponent(permissionId)}?fields=id`), { method: 'PATCH', body: JSON.stringify({ role }) });
 

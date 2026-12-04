@@ -9,6 +9,12 @@ import { connectGoogle, refreshGoogleStatus } from '../google/googleCalendar.js'
 const KIND_LABEL = { document: '구글 문서', spreadsheet: '구글 시트', presentation: '구글 슬라이드' };
 const ROLE_LABEL = { owner: '내가 만든 문서', writer: '편집 가능', reader: '보기만' };
 const CONNECT_CODES = new Set(['google_connect_needed', 'google_reconnect', 'google_not_connected']);
+// 공유 방식 (만든 사람만 바꿈). 관리자는 어떤 방식이든 편집자로 공유됨
+const SHARE_MODES = [
+  { value: 'folder', label: '폴더 권한 따름', hint: '폴더에서 보기 권한 → 보기, 편집 권한 → 편집' },
+  { value: 'view', label: '모두 보기만', hint: '폴더 권한이 있어도 보기만 (관리자는 편집)' },
+  { value: 'private', label: '나만', hint: '다른 사람 공유를 거둠 (관리자는 편집)' },
+];
 
 export default function GoogleDocFrame({ file, token }) {
   const [state, setState] = useState({ loading: true });
@@ -31,6 +37,16 @@ export default function GoogleDocFrame({ file, token }) {
 
   const connect = () => connectGoogle(token, `/drive/${file.folderId}?file=${file.id}`).catch((err) => setNote(err.message));
   const download = () => downloadFile(file, token).catch((err) => setNote(err.message));
+  const changeMode = async (mode) => {
+    setNote('공유를 바꾸는 중…');
+    try {
+      await api(`/drive/files/${file.id}/google`, { method: 'PATCH', token, body: { mode } });
+      setState((prev) => ({ data: { ...prev.data, mode } }));
+      setNote(`공유: ${SHARE_MODES.find((m) => m.value === mode)?.label} (관리자는 언제나 편집)`);
+    } catch (err) {
+      setNote(err.message);
+    }
+  };
 
   if (state.loading) return <p className="muted viewer-message">구글 문서를 여는 중…</p>;
   if (state.error) {
@@ -42,16 +58,16 @@ export default function GoogleDocFrame({ file, token }) {
           <p className="form-error">{state.error}</p>
           {CONNECT_CODES.has(state.code) ? (
             <button type="button" className="primary-button" onClick={connect}>구글 계정 연결하기</button>
-          ) : (
+          ) : state.code ? (
             <button type="button" className="primary-button" onClick={() => setRetry((n) => n + 1)}>다시 시도</button>
-          )}
+          ) : null}
           {note && <p className="form-error">{note}</p>}
         </div>
       </div>
     );
   }
 
-  const { url, kind, email, role, owner } = state.data;
+  const { url, kind, email, role, owner, mode, canManage } = state.data;
   return (
     <div className="file-viewer gdoc-viewer">
       <header className="viewer-header">
@@ -63,6 +79,16 @@ export default function GoogleDocFrame({ file, token }) {
         </span>
         <span className="viewer-status" role="status">{note || '자동 저장 (구글)'}</span>
         <div className="viewer-actions">
+          {canManage && (
+            <label className="gdoc-share" title={SHARE_MODES.find((m) => m.value === mode)?.hint}>
+              공유
+              <select value={mode} onChange={(e) => changeMode(e.target.value)} aria-label="공유 방식">
+                {SHARE_MODES.map((m) => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <a className="button-like" href={url} target="_blank" rel="noreferrer" title="구글에서 새 탭으로 열기">새 탭 ↗</a>
           <button type="button" onClick={download} title="오피스 파일로 내려받기">⬇</button>
         </div>
