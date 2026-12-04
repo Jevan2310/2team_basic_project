@@ -1,7 +1,7 @@
 import { pool, batch } from '../../lib/db.js';
 import { DriveError } from './errors.js';
 import { GOOGLE_KINDS, GOOGLE_PREFIX, isGoogleStored } from './googleKinds.js';
-import { assertCanUpload, cleanFileName, findFile, loadContext, visibleRank } from './drive.service.js';
+import { assertCanUpload, cleanFileName, findFile, loadContext, storage, visibleRank } from './drive.service.js';
 import { rankOf } from './permissions.js';
 import { googleError, hasScope, isConfigured, DRIVE_SCOPE } from '../google/google.oauth.js';
 import { getAccount } from '../google/google.store.js';
@@ -48,6 +48,31 @@ async function asOwner(g, work) {
   }
 }
 
+// 구글 쪽 파일을 TeamTalk 폴더에 "구글 문서 파일"로 넣기 (실패하면 구글에 만든 것은 휴지통으로)
+async function addToFolder(user, folderId, { googleId, kind, fileName }) {
+  const meta = GOOGLE_KINDS[kind];
+  try {
+    await assertCanUpload(user, folderId); // 구글에서 만드는 사이 폴더가 휴지통에 갔거나 권한이 바뀌었을 수 있음
+    const stored = `${GOOGLE_PREFIX}${googleId}`;
+    const results = await batch([
+      ['INSERT INTO files (folder_id, original_name, stored_name, mime_type, size_bytes, uploaded_by) VALUES (?, ?, ?, ?, 0, ?)', [folderId, fileName, stored, meta.mime, user.id]],
+      ['INSERT INTO google_files (file_id, google_id, kind, owner_id) VALUES ((SELECT id FROM files WHERE stored_name = ?), ?, ?, ?)', [stored, googleId, kind, user.id]],
+    ]);
+    return { id: results[0].meta.last_row_id, name: fileName, size: 0, folderId };
+  } catch (err) {
+    await gdrive.trashFile(user.id, googleId).catch(() => {}); // 주인 없는 구글 문서가 남지 않게
+    throw err;
+  }
+}
+
+// 내 구글 계정이 드라이브 권한까지 연결돼 있어야 만들 수 있음
+async function assertCanMake(user) {
+  if (!isConfigured()) throw notConfigured();
+  const account = await getAccount(user.id);
+  if (!account) throw connectNeeded('구글 문서를 만들려면 먼저 구글 계정을 연결해 주세요.');
+  if (!hasScope(account.scope, DRIVE_SCOPE)) throw connectNeeded('구글 계정을 다시 연결하면서 "Google Drive 파일" 권한에 체크해 주세요.');
+}
+
 // ── 만들기 ── POST /api/drive/folders/:id/google { kind, name } → { id, name, size, folderId }
 export async function createGoogleFile(user, folderId, { kind, name }) {
   if (!isConfigured()) throw notConfigured();
@@ -56,25 +81,49 @@ export async function createGoogleFile(user, folderId, { kind, name }) {
   await assertCanUpload(user, folderId);
   const base = cleanFileName(String(name ?? '').replace(/\.(gdoc|gsheet|gslides)$/i, ''));
   const fileName = cleanFileName(`${base}.${meta.ext}`);
-
-  const account = await getAccount(user.id);
-  if (!account) throw connectNeeded('구글 문서를 만들려면 먼저 구글 계정을 연결해 주세요.');
-  if (!hasScope(account.scope, DRIVE_SCOPE)) throw connectNeeded('구글 계정을 다시 연결하면서 "Google Drive 파일" 권한에 체크해 주세요.');
-
+  await assertCanMake(user);
   const created = await gdrive.createFile(user.id, { name: base, mimeType: meta.mime });
-  try {
-    await assertCanUpload(user, folderId); // 구글에서 만드는 사이 폴더가 휴지통에 갔거나 권한이 바뀌었을 수 있음
-    const stored = `${GOOGLE_PREFIX}${created.id}`;
-    const results = await batch([
-      ['INSERT INTO files (folder_id, original_name, stored_name, mime_type, size_bytes, uploaded_by) VALUES (?, ?, ?, ?, 0, ?)', [folderId, fileName, stored, meta.mime, user.id]],
-      ['INSERT INTO google_files (file_id, google_id, kind, owner_id) VALUES ((SELECT id FROM files WHERE stored_name = ?), ?, ?, ?)', [stored, created.id, kind, user.id]],
-    ]);
-    return { id: results[0].meta.last_row_id, name: fileName, size: 0, folderId };
-  } catch (err) {
-    // TeamTalk 에 못 넣었으면 구글에 만든 빈 문서도 휴지통으로 (주인 없는 문서가 남지 않게)
-    await gdrive.trashFile(user.id, created.id).catch(() => {});
-    throw err;
+  return addToFolder(user, folderId, { googleId: created.id, kind, fileName });
+}
+
+// ── 오피스 파일 → 구글 사본 ── POST /api/drive/files/:id/to-google → { file }
+// 워드·엑셀·PPT(·CSV)를 구글 문서·시트·슬라이드로 바꾼 "사본"을 같은 폴더에 만든다 (원본은 그대로)
+// → 편집기에서 보기만 되던 워드·PPT 도 구글 화면에서 여러 명이 같이 고칠 수 있음
+const CONVERTIBLE = {
+  docx: 'document',
+  xlsx: 'spreadsheet',
+  csv: 'spreadsheet',
+  pptx: 'presentation',
+};
+const MAX_CONVERT_MB = 20; // 구글 변환이 잘 되는 크기 + Worker 메모리 여유
+
+export const convertibleKind = (name) => CONVERTIBLE[/\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? ''] ?? null;
+
+// 같은 폴더에 같은 이름이 있으면 "이름 (2).gdoc" 처럼 (같은 파일을 두 번 바꿔도 구분되게)
+async function freeName(folderId, base, ext) {
+  const [rows] = await pool.query('SELECT original_name AS name FROM files WHERE folder_id = ? AND deleted_at IS NULL', [folderId]);
+  const taken = new Set(rows.map((r) => r.name.toLowerCase()));
+  for (let i = 1; i < 100; i += 1) {
+    const name = cleanFileName(i === 1 ? `${base}.${ext}` : `${base} (${i}).${ext}`);
+    if (!taken.has(name.toLowerCase())) return name;
   }
+  return cleanFileName(`${base} ${Date.now()}.${ext}`);
+}
+
+export async function convertToGoogle(user, fileId) {
+  const file = await findFile(user, fileId, 'view'); // 볼 수 있으면 사본을 만들 수 있음 (넣을 폴더 편집 권한은 아래에서)
+  const kind = convertibleKind(file.name);
+  if (!kind || isGoogleStored(file.storedName)) throw new DriveError(400, '워드·엑셀·PPT·CSV 파일만 구글 문서로 바꿀 수 있어요.');
+  await assertCanUpload(user, file.folderId);
+  await assertCanMake(user);
+  if (file.size > MAX_CONVERT_MB * 1024 * 1024) throw new DriveError(413, `${MAX_CONVERT_MB}MB 넘는 파일은 구글 문서로 바꿀 수 없어요.`);
+
+  const obj = await storage().get(file.storedName);
+  if (!obj) throw new DriveError(404, '파일 내용이 서버에 없어요. 관리자에게 알려 주세요.');
+  const base = file.name.replace(/\.[^.]+$/, '');
+  const meta = GOOGLE_KINDS[kind];
+  const created = await gdrive.uploadAndConvert(user.id, { name: base, mimeType: meta.mime, body: await obj.arrayBuffer(), sourceType: obj.httpMetadata?.contentType || file.mimeType });
+  return addToFolder(user, file.folderId, { googleId: created.id, kind, fileName: await freeName(file.folderId, base, meta.ext) });
 }
 
 // ── 열기 ── POST /api/drive/files/:id/google → { url, kind, email, role, owner }

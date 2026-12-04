@@ -355,7 +355,12 @@ export default function DrivePage({ trash = false }) {
       );
     }
     const canEdit = found ? rankOf(data.myLevel) >= 2 : dirtyTab; // 모를 때: 고치던 중이면 편집 상태 유지
-    return <FileViewer key={file.id} file={file} canEdit={canEdit} token={token} focused={focused} visible={visible} onDirtyChange={onDirtyChange} gone={Boolean(data && !found)} />;
+    // onOpenFile: 편집기에서 새 파일을 만들었을 때 (예: 워드 → 구글 문서 사본) 목록을 새로 받고 그 파일을 탭으로
+    const onOpenFile = (made) => {
+      reload();
+      openFile(made);
+    };
+    return <FileViewer key={file.id} file={file} canEdit={canEdit} token={token} focused={focused} visible={visible} onDirtyChange={onDirtyChange} gone={Boolean(data && !found)} onOpenFile={onOpenFile} />;
   };
 
   // ── 왼쪽 칸 너비 조절 ──

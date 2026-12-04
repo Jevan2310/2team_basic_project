@@ -3,6 +3,7 @@ import { indexFile } from '../bot/botIndex.js';
 import { api } from '../lib/api.js';
 import { downloadFile, fileIcon, formatDate, formatSize } from '../lib/drive.js';
 import { editorFor } from './registry.js';
+import { useGoogleStatus } from '../google/googleCalendar.js';
 import { SAVE, isSaveKey } from './shortcuts.js';
 import './editors.css';
 
@@ -28,7 +29,7 @@ export default function FileViewer(props) {
 const fileMeta = (file) => [formatSize(file.size), formatDate(file.updatedAt), file.uploadedBy?.nickname].filter(Boolean).join(' · ');
 
 // gone: 이 파일이 원래 폴더 목록에서 사라짐 (옮겨졌거나 지워졌거나 권한이 바뀜) — 고치던 중이면 내용을 지키려고 편집기는 그대로 둠
-function EditorHost({ file, editor, canEdit, token, focused, visible, onDirtyChange, gone }) {
+function EditorHost({ file, editor, canEdit, token, focused, visible, onDirtyChange, gone, onOpenFile }) {
   const [blob, setBlob] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [loadKey, setLoadKey] = useState(0); // 바꾸면 내용을 다시 받아 편집기를 새로 그림
@@ -180,6 +181,7 @@ function EditorHost({ file, editor, canEdit, token, focused, visible, onDirtyCha
               저장
             </button>
           )}
+          {canEdit && onOpenFile && <GoogleCopyButton file={file} token={token} onDone={onOpenFile} onStatus={setStatus} />}
           <button type="button" onClick={() => downloadFile(file, token).catch((err) => setStatus(err.message))} title="내려받기">⬇</button>
         </div>
       </header>
@@ -216,6 +218,35 @@ function EditorHost({ file, editor, canEdit, token, focused, visible, onDirtyCha
         {saving && <div className="saving-shield" aria-hidden="true" />}
       </div>
     </div>
+  );
+}
+
+// 워드·엑셀·PPT·CSV → 구글 문서 사본 만들기 (같은 폴더, 원본은 그대로) → 만든 사본을 새 탭으로
+// 구글 연동이 켜져 있고 내 구글 계정을 드라이브 권한까지 연결했을 때만 보임
+const CONVERT_LABEL = { docx: '구글 문서', xlsx: '구글 시트', csv: '구글 시트', pptx: '구글 슬라이드' };
+function GoogleCopyButton({ file, token, onDone, onStatus }) {
+  const google = useGoogleStatus();
+  const [busy, setBusy] = useState(false);
+  const ext = (/\.([^.]+)$/.exec(file.name)?.[1] ?? '').toLowerCase();
+  const label = CONVERT_LABEL[ext];
+  if (!label || !google?.account?.drive) return null;
+  const run = async () => {
+    setBusy(true);
+    onStatus(`${label} 사본을 만드는 중…`);
+    try {
+      const { file: made } = await api(`/drive/files/${file.id}/to-google`, { method: 'POST', token });
+      onStatus(`"${made.name}" 사본을 만들었어요.`);
+      onDone({ ...made, folderId: made.folderId, updatedAt: new Date().toISOString() });
+    } catch (err) {
+      onStatus(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button type="button" onClick={run} disabled={busy} title={`${label}로 바꾼 사본을 같은 폴더에 만들어 여러 명이 같이 편집 (원본은 그대로)`}>
+      {busy ? '바꾸는 중…' : `${label}로 편집`}
+    </button>
   );
 }
 

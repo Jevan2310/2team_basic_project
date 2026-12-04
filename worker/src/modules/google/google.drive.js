@@ -13,7 +13,7 @@ async function callDrive(userId, url, init = {}, { raw = false, retried = false 
   try {
     res = await fetch(url, {
       ...init,
-      headers: { Authorization: `Bearer ${token}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { Authorization: `Bearer ${token}`, ...(init.body ? { 'Content-Type': init.contentType ?? 'application/json' } : {}) },
       signal: AbortSignal.timeout(15_000),
     });
   } catch {
@@ -48,6 +48,18 @@ const fileUrl = (id, suffix = '') => `${FILES_URL}/${encodeURIComponent(id)}${su
 // 빈 구글 문서·시트·슬라이드 만들기 (만든 사람의 내 드라이브 맨 위) → { id, name }
 export const createFile = (userId, { name, mimeType }) =>
   callDrive(userId, `${FILES_URL}?fields=id,name`, { method: 'POST', body: JSON.stringify({ name, mimeType }) });
+
+// 파일을 올리면서 구글 문서 형식으로 바꾸기 (워드 → 구글 문서 등). 본문은 multipart/related: 정보(JSON) + 내용
+export function uploadAndConvert(userId, { name, mimeType, body, sourceType }) {
+  const boundary = `teamtalk${crypto.randomUUID().replace(/-/g, '')}`;
+  const head = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, mimeType })}\r\n--${boundary}\r\nContent-Type: ${sourceType || 'application/octet-stream'}\r\n\r\n`;
+  const blob = new Blob([head, body, `\r\n--${boundary}--`]);
+  return callDrive(userId, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name', {
+    method: 'POST',
+    body: blob,
+    contentType: `multipart/related; boundary=${boundary}`,
+  });
+}
 
 // 구글 휴지통으로 (30일 동안 구글에서 되살릴 수 있음)
 export const trashFile = (userId, id) => callDrive(userId, fileUrl(id, '?fields=id'), { method: 'PATCH', body: JSON.stringify({ trashed: true }) });

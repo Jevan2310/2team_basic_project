@@ -177,6 +177,7 @@
 | 요청 | 하는 일 | 응답 |
 |---|---|---|
 | `POST /api/drive/folders/:id/google` | 만들기 `{ kind: 'document'·'spreadsheet'·'presentation', name }` (그 폴더 편집 권한 + 내 구글 드라이브 권한) | `201 { file: { id, name('….gdoc'·'.gsheet'·'.gslides'), size: 0, folderId } }` |
+| `POST /api/drive/files/:id/to-google` | 워드·엑셀·PPT·CSV → 구글 문서·시트·슬라이드 **사본**을 같은 폴더에 (원본은 그대로, 20MB까지, 그 폴더 편집 권한 + 내 구글 드라이브 권한). 같은 이름이 있으면 "이름 (2)" | `201 { file }` |
 | `POST /api/drive/files/:id/google` | 열기: 내 TeamTalk 권한대로 내 구글 계정에 공유를 맞추고 편집 주소를 줌 (보기 권한) | `{ url, kind, email, role: 'owner'·'writer'·'reader', owner }` |
 
 - 파일은 **만든 사람의 구글 드라이브**에 있어요. TeamTalk `files` 표에는 이름·폴더만 (`stored_name = 'google:<구글 id>'`, R2 없음), 구글 쪽 정보는 `google_files`, 준 공유는 `google_file_shares` (DB 0004)

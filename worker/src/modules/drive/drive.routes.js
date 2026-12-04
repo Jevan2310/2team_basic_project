@@ -9,7 +9,7 @@ import { signDownload, verifyDownload, LINK_SECONDS } from './downloadLink.js';
 import contentRoutes from './content.routes.js'; // [편집기 시험판 A]
 import { scheduleIndexSync } from '../bot/indexer.js';
 import { isGoogleStored } from './googleKinds.js';
-import { createGoogleFile, openGoogleFile, syncGoogleShares, renameInGoogle, exportGoogleFile } from './googleFiles.js';
+import { createGoogleFile, openGoogleFile, syncGoogleShares, renameInGoogle, exportGoogleFile, convertToGoogle } from './googleFiles.js';
 
 // 공유 드라이브 API. 권한 확인은 모두 drive.service → permissions.assertCan 에서 (S1)
 // DriveError(상태 코드 + 문구)는 index.js 의 공통 오류 처리가 그 코드로 답한다
@@ -194,6 +194,16 @@ router.post('/folders/:id/google', async (c) => {
 
 // POST /api/drive/files/:id/google → { url, kind, email, role, owner }  구글 편집 화면 주소 (열 때 공유도 맞춤)
 router.post('/files/:id/google', async (c) => c.json(await openGoogleFile(c.get('user'), idParam(c.req.param('id')))));
+
+// POST /api/drive/files/:id/to-google → 201 { file }  워드·엑셀·PPT·CSV 를 구글 문서 사본으로 (같은 폴더, 원본은 그대로)
+router.post('/files/:id/to-google', async (c) => {
+  const user = c.get('user');
+  const file = await convertToGoogle(user, idParam(c.req.param('id')));
+  await drive.logActivity(user.id, 'upload', { folderId: file.folderId, fileId: file.id, detail: { name: file.name, size: 0 } });
+  changed();
+  waitUntil(notifyFileAdded(user, file.folderId, [file]));
+  return c.json({ file }, 201);
+});
 
 // GET /api/drive/files/:id → { file }  (채팅 파일 카드, 보는 사람 권한)
 router.get('/files/:id', async (c) => c.json({ file: await drive.fileCard(c.get('user'), idParam(c.req.param('id'))) }));
