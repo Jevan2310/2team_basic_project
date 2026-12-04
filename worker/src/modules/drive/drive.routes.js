@@ -9,7 +9,7 @@ import { signDownload, verifyDownload, LINK_SECONDS } from './downloadLink.js';
 import contentRoutes from './content.routes.js'; // [편집기 시험판 A]
 import { scheduleIndexSync } from '../bot/indexer.js';
 import { isGoogleStored } from './googleKinds.js';
-import { createGoogleFile, openGoogleFile, syncGoogleShares, renameInGoogle, exportGoogleFile, convertToGoogle, setShareMode } from './googleFiles.js';
+import { createGoogleFile, openGoogleFile, syncGoogleShares, renameInGoogle, exportGoogleFile, convertToGoogle, setShareMode, listShares, addShare, updateShare, removeShare } from './googleFiles.js';
 
 // 공유 드라이브 API. 권한 확인은 모두 drive.service → permissions.assertCan 에서 (S1)
 // DriveError(상태 코드 + 문구)는 index.js 의 공통 오류 처리가 그 코드로 답한다
@@ -212,6 +212,40 @@ router.post('/files/:id/to-google', async (c) => {
   changed();
   waitUntil(notifyFileAdded(user, file.folderId, [file]));
   return c.json({ file }, 201);
+});
+
+// 구글 문서 공유 관리 (만든 사람만): 목록 · 직접 추가 · 직접 추가한 것 바꾸기/빼기 (팀원 공유는 공유 방식으로 자동)
+//   GET    /files/:id/google/shares                 → { mode, shares: [{ id, kind: owner|teamtalk|direct, type, role, email, name, teamtalkName }] }
+//   POST   /files/:id/google/shares { email, role: reader|commenter|writer, notify } → 201 { id }
+//   PATCH  /files/:id/google/shares/:pid { role }   DELETE /files/:id/google/shares/:pid
+const permParam = (c) => {
+  const pid = c.req.param('pid');
+  if (!/^[\w-]{1,100}$/.test(pid)) throw new drive.DriveError(404, '그 공유를 찾을 수 없어요.');
+  return pid;
+};
+router.get('/files/:id/google/shares', async (c) => c.json(await listShares(c.get('user'), idParam(c.req.param('id')))));
+router.post('/files/:id/google/shares', async (c) => {
+  const user = c.get('user');
+  const id = idParam(c.req.param('id'));
+  const b = await body(c);
+  const result = await addShare(user, id, b);
+  await drive.logActivity(user.id, 'permission', { fileId: id, detail: { googleShareAdd: String(b.email ?? '').trim().toLowerCase(), role: b.role } });
+  return c.json(result, 201);
+});
+router.patch('/files/:id/google/shares/:pid', async (c) => {
+  const user = c.get('user');
+  const id = idParam(c.req.param('id'));
+  const role = (await body(c)).role;
+  const result = await updateShare(user, id, permParam(c), { role });
+  await drive.logActivity(user.id, 'permission', { fileId: id, detail: { googleShareRole: role } });
+  return c.json(result);
+});
+router.delete('/files/:id/google/shares/:pid', async (c) => {
+  const user = c.get('user');
+  const id = idParam(c.req.param('id'));
+  const result = await removeShare(user, id, permParam(c));
+  await drive.logActivity(user.id, 'permission', { fileId: id, detail: { googleShareRemove: true } });
+  return c.json(result);
 });
 
 // GET /api/drive/files/:id → { file }  (채팅 파일 카드, 보는 사람 권한)

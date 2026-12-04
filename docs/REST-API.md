@@ -179,11 +179,16 @@
 | `POST /api/drive/folders/:id/google` | 만들기 `{ kind: 'document'·'spreadsheet'·'presentation', name }` (그 폴더 편집 권한 + 내 구글 드라이브 권한) | `201 { file: { id, name('….gdoc'·'.gsheet'·'.gslides'), size: 0, folderId } }` |
 | `POST /api/drive/files/:id/to-google` | 워드·엑셀·PPT·CSV → 구글 문서·시트·슬라이드 **사본**을 같은 폴더에 (원본은 그대로, 20MB까지, 그 폴더 편집 권한 + 내 구글 드라이브 권한). 같은 이름이 있으면 "이름 (2)" | `201 { file }` |
 | `POST /api/drive/files/:id/google` | 열기: 내 권한·공유 방식대로 내 구글 계정에 공유를 맞추고 편집 주소를 줌 (보기 권한). 이미 준 공유가 구글에 실제로 남아 있는지도 확인 | `{ url, kind, email, role: 'owner'·'writer'·'reader', owner, mode, canManage }` |
+| `GET /api/drive/files/:id/google/shares` | 공유 관리: 구글 공유 목록 (만든 사람만) | `{ mode, shares: [{ id, kind: 'owner'·'teamtalk'·'direct', type, role, email, name, teamtalkName }] }` |
+| `POST /api/drive/files/:id/google/shares` | 팀 밖 사람 직접 추가 `{ email, role: 'reader'·'commenter'·'writer', notify }` (만든 사람만, TeamTalk 팀원 구글 계정은 409) | `201 { id }` |
+| `PATCH·DELETE /api/drive/files/:id/google/shares/:pid` | 직접 추가한 공유만 권한 바꾸기 `{ role }`·빼기 (주인·팀원 자동 공유는 400) | `{ ok: true }` |
 | `PATCH /api/drive/files/:id/google` | 공유 방식 `{ mode: 'folder'·'view'·'private' }` (만든 사람만). 바꾸면 이미 준 공유도 바로 맞춤 | `{ mode }` |
 
 - 파일은 **만든 사람의 구글 드라이브 → `TeamTalk` 폴더**에 있어요 (없으면 처음 만들 때 생김, 지웠으면 새로 만듦). 공유는 TeamTalk 이 열 때 알아서 넣어 줘서 구글 드라이브에 가서 할 필요 없어요. TeamTalk `files` 표에는 이름·폴더만 (`stored_name = 'google:<구글 id>'`, R2 없음), 구글 쪽 정보는 `google_files`, 준 공유는 `google_file_shares` (DB 0004)
 - 공유 방식은 **만든 사람이** 정해요: `folder` 폴더 권한 따름 (기본 — 보기 → 구글 뷰어 `reader`, 편집·관리 → 편집자 `writer`) / `view` 모두 보기만 / `private` 나만
 - **관리자(role=admin)는 공유 방식과 상관없이 언제나 편집자**로 공유돼요. 어떤 방식이든 TeamTalk 폴더를 못 보는 사람에게는 공유하지 않아요 (좁히기만 되고 넓히기는 안 됨)
+- 구글 편집 화면 안의 "공유" 버튼은 TeamTalk 안(iframe)에서는 눌리지 않아요 → 탭 위 **"공유 관리"** 창에서 대신 해요 (팀원 공유 방식 + 팀 밖 사람 직접 추가)
+- "나만"은 팀원 자동 공유만 거둬요 (직접 추가한 팀 밖 사람은 그대로)
 - "나만" 문서는 다른 사람이 열거나 내려받으면 403. 알림 메일은 보내지 않아요
 - 폴더 권한 바꾸기·옮기기·휴지통 뒤에 준 공유를 다시 맞춰요 (권한이 없어졌으면 거둠, 등급이 바뀌었으면 고침). 늘어난 권한은 그 사람이 열 때 맞춰요
 - 이름 바꾸기는 구글 쪽 이름도 바꾸고, 끝(`.gdoc` 등)은 그대로 둬요. 보통 파일을 `.gdoc` 등으로 올리거나 이름을 바꿀 수는 없어요

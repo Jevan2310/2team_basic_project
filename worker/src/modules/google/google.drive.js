@@ -97,12 +97,17 @@ export const trashFile = (userId, id) => callDrive(userId, fileUrl(id, '?fields=
 
 export const renameFile = (userId, id, name) => callDrive(userId, fileUrl(id, '?fields=id'), { method: 'PATCH', body: JSON.stringify({ name }) });
 
-// 공유: 그 사람 구글 계정에 권한 주기. 알림 메일은 보내지 않음 (TeamTalk 안에서 열기 때문) → { id }
-export const addPermission = (userId, id, { email, role }) =>
-  callDrive(userId, fileUrl(id, '/permissions?sendNotificationEmail=false&fields=id'), {
+// 공유: 그 사람 구글 계정에 권한 주기 → { id }
+// 알림 메일: 팀원 자동 공유는 보내지 않음 (TeamTalk 안에서 열기 때문), "공유 관리"에서 직접 추가할 때는 고를 수 있음
+export const addPermission = (userId, id, { email, role, notify = false }) =>
+  callDrive(userId, fileUrl(id, `/permissions?sendNotificationEmail=${notify ? 'true' : 'false'}&fields=id`), {
     method: 'POST',
     body: JSON.stringify({ type: 'user', role, emailAddress: email }),
   });
+
+// 이 문서의 구글 공유 목록 (주인 포함) → [{ id, type, role, emailAddress, displayName }]
+export const listPermissions = async (userId, id) =>
+  (await callDrive(userId, fileUrl(id, '/permissions?fields=permissions(id,type,role,emailAddress,displayName)&pageSize=100'))).permissions ?? [];
 
 // 공유가 구글에 아직 있는지 (만든 사람이 구글 화면에서 직접 뺐을 수 있음) → { id, role }
 export const getPermission = (userId, id, permissionId) =>

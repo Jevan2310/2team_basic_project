@@ -202,6 +202,93 @@ export async function setShareMode(user, fileId, mode) {
   return { mode };
 }
 
+// ── 공유 관리 (만든 사람만) ── 구글 공유 목록 보기 · 직접 추가(외부 사람 등) · 직접 추가한 것 바꾸기/빼기
+// 종류: owner 주인 / teamtalk TeamTalk 이 권한대로 자동 관리(여기서 못 바꿈 → 공유 방식으로) / direct 직접 추가
+const DIRECT_ROLES = ['reader', 'commenter', 'writer'];
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function ownedGoogleFile(user, fileId) {
+  if (!isConfigured()) throw notConfigured();
+  const file = await findFile(user, fileId, 'view');
+  if (!isGoogleStored(file.storedName)) throw new DriveError(400, '구글 문서 파일이 아니에요.');
+  const g = await googleRow(fileId);
+  if (!g) throw new DriveError(404, '구글 문서 정보를 찾을 수 없어요.');
+  if (g.ownerId !== user.id) throw new DriveError(403, '공유 관리는 이 문서를 만든 사람만 할 수 있어요.');
+  return g;
+}
+
+// TeamTalk 이 자동으로 준 공유 (permission id → 그 사람 이름)
+async function managedShares(fileId) {
+  const [rows] = await pool.query(
+    `SELECT s.permission_id AS permissionId, s.google_email AS email, u.nickname FROM google_file_shares s JOIN users u ON u.id = s.user_id WHERE s.file_id = ?`,
+    [fileId],
+  );
+  return new Map(rows.map((r) => [r.permissionId, r]));
+}
+
+// GET /files/:id/google/shares → { mode, shares: [{ id, kind, role, email, name, teamtalkName }] }
+export async function listShares(user, fileId) {
+  const g = await ownedGoogleFile(user, fileId);
+  const [perms, managed] = await Promise.all([asOwner(g, (ownerId) => gdrive.listPermissions(ownerId, g.googleId)), managedShares(fileId)]);
+  const order = { owner: 0, teamtalk: 1, direct: 2 };
+  const shares = perms
+    .map((p) => {
+      const m = managed.get(p.id);
+      const kind = p.role === 'owner' ? 'owner' : m ? 'teamtalk' : 'direct';
+      return {
+        id: p.id,
+        kind,
+        type: p.type, // user / group / domain / anyone(링크가 있는 모든 사람)
+        role: p.role,
+        email: p.emailAddress ?? null,
+        name: p.displayName ?? null,
+        teamtalkName: m?.nickname ?? null,
+      };
+    })
+    .sort((a, b) => order[a.kind] - order[b.kind] || String(a.email ?? '').localeCompare(String(b.email ?? '')));
+  return { mode: g.shareMode, shares };
+}
+
+// POST /files/:id/google/shares { email, role, notify } → { id }
+// TeamTalk 팀원(구글 계정을 연결한 사람)은 여기서 추가하지 않음 → 권한·공유 방식대로 자동이라 섞이면 헷갈림
+export async function addShare(user, fileId, { email, role, notify }) {
+  const g = await ownedGoogleFile(user, fileId);
+  const clean = String(email ?? '').trim().toLowerCase();
+  if (!EMAIL_RE.test(clean) || clean.length > 254) throw new DriveError(400, '이메일 주소를 확인해 주세요.');
+  if (!DIRECT_ROLES.includes(role)) throw new DriveError(400, '권한은 보기·댓글·편집 중 하나예요.');
+  const [[member]] = await pool.query(
+    'SELECT u.nickname FROM google_accounts a JOIN users u ON u.id = a.user_id WHERE lower(a.google_email) = ?',
+    [clean],
+  );
+  if (member) throw new DriveError(409, `${member.nickname}님은 TeamTalk 팀원이라 폴더 권한·공유 방식대로 자동 공유돼요. 여기서는 팀 밖 사람을 추가해 주세요.`);
+  const created = await asOwner(g, (ownerId) => gdrive.addPermission(ownerId, g.googleId, { email: clean, role, notify: Boolean(notify) }));
+  return { id: created.id };
+}
+
+// PATCH /files/:id/google/shares/:permissionId { role } · DELETE  — 직접 추가한 공유만
+async function assertDirect(g, fileId, permissionId) {
+  const perms = await asOwner(g, (ownerId) => gdrive.listPermissions(ownerId, g.googleId));
+  const p = perms.find((x) => x.id === permissionId);
+  if (!p) throw new DriveError(404, '그 공유를 찾을 수 없어요. 이미 빠졌을 수 있어요.');
+  if (p.role === 'owner') throw new DriveError(400, '주인은 바꿀 수 없어요.');
+  if ((await managedShares(fileId)).has(permissionId)) throw new DriveError(400, '팀원 공유는 TeamTalk 이 자동으로 관리해요. 위의 공유 방식으로 바꿔 주세요.');
+}
+
+export async function updateShare(user, fileId, permissionId, { role }) {
+  const g = await ownedGoogleFile(user, fileId);
+  if (!DIRECT_ROLES.includes(role)) throw new DriveError(400, '권한은 보기·댓글·편집 중 하나예요.');
+  await assertDirect(g, fileId, permissionId);
+  await asOwner(g, (ownerId) => gdrive.updatePermission(ownerId, g.googleId, permissionId, role));
+  return { ok: true };
+}
+
+export async function removeShare(user, fileId, permissionId) {
+  const g = await ownedGoogleFile(user, fileId);
+  await assertDirect(g, fileId, permissionId);
+  await asOwner(g, (ownerId) => gdrive.removePermission(ownerId, g.googleId, permissionId));
+  return { ok: true };
+}
+
 // ── 공유 맞추기 ── 폴더 권한·옮기기·휴지통 뒤에 (응답 뒤 waitUntil 로), 공유 방식을 바꾼 뒤에 (그 파일만)
 // 준 공유마다 지금 권한·공유 방식으로 다시 계산: 줄 게 없어졌으면 거두고, 등급이 바뀌었으면 고침
 // (늘어난 권한은 그 사람이 열 때 openGoogleFile 이 맞춤)

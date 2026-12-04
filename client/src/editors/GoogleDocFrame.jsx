@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
 import { downloadFile } from '../lib/drive.js';
 import { connectGoogle, refreshGoogleStatus } from '../google/googleCalendar.js';
+import GoogleShareDialog from './GoogleShareDialog.jsx';
+import { SHARE_MODES } from './googleShare.js';
 
 // 구글 문서·시트·슬라이드 탭: 서버에 "열기"를 물어(그때 내 구글 계정에 공유도 맞춰 줌) 받은 구글 편집 주소를 탭 안에 띄운다
 // - 저장은 구글이 자동으로 (TeamTalk 저장 버튼 없음), 여러 사람이 같이 고치면 구글 화면에서 실시간으로 보임
@@ -9,17 +11,12 @@ import { connectGoogle, refreshGoogleStatus } from '../google/googleCalendar.js'
 const KIND_LABEL = { document: '구글 문서', spreadsheet: '구글 시트', presentation: '구글 슬라이드' };
 const ROLE_LABEL = { owner: '내가 만든 문서', writer: '편집 가능', reader: '보기만' };
 const CONNECT_CODES = new Set(['google_connect_needed', 'google_reconnect', 'google_not_connected']);
-// 공유 방식 (만든 사람만 바꿈). 관리자는 어떤 방식이든 편집자로 공유됨
-const SHARE_MODES = [
-  { value: 'folder', label: '폴더 권한 따름', hint: '폴더에서 보기 권한 → 보기, 편집 권한 → 편집' },
-  { value: 'view', label: '모두 보기만', hint: '폴더 권한이 있어도 보기만 (관리자는 편집)' },
-  { value: 'private', label: '나만', hint: '다른 사람 공유를 거둠 (관리자는 편집)' },
-];
 
 export default function GoogleDocFrame({ file, token }) {
   const [state, setState] = useState({ loading: true });
   const [retry, setRetry] = useState(0);
   const [note, setNote] = useState('');
+  const [sharing, setSharing] = useState(false); // 공유 관리 창 (구글 화면 안의 공유 버튼은 TeamTalk 안에서 막혀 있어서 대신)
 
   useEffect(() => {
     let alive = true;
@@ -37,16 +34,7 @@ export default function GoogleDocFrame({ file, token }) {
 
   const connect = () => connectGoogle(token, `/drive/${file.folderId}?file=${file.id}`).catch((err) => setNote(err.message));
   const download = () => downloadFile(file, token).catch((err) => setNote(err.message));
-  const changeMode = async (mode) => {
-    setNote('공유를 바꾸는 중…');
-    try {
-      await api(`/drive/files/${file.id}/google`, { method: 'PATCH', token, body: { mode } });
-      setState((prev) => ({ data: { ...prev.data, mode } }));
-      setNote(`공유: ${SHARE_MODES.find((m) => m.value === mode)?.label} (관리자는 언제나 편집)`);
-    } catch (err) {
-      setNote(err.message);
-    }
-  };
+  const onModeChange = (mode) => setState((prev) => ({ data: { ...prev.data, mode } }));
 
   if (state.loading) return <p className="muted viewer-message">구글 문서를 여는 중…</p>;
   if (state.error) {
@@ -80,14 +68,9 @@ export default function GoogleDocFrame({ file, token }) {
         <span className="viewer-status" role="status">{note || '자동 저장 (구글)'}</span>
         <div className="viewer-actions">
           {canManage && (
-            <label className="gdoc-share" title={SHARE_MODES.find((m) => m.value === mode)?.hint}>
-              공유
-              <select value={mode} onChange={(e) => changeMode(e.target.value)} aria-label="공유 방식">
-                {SHARE_MODES.map((m) => (
-                  <option key={m.value} value={m.value}>{m.label}</option>
-                ))}
-              </select>
-            </label>
+            <button type="button" className="primary" onClick={() => setSharing(true)} title="팀원 공유 방식 · 팀 밖 사람 추가">
+              공유 · {SHARE_MODES.find((m) => m.value === mode)?.label}
+            </button>
           )}
           <a className="button-like" href={url} target="_blank" rel="noreferrer" title="구글에서 새 탭으로 열기">새 탭 ↗</a>
           <button type="button" onClick={download} title="오피스 파일로 내려받기">⬇</button>
@@ -100,6 +83,7 @@ export default function GoogleDocFrame({ file, token }) {
       <div className="viewer-body">
         <iframe className="gdoc-frame" src={url} title={file.name} allow="clipboard-read; clipboard-write" />
       </div>
+      {sharing && <GoogleShareDialog file={file} token={token} mode={mode} onModeChange={onModeChange} onClose={() => setSharing(false)} />}
     </div>
   );
 }
