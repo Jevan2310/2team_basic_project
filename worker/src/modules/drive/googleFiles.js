@@ -338,7 +338,7 @@ export async function googleRowsOf(fileId) {
 }
 
 // ── 구글 → TeamTalk ── 구글에서 지우거나 휴지통에 넣은 문서(폴더째 포함)를 TeamTalk 에도 맞춤
-// Cloudflare 예약 실행(하루 한 번 새벽 3시, index.js scheduled)과 관리자 "지금 맞추기"가 부른다
+// Cloudflare 예약 실행(2시간마다, index.js scheduled)과 관리자 "지금 맞추기"가 부른다
 //   구글 휴지통 / 영구 삭제 → TeamTalk 휴지통 (영구 삭제는 TeamTalk 사람이 휴지통에서 직접 — 누가 지웠는지 보이게)
 //   구글 휴지통에서 복원 → TeamTalk 에서도 복원. 단 "구글 때문에" TeamTalk 휴지통에 들어간 파일만
 //     (TeamTalk 에서 직접 지웠는데 구글에 못 전했으면 — 예: 만든 사람 구글 연결이 끊김 — 되살리면 안 되니까)

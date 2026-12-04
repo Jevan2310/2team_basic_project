@@ -41,8 +41,8 @@
     "R2_MAX_WRITES_PER_DAY": "25000"
   },
 
-  // 예약 실행: 하루 한 번 새벽 3시(한국 시간, cron 은 UTC 라 18시)에 구글에서 지우거나 되살린 구글 문서를 TeamTalk 드라이브에 맞춤 (src/index.js scheduled)
-  "triggers": { "crons": ["0 18 * * *"] },
+  // 예약 실행: 2시간마다(정각, 하루 12번) 구글에서 지우거나 되살린 구글 문서를 TeamTalk 드라이브에 맞춤 (src/index.js scheduled)
+  "triggers": { "crons": ["0 */2 * * *"] },
 
   "observability": { "enabled": true }
 }

@@ -57,7 +57,7 @@ app.onError((err, c) => {
   return c.json({ message: '서버 오류가 났어요.' }, 500);
 });
 
-// 예약 실행 (wrangler.jsonc triggers.crons, 하루 한 번 새벽 3시): 구글에서 지우거나 되살린 구글 문서를 TeamTalk 드라이브에 맞춤
+// 예약 실행 (wrangler.jsonc triggers.crons, 2시간마다): 구글에서 지우거나 되살린 구글 문서를 TeamTalk 드라이브에 맞춤
 export default {
   fetch: app.fetch,
   async scheduled(event, env, ctx) {

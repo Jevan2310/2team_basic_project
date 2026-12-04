@@ -234,7 +234,7 @@ router.put('/files/:id/google/link', async (c) => {
   return c.json(result);
 });
 
-// POST /api/drive/google-sync → { checked, trashed, restored, skipped }  구글에서 지운·되살린 문서를 지금 바로 맞춤 (관리자만, 평소엔 하루 한 번 새벽 3시에 자동)
+// POST /api/drive/google-sync → { checked, trashed, restored, skipped }  구글에서 지운·되살린 문서를 지금 바로 맞춤 (관리자만, 평소엔 2시간마다 자동)
 router.post('/google-sync', async (c) => {
   if (c.get('user').role !== 'admin') return c.json({ message: '관리자만 할 수 있어요.' }, 403);
   return c.json(await pullGoogleChanges());
