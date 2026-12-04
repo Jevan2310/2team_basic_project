@@ -20,7 +20,7 @@ router.get('/', async (c) => {
   return c.json({ users: rows.map(publicProfile) });
 });
 
-// PATCH /api/users/me  { nickname?, department? } → { user }
+// PATCH /api/users/me  { nickname?, department?, email?, phone? } → { user }  (email·phone 은 빈 글자면 지움, 본인만 봄)
 router.patch('/me', async (c) => {
   const b = await c.req.json().catch(() => ({}));
   const error = checkProfile(b ?? {}, { partial: true });

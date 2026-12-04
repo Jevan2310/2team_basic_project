@@ -195,7 +195,7 @@ router.post('/files/:id/google', async (c) => c.json(await openGoogleFile(c.get(
 
 // 구글 문서 공유 (만든 사람만, 구글 공유 창과 같은 내용 — 구글 권한을 그대로 바꿈)
 //   GET    /files/:id/google/shares                → { people, link, members }
-//   POST   /files/:id/google/shares { email, role: reader|commenter|writer, notify } → 201 { id }
+//   POST   /files/:id/google/shares { userId, role: reader|commenter|writer, notify } → 201 { id, nickname }  (TeamTalk 사람을 이름으로)
 //   PATCH  /files/:id/google/shares/:pid { role }  DELETE /files/:id/google/shares/:pid   (관리자는 편집자 아래로 못 내림)
 //   PUT    /files/:id/google/link { role: null|reader|commenter|writer }  일반 액세스 (제한됨 / 링크가 있는 모든 사용자)
 const permParam = (c) => {
@@ -209,7 +209,7 @@ router.post('/files/:id/google/shares', async (c) => {
   const id = idParam(c.req.param('id'));
   const b = await body(c);
   const result = await addShare(c.get('user'), id, b);
-  await logShare(c, id, { add: String(b.email ?? '').trim().toLowerCase(), role: b.role });
+  await logShare(c, id, { addUser: Number(b.userId), role: b.role });
   return c.json(result, 201);
 });
 router.patch('/files/:id/google/shares/:pid', async (c) => {

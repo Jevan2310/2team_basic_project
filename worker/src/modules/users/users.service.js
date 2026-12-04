@@ -19,7 +19,7 @@ export function detectImageType(buf) {
 }
 
 // 보낸 칸만 바꾼다
-export async function updateProfile(userId, { nickname, department }) {
+export async function updateProfile(userId, { nickname, department, email, phone }) {
   const sets = [];
   const values = [];
   if (nickname !== undefined) {
@@ -29,6 +29,14 @@ export async function updateProfile(userId, { nickname, department }) {
   if (department !== undefined) {
     sets.push('department = ?');
     values.push(department?.trim() || null);
+  }
+  if (email !== undefined) {
+    sets.push('email = ?');
+    values.push(String(email ?? '').trim().toLowerCase() || null);
+  }
+  if (phone !== undefined) {
+    sets.push('phone = ?');
+    values.push(String(phone ?? '').trim() || null);
   }
   if (sets.length) await pool.query(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`, [...values, userId]);
   return findUserById(userId);

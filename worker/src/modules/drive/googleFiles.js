@@ -51,12 +51,29 @@ async function asOwner(g, work) {
   }
 }
 
-// TeamTalk 사람 중 구글을 연결한 사람: 구글 이메일 → { userId, nickname, isAdmin }
-async function membersByEmail() {
+// TeamTalk 사람 목록 (봇 빼고). 공유에 쓸 이메일 = TeamTalk 에 연결한 구글 계정 > 프로필 이메일
+async function teamMembers() {
   const [rows] = await pool.query(
-    `SELECT a.user_id AS userId, a.google_email AS email, u.nickname, u.role FROM google_accounts a JOIN users u ON u.id = a.user_id WHERE a.google_email IS NOT NULL`,
+    `SELECT u.id AS userId, u.nickname, u.department, u.role, u.email AS profileEmail, a.google_email AS googleEmail
+       FROM users u LEFT JOIN google_accounts a ON a.user_id = u.id
+      WHERE u.role <> 'bot' ORDER BY u.department IS NULL, u.department, u.nickname`,
   );
-  return new Map(rows.map((r) => [lower(r.email), { userId: r.userId, nickname: r.nickname, isAdmin: r.role === 'admin', email: r.email }]));
+  return rows.map((r) => ({
+    userId: r.userId,
+    nickname: r.nickname,
+    department: r.department ?? null,
+    isAdmin: r.role === 'admin',
+    email: r.googleEmail || r.profileEmail || null,
+    emailFrom: r.googleEmail ? 'google' : r.profileEmail ? 'profile' : null,
+    emails: [r.googleEmail, r.profileEmail].filter(Boolean).map(lower),
+  }));
+}
+
+// 이메일 → TeamTalk 사람 (구글 계정 이메일·프로필 이메일 둘 다로 찾음)
+async function membersByEmail() {
+  const map = new Map();
+  for (const m of await teamMembers()) for (const e of m.emails) if (!map.has(e)) map.set(e, m);
+  return map;
 }
 
 // 이 구글 계정이 문서에 가진 권한 (개인 공유와 링크 공유 중 높은 것) → 'owner'|'writer'|'commenter'|'reader'|null
@@ -188,11 +205,15 @@ async function ownedGoogleFile(user, fileId) {
   return g;
 }
 
-// GET /files/:id/google/shares → { people: [{ id, role, email, name, teamtalkName, isAdmin, isOwner }], link: { id, role } | null, members: [{ nickname, email, isAdmin }] }
-// members: 구글을 연결한 TeamTalk 사람 (사용자 추가에서 고르기용, 나 빼고)
+// GET /files/:id/google/shares → { people: [{ id, role, email, name, teamtalkName, isAdmin, isOwner }], link: { id, role } | null,
+//   members: [{ userId, nickname, department, isAdmin, email, emailFrom, shared }] }
+// members: 사용자 추가에서 이름으로 고르기용 TeamTalk 사람 (나 빼고). email 이 없으면 고를 수 없음 (프로필에 이메일 필요)
 export async function listShares(user, fileId) {
   const g = await ownedGoogleFile(user, fileId);
-  const [perms, members] = await Promise.all([asOwner(g, (ownerId) => gdrive.listPermissions(ownerId, g.googleId)), membersByEmail()]);
+  const [perms, team] = await Promise.all([asOwner(g, (ownerId) => gdrive.listPermissions(ownerId, g.googleId)), teamMembers()]);
+  const members = new Map();
+  for (const m of team) for (const e of m.emails) if (!members.has(e)) members.set(e, m);
+  const sharedEmails = new Set(perms.filter((p) => p.type === 'user').map((p) => lower(p.emailAddress)));
   const people = perms
     .filter((p) => p.type !== 'anyone')
     .map((p) => {
@@ -213,7 +234,9 @@ export async function listShares(user, fileId) {
   return {
     people,
     link: anyone ? { id: anyone.id, role: anyone.role } : null,
-    members: [...members.values()].filter((m) => m.userId !== user.id).map((m) => ({ nickname: m.nickname, email: m.email, isAdmin: m.isAdmin })),
+    members: team
+      .filter((m) => m.userId !== user.id)
+      .map(({ emails, ...m }) => ({ ...m, shared: emails.some((e) => sharedEmails.has(e)) })),
   };
 }
 
@@ -227,16 +250,22 @@ async function assertNotAdminDowngrade(g, permissionId, nextRole) {
   if (m?.isAdmin && nextRole !== 'writer') throw new DriveError(400, `${m.nickname}님은 관리자라 언제나 편집자예요.`);
 }
 
-// POST /files/:id/google/shares { email, role, notify } → { id }  (이미 있으면 구글이 그 권한을 바꿔 줌)
-export async function addShare(user, fileId, { email, role, notify }) {
+// POST /files/:id/google/shares { userId, role, notify } → { id }  TeamTalk 사람을 이름으로 골라 공유 (이미 있으면 구글이 권한을 바꿔 줌)
+// 이메일은 서버가 정함 (그 사람이 연결한 구글 계정 > 프로필 이메일) → 화면이 아무 이메일이나 보낼 수 없음
+export async function addShare(user, fileId, { userId, role, notify }) {
   const g = await ownedGoogleFile(user, fileId);
-  const clean = lower(email);
-  if (!EMAIL_RE.test(clean) || clean.length > 254) throw new DriveError(400, '이메일 주소를 확인해 주세요.');
   if (!ROLES.includes(role)) throw new DriveError(400, '권한은 뷰어·댓글 작성자·편집자 중 하나예요.');
-  const m = (await membersByEmail()).get(clean);
-  if (m?.isAdmin && role !== 'writer') throw new DriveError(400, `${m.nickname}님은 관리자라 편집자로만 공유돼요.`);
-  const created = await asOwner(g, (ownerId) => gdrive.addPermission(ownerId, g.googleId, { email: clean, role, notify: Boolean(notify) }));
-  return { id: created.id };
+  const m = (await teamMembers()).find((x) => x.userId === Number(userId));
+  if (!m) throw new DriveError(404, '그 사람을 찾을 수 없어요.');
+  if (!m.email || !EMAIL_RE.test(m.email)) throw new DriveError(400, `${m.nickname}님은 이메일이 없어요. 프로필에 구글 계정 이메일을 넣거나 구글 계정을 연결해야 공유할 수 있어요.`);
+  if (m.isAdmin && role !== 'writer') throw new DriveError(400, `${m.nickname}님은 관리자라 편집자로만 공유돼요.`);
+  try {
+    const created = await asOwner(g, (ownerId) => gdrive.addPermission(ownerId, g.googleId, { email: lower(m.email), role, notify: Boolean(notify) }));
+    return { id: created.id, nickname: m.nickname };
+  } catch (err) {
+    if (err.code === 'google_share_rejected') throw googleError(400, `${m.nickname}님의 이메일(${m.email})이 구글 계정이 아니라서 구글이 공유를 거절했어요. 프로필 이메일을 구글 계정으로 바꿔 달라고 해 주세요.`, 'google_share_rejected');
+    throw err;
+  }
 }
 
 // PATCH /files/:id/google/shares/:pid { role }
