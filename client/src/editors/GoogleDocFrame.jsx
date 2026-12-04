@@ -3,7 +3,25 @@ import { api } from '../lib/api.js';
 import { downloadFile } from '../lib/drive.js';
 import { connectGoogle, refreshGoogleStatus } from '../google/googleCalendar.js';
 import GoogleShareDialog from './GoogleShareDialog.jsx';
-import { Glyph } from '../components/drive/DriveIcon.jsx';
+import { FileIcon, Glyph } from '../components/drive/DriveIcon.jsx';
+
+// 이 브라우저에서 이 구글 계정으로 구글 문서를 한 번이라도 열었는지 (처음 한 번만 안내 카드)
+// 브라우저 저장소가 막혀 있으면 매번 카드가 보여도 괜찮게 try/catch
+const readyKey = (email) => `teamtalk.gdocReady:${email}`;
+const isReady = (email) => {
+  try {
+    return localStorage.getItem(readyKey(email)) === '1';
+  } catch {
+    return false;
+  }
+};
+const markReady = (email) => {
+  try {
+    localStorage.setItem(readyKey(email), '1');
+  } catch {
+    // 저장 못 해도 이번에는 열림
+  }
+};
 
 // 구글 문서·시트·슬라이드 탭: 서버에 "열기"를 물어(그때 내 구글 계정에 공유도 맞춰 줌) 받은 구글 편집 주소를 탭 안에 띄운다
 // - 저장은 구글이 자동으로 (TeamTalk 저장 버튼 없음), 여러 사람이 같이 고치면 구글 화면에서 실시간으로 보임
@@ -16,7 +34,8 @@ export default function GoogleDocFrame({ file, token }) {
   const [state, setState] = useState({ loading: true });
   const [retry, setRetry] = useState(0);
   const [note, setNote] = useState('');
-  const [sharing, setSharing] = useState(false); // 공유 관리 창 (구글 화면 안의 공유 버튼은 TeamTalk 안에서 막혀 있어서 대신)
+  const [sharing, setSharing] = useState(false);
+  const [opened, setOpened] = useState(false); // 안내 카드에서 "문서 열기"를 누름 // 공유 관리 창 (구글 화면 안의 공유 버튼은 TeamTalk 안에서 막혀 있어서 대신)
 
   useEffect(() => {
     let alive = true;
@@ -55,6 +74,13 @@ export default function GoogleDocFrame({ file, token }) {
   }
 
   const { url, kind, email, role, owner, canManage } = state.data;
+  const showIntro = !opened && !isReady(email);
+  const openDoc = () => {
+    markReady(email);
+    setOpened(true);
+  };
+  // 구글 로그인은 새 창에서 (구글이 틀 안에서는 로그인 창을 막음). 로그인 뒤 그 창에서 문서가 열림
+  const loginUrl = `https://accounts.google.com/AccountChooser?Email=${encodeURIComponent(email)}&continue=${encodeURIComponent(url)}`;
   return (
     <div className="file-viewer gdoc-viewer">
       <header className="viewer-header">
@@ -81,7 +107,31 @@ export default function GoogleDocFrame({ file, token }) {
         </div>
       </header>
       <div className="viewer-body">
-        <iframe className="gdoc-frame" src={url} title={file.name} allow="clipboard-read; clipboard-write" />
+        {showIntro ? (
+          <div className="gdoc-intro">
+            <div className="gdoc-intro-card">
+              <FileIcon name={file.name} size={40} />
+              <h3>{KIND_LABEL[kind] ?? '구글 문서'}를 여기서 열어요</h3>
+              <p>
+                이 브라우저가 <strong>{email}</strong> 구글 계정에 로그인돼 있어야 보여요.
+                <br />
+                로그인돼 있지 않으면 먼저 로그인해 주세요.
+              </p>
+              <div className="gdoc-intro-buttons">
+                <a className="gdoc-intro-secondary" href={loginUrl} target="_blank" rel="noreferrer">
+                  구글 로그인
+                  <Glyph name="openNew" size={16} />
+                </a>
+                <button type="button" className="gdoc-intro-primary" onClick={openDoc}>
+                  열기
+                </button>
+              </div>
+              <small>한 번 열고 나면 다음부터는 바로 열려요</small>
+            </div>
+          </div>
+        ) : (
+          <iframe className="gdoc-frame" src={url} title={file.name} allow="clipboard-read; clipboard-write" />
+        )}
       </div>
       {sharing && <GoogleShareDialog file={file} token={token} url={url.split('?')[0]} onClose={() => setSharing(false)} />}
     </div>

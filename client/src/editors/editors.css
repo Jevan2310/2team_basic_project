@@ -175,3 +175,18 @@
 .gshare-primary { height: 36px; padding: 0 20px; border: none; border-radius: 999px; background: var(--primary); color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .gshare-primary:hover:not(:disabled) { filter: brightness(0.95); }
 .gshare-primary:disabled { opacity: 0.5; cursor: default; }
+
+/* 구글 문서 처음 열 때 안내 카드 (구글 로그인 화면 대신 TeamTalk 디자인으로) */
+.gdoc-intro { flex: 1; display: grid; place-items: center; padding: 24px; background: #f7f8fa; }
+.gdoc-intro-card { width: min(400px, 100%); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px 28px 24px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); text-align: center; box-shadow: 0 1px 2px rgb(0 0 0 / 0.04); }
+.gdoc-intro-card .drive-icon { color: var(--muted); }
+.gdoc-intro-card h3 { margin: 6px 0 0; font-size: 17px; font-weight: 700; }
+.gdoc-intro-card p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.gdoc-intro-card p strong { color: var(--text); font-weight: 600; }
+.gdoc-intro-card small { font-size: 12px; color: #9aa1ab; }
+.gdoc-intro-buttons { display: flex; gap: 8px; margin: 10px 0 4px; }
+.gdoc-intro-primary { height: 38px; padding: 0 20px; border: none; border-radius: 999px; background: var(--primary); color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.gdoc-intro-primary:hover { filter: brightness(0.95); }
+.gdoc-intro-secondary { display: inline-flex; align-items: center; gap: 4px; height: 38px; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; }
+.gdoc-intro-secondary:hover { background: #f3f5f8; }
+.gdoc-intro-secondary .drive-glyph { color: var(--muted); }
