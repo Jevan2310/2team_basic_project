@@ -145,6 +145,7 @@
 | `DELETE /api/google` | 연결 끊기 (두 방법 모두, ② 는 구글 쪽 허락도 취소) | `{ ok: true }` |
 | `GET /api/google/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | 내 일정 (최대 62일) | ② `{ mode: 'oauth', events: [{ id, date, time('HH:MM'·'종일'), end, title, location, link, allDay, fromTeamTalk }] }` / ① `{ mode: 'ical', feed: '/api/google/ical-feed' }` → 화면이 feed 를 받아 같은 모양으로 해석 |
 | `GET /api/google/ical-feed` | ① 만: `.ics` 파일 그대로 (`text/calendar`, 5MB 까지) | 브라우저가 `ical.js` 로 해석 (`client/src/google/icalFeed.js`) |
+| `GET /api/google/holidays` | 대한민국 공휴일 `.ics` 그대로 (구글 공개 공휴일 캘린더, 구글 연결 없어도 됨, 브라우저가 하루 저장) | 브라우저가 설명이 "공휴일"인 것만 골라 씀 (`client/src/calendar/holidays.js`) |
 | `POST /api/google/events` | ② 만: 일정 추가 `{ title, date, allDay, endDate }` 또는 `{ title, date, start, end }` (+ `location`, `description`) | `201 { event }` |
 
 - 오류는 `{ message, code }`. `google_reconnect`(409) 다시 연결 / `google_not_connected`(409) / `google_not_configured`(503, ② 설정 없음) / `feed_not_found`·`feed_invalid`(400, 주소 문제) / `google_unreachable`(502)

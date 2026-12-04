@@ -7,7 +7,7 @@ import { isConfigured, buildAuthUrl, exchangeCode, revokeToken, googleError, has
 import { saveAccount, getAccount, removeAccount } from './google.store.js';
 import { pool } from '../../lib/db.js';
 import { listEvents, createEvent } from './google.calendar.js';
-import { getFeed, saveFeed, removeFeed, feedResponse } from './google.ical.js';
+import { getFeed, saveFeed, removeFeed, feedResponse, HOLIDAY_FEED } from './google.ical.js';
 
 // /api/google — 구글 캘린더 연동 (사람마다 자기 캘린더). 연결 방법 두 가지:
 //   ① 주소로 연결 (ical): 구글 캘린더의 "iCal 비공개 주소"를 붙여 넣기. 콘솔 설정 없이 바로, 보기만
@@ -18,6 +18,7 @@ import { getFeed, saveFeed, removeFeed, feedResponse } from './google.ical.js';
 //                           account: { email, calendar, drive } | null }  ← account: 구글 계정 연결 (드라이브 구글 문서도 이것을 씀)
 //   PUT    /ical         { url } 주소로 연결 (한 번 받아 보고 저장)
 //   GET    /ical-feed    (주소 연결) .ics 파일 그대로 → 브라우저가 해석
+//   GET    /holidays     대한민국 공휴일 .ics 그대로 (구글 연결 없어도 됨, 브라우저가 하루 동안 다시 받지 않음)
 //   GET    /auth-url?back=/drive/3?file=9   구글 허락 화면 주소 { url } (② 설정 없으면 503). back: 끝나고 돌아갈 화면 (없으면 캘린더)
 //   GET    /callback     구글이 돌려보내는 곳 (state 로 누구인지 확인) → back 화면으로 이동
 //   DELETE /             연결 끊기 (두 방법 모두)
@@ -48,6 +49,9 @@ async function connectionOf(userId) {
   if (feed) return { mode: 'ical', feed, account };
   return { mode: null, account };
 }
+
+// 공휴일: 구글 연결과 상관없이 누구나 (캘린더 빨간 날)
+router.get('/holidays', requireAuth, () => feedResponse(HOLIDAY_FEED, 86400));
 
 router.get('/status', requireAuth, async (c) => {
   const conn = await connectionOf(c.get('user').id);

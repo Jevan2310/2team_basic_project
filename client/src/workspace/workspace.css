@@ -246,8 +246,13 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 @media (prefers-reduced-motion: reduce) { .tt-page .tt-cal-bottom button.tt-fab, .tt-page .tt-cal-bottom button.tt-fab svg { transition: none; } .tt-page .tt-cal-bottom button.tt-fab:hover svg { transform: none; } }
 .tt-upcoming { grid-area: side; }
 .tt-cal-bottom { grid-area: bottom; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: -4px; }
-.tt-cal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
-.tt-cal-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 3px; }
+.tt-cal-legend { display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 12px; color: var(--muted); }
+/* 색 설명 = 켜고 끄는 버튼. 꺼지면 색 점이 빈 테두리 + 글자 흐리게 */
+.tt-cal-legend button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: none; border-radius: 999px; background: none; font: inherit; font-size: 12px; color: var(--text); cursor: pointer; transition: background 0.15s, color 0.15s; }
+.tt-cal-legend button:hover { background: #f1f3f6; }
+.tt-cal-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); border: 1.5px solid var(--c); box-sizing: border-box; }
+.tt-cal-legend button.off { color: #a3a8b3; }
+.tt-cal-legend button.off i { background: transparent; border-color: #c4c8d0; }
 /* 달력 표: 가로줄만 (세로줄·바깥 테두리 없이) */
 .tt-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .tt-cal-dow { padding: 8px 6px; font-size: 12px; font-weight: 600; color: var(--muted); text-align: left; border-bottom: 1px solid var(--border); }
@@ -257,7 +262,9 @@ a.tt-stat:hover { border-color: #b9cdf5; }
 .tt-cal-cell.empty { background: transparent; }
 .tt-cal-cell.last { border-bottom-color: transparent; }
 .tt-cal-cell.today .tt-cal-day { background: var(--primary); color: #fff; }
-.tt-cal-day { align-self: flex-start; font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
+.tt-cal-dayline { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.tt-cal-holiday { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; color: #e5484d; }
+.tt-cal-day { flex: none; align-self: flex-start; font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
 .tt-cal-ev { font-size: 11.5px; padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--c) 14%, white); color: color-mix(in srgb, var(--c) 80%, black); border-left: 3px solid var(--c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tt-cal-ev[href] { text-decoration: none; display: block; }
 /* 내 일정·날짜 칸 누르기 */
