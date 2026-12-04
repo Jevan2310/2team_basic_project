@@ -60,6 +60,7 @@ export default function DrivePage({ trash = false }) {
   const [sidebarWidth, setSidebarWidth] = useState(() => readJson(`drive.sidebar.${uid}`, 280));
   const [reloadKey, setReloadKey] = useState(0);
   const [notice, setNotice] = useState('');
+  const [newMenu, setNewMenu] = useState(null); // 새로 만들기 메뉴 자리 (anchor)
   const [dirtyKeys, setDirtyKeys] = useState(() => new Set()); // 저장 안 한 탭 key ('f12' …)
   const [menu, setMenu] = useState(null); // { anchor, item }
   const [dialog, setDialog] = useState(null);
@@ -410,41 +411,34 @@ export default function DrivePage({ trash = false }) {
             드라이브
           </button>
           <div className="explorer-actions">
-            <button
-              type="button"
-              disabled={!canNewFolder}
-              title={canNewFolder ? `새 폴더 (${selectedFolder?.name ?? '맨 위'})` : '여기에 폴더를 만들 권한이 없어요'}
-              aria-label="새 폴더"
-              onClick={() => setDialog({ type: 'newFolder', parentId: selectedFolderId })}
-            >
-              ＋📁
+            <button type="button" title="새로 고침" aria-label="새로 고침" onClick={reload}>
+              <Glyph name="refresh" size={18} />
             </button>
-            <button
-              type="button"
-              disabled={!canUploadTo(selectedFolderId)}
-              title={canUploadTo(selectedFolderId) ? `새 파일 (${selectedFolder.name})` : '파일을 만들 폴더를 고르세요 (편집 권한 필요)'}
-              aria-label="새 파일"
-              onClick={() => setDialog({ type: 'newFile', folderId: selectedFolderId })}
-            >
-              ＋📄
+            <button type="button" title="모두 접기" aria-label="모두 접기" onClick={() => setToggled(new Map((tree ?? []).map((f) => [f.id, false])))}>
+              <Glyph name="collapse" size={18} />
             </button>
-            <button
-              type="button"
-              disabled={!canUploadTo(selectedFolderId) || Boolean(upload)}
-              title={canUploadTo(selectedFolderId) ? `올리기 (${selectedFolder.name})` : '올릴 폴더를 고르세요 (편집 권한 필요)'}
-              aria-label="파일 올리기"
-              onClick={() => pickUpload(selectedFolderId)}
-            >
-              ⬆
-            </button>
-            <button type="button" title="새로 고침" aria-label="새로 고침" onClick={reload}>⟳</button>
-            <button type="button" title="모두 접기" aria-label="모두 접기" onClick={() => setToggled(new Map((tree ?? []).map((f) => [f.id, false])))}>⊟</button>
             {hasTabs && (
-              <button type="button" className="only-sm" aria-label="탐색기 닫기" onClick={() => setDrawer(false)}>✕</button>
+              <button type="button" className="only-sm" aria-label="탐색기 닫기" onClick={() => setDrawer(false)}>
+                <Glyph name="close" size={18} />
+              </button>
             )}
           </div>
         </div>
-
+        {/* 새로 만들기: 구글 드라이브의 "신규"처럼 버튼 하나 → 새 폴더 · 새 파일 · 파일 올리기 (지금 고른 폴더에) */}
+        <div className="explorer-new">
+          <button
+            type="button"
+            className="new-button"
+            aria-haspopup="menu"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setNewMenu({ x: r.left, y: r.bottom + 6, aboveY: r.top - 6 });
+            }}
+          >
+            <Glyph name="add" size={20} />
+            새로 만들기
+          </button>
+        </div>
         {upload && (
           <div className="upload-bar" role="status">
             <span>{upload.count}개 올리는 중… {Math.round(upload.progress * 100)}%</span>
@@ -527,6 +521,47 @@ export default function DrivePage({ trash = false }) {
         }}
       />
 
+      {newMenu && (
+        <ContextMenu anchor={newMenu} onClose={() => setNewMenu(null)} label="새로 만들기">
+          <div className="new-menu-where" role="none">{selectedFolder ? `${selectedFolder.name}에` : '맨 위에'}</div>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!canNewFolder}
+            title={canNewFolder ? '' : '여기에 폴더를 만들 권한이 없어요'}
+            onClick={() => {
+              setNewMenu(null);
+              setDialog({ type: 'newFolder', parentId: selectedFolderId });
+            }}
+          >
+            <Glyph name="newFolder" size={18} /> 새 폴더
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!canUploadTo(selectedFolderId)}
+            title={canUploadTo(selectedFolderId) ? '' : '파일을 만들 폴더를 고르세요 (편집 권한 필요)'}
+            onClick={() => {
+              setNewMenu(null);
+              setDialog({ type: 'newFile', folderId: selectedFolderId });
+            }}
+          >
+            <Glyph name="newFile" size={18} /> 새 파일
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!canUploadTo(selectedFolderId) || Boolean(upload)}
+            title={canUploadTo(selectedFolderId) ? '' : '올릴 폴더를 고르세요 (편집 권한 필요)'}
+            onClick={() => {
+              setNewMenu(null);
+              pickUpload(selectedFolderId);
+            }}
+          >
+            <Glyph name="upload" size={18} /> 파일 올리기
+          </button>
+        </ContextMenu>
+      )}
       {menu && (
         <ContextMenu anchor={menu.anchor} onClose={closeMenu} label={`${menu.item.name} 메뉴`}>
           {menu.item.kind === 'folder'
