@@ -128,13 +128,16 @@ function shownParent(user, ctx, folder) {
   return folder.parentId !== null && canSee(user, ctx, folder.parentId) ? folder.parentId : null;
 }
 
+// 🔒 = 위 폴더 권한을 끊은 폴더. 맨 위 폴더는 이어받을 위 폴더가 없어서 끊어도 차이가 없으니 표시하지 않음
+const isLocked = (f) => !f.inherit && f.parentId !== null;
+
 function folderView(user, ctx, f) {
   return {
     id: f.id,
     parentId: shownParent(user, ctx, f),
     name: f.name,
     updatedAt: f.updatedAt,
-    locked: !f.inherit, // 🔒 위 폴더 권한을 이어받지 않음
+    locked: isLocked(f), // 🔒 위 폴더 권한을 이어받지 않음
     level: levelName(rankIn(user, f.id, ctx.folders, ctx.perms)), // view / edit / manage
   };
 }
@@ -207,7 +210,7 @@ export async function getContents(user, folderId) {
     [folderId],
   );
   return {
-    folder: { id: folderId, name: folder.name, parentId: shownParent(user, ctx, folder), locked: !folder.inherit },
+    folder: { id: folderId, name: folder.name, parentId: shownParent(user, ctx, folder), locked: isLocked(folder) },
     path,
     folders,
     files: rows.map(toFile),
