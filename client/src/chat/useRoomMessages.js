@@ -3,6 +3,16 @@ import { api } from '../lib/api.js';
 import { socket, useSocketConnected, emitAck } from '../lib/socket.js';
 import { useAuth } from '../auth/useAuth.js';
 
+// 입력 중 표시: 2초에 한 번 "쓰는 중" 신호를 보내고, 받는 쪽은 4초 동안 다음 신호가 없으면 지운다
+const TYPING_SEND_EVERY_MS = 2000;
+const TYPING_SHOW_MS = 4000;
+const withoutTyper = (typers, userId) => {
+  if (!(userId in typers)) return typers;
+  const next = { ...typers };
+  delete next[userId];
+  return next;
+};
+
 // 같은 id는 한 번만, id 순서대로 (소켓으로 온 것과 API로 받은 것이 겹칠 수 있음)
 export function mergeMessages(...lists) {
   const byId = new Map();
@@ -15,7 +25,12 @@ export function mergeMessages(...lists) {
 // onGone: 방이 없어졌을 때(404) 부를 함수 (팝업은 방 목록으로 돌아감)
 // 보내기·바꾸기·불러오기는 모두 { ok, message } 를 돌려준다 (실패 안내는 화면이 정함)
 export function useRoomMessages(id, { onGone }) {
-  const { token } = useAuth();
+  const { token, user: me } = useAuth();
+  // 입력 중 이벤트에서 "나"를 거르는 데 쓰는 내 id (실시간 듣기 effect 를 다시 만들지 않으려고 ref)
+  const myIdRef = useRef(me?.id);
+  useEffect(() => {
+    myIdRef.current = me?.id;
+  }, [me?.id]);
   const connected = useSocketConnected();
   const [room, setRoom] = useState(null);
   const [members, setMembers] = useState([]);
@@ -25,6 +40,8 @@ export function useRoomMessages(id, { onGone }) {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [error, setError] = useState('');
   const [botTyping, setBotTyping] = useState(false); // 12단계: 봇이 답을 만드는 중
+  // 입력 중인 다른 사람들: { [userId]: { nickname, until } }. until(시각)이 지나면 저절로 지운다
+  const [typers, setTypers] = useState({});
 
   // 다시 연결됐을 때 "여기 뒤로 온 것"을 받아 오는 기준 (onConnect 안에서 최신 값을 쓰려고 ref)
   const lastIdRef = useRef(0);
@@ -75,6 +92,20 @@ export function useRoomMessages(id, { onGone }) {
     // 새 메시지든 바뀐 메시지든 같은 id 는 새것으로 바꿔 끼우면 된다
     const onNew = (message) => {
       if (message.roomId === id) setMessages((prev) => mergeMessages(prev, [message]));
+    };
+    // 새 메시지가 오면 그 사람의 "입력 중"은 끝난 것 (typing:false 보다 메시지가 먼저 올 수 있음)
+    const onNewMessage = (message) => {
+      onNew(message);
+      if (message.roomId === id && message.user) setTypers((prev) => withoutTyper(prev, message.user.id));
+    };
+    // 누가 입력 중 / 입력을 멈춤. 내 것(다른 탭에서 쓰는 중)은 보여 주지 않는다
+    const onTyping = ({ roomId: changedId, user: who, typing }) => {
+      if (changedId !== id || !who || who.id === myIdRef.current) return;
+      setTypers((prev) =>
+        typing
+          ? { ...prev, [who.id]: { roomId: changedId, nickname: who.nickname, until: Date.now() + TYPING_SHOW_MS } }
+          : withoutTyper(prev, who.id),
+      );
     };
     const onMembers = ({ roomId: changedId, change, user: who }) => {
       if (changedId !== id) return;
@@ -132,9 +163,13 @@ export function useRoomMessages(id, { onGone }) {
     const onBotTyping = ({ roomId: changedId, typing }) => {
       if (changedId === id) setBotTyping(Boolean(typing));
     };
-    const onDisconnect = () => setBotTyping(false);
+    const onDisconnect = () => {
+      setBotTyping(false);
+      setTypers({}); // 끊긴 동안의 신호는 못 받으니 비워 둔다
+    };
 
-    socket.on('message:new', onNew);
+    socket.on('message:new', onNewMessage);
+    socket.on('typing:update', onTyping);
     socket.on('bot:typing', onBotTyping);
     socket.on('disconnect', onDisconnect);
     socket.on('user:updated', onUserUpdated);
@@ -143,7 +178,8 @@ export function useRoomMessages(id, { onGone }) {
     socket.on('read:update', onReadUpdate);
     socket.on('connect', onConnect);
     return () => {
-      socket.off('message:new', onNew);
+      socket.off('message:new', onNewMessage);
+      socket.off('typing:update', onTyping);
       socket.off('bot:typing', onBotTyping);
       socket.off('disconnect', onDisconnect);
       socket.off('user:updated', onUserUpdated);
@@ -153,6 +189,53 @@ export function useRoomMessages(id, { onGone }) {
       socket.off('connect', onConnect);
     };
   }, [id, token]);
+
+  // 입력 중 목록이 비어 있지 않을 때만 1초마다 만료된 사람을 뺀다
+  // (typing:false 를 못 받는 경우: 상대 탭이 닫힘, 연결 끊김 등)
+  const hasTypers = Object.keys(typers).length > 0;
+  useEffect(() => {
+    if (!hasTypers) return;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setTypers((prev) => {
+        const alive = Object.fromEntries(Object.entries(prev).filter(([, t]) => t.until > now));
+        return Object.keys(alive).length === Object.keys(prev).length ? prev : alive;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [hasTypers]);
+
+  // 화면에 보여 줄 이름 목록 (먼저 쓰기 시작한 순서).
+  // 방을 옮긴 직후 이전 방에서 받은 것이 남아 있어도 지금 방 것만 보여 준다 (남은 건 4초 뒤 저절로 빠짐)
+  const typingNames = useMemo(
+    () => Object.values(typers).filter((t) => t.roomId === id).map((t) => t.nickname),
+    [typers, id],
+  );
+
+  // 내가 입력 중임을 알리기. 입력칸이 바뀔 때마다 불리지만 서버로는 2초에 한 번만 보낸다.
+  // hasText=false(다 지움·보냄)면 바로 멈춤 신호. 방을 떠날 때도 멈춤 신호를 보낸다.
+  const typingSentRef = useRef(0); // 마지막으로 typing:true 를 보낸 시각 (0 = 지금 안 보내는 중)
+  const notifyTyping = useCallback(
+    (hasText) => {
+      if (!socket.connected) return;
+      if (hasText) {
+        if (Date.now() - typingSentRef.current < TYPING_SEND_EVERY_MS) return;
+        typingSentRef.current = Date.now();
+        socket.emit('typing', { roomId: id, typing: true });
+      } else if (typingSentRef.current) {
+        typingSentRef.current = 0;
+        socket.emit('typing', { roomId: id, typing: false });
+      }
+    },
+    [id],
+  );
+  useEffect(
+    () => () => {
+      if (typingSentRef.current && socket.connected) socket.emit('typing', { roomId: id, typing: false });
+      typingSentRef.current = 0;
+    },
+    [id],
+  );
 
   // 읽음 처리: 화면이 보이고 있으면 마지막 메시지까지 읽었다고 서버에 알린다
   const lastId = messages.at(-1)?.id ?? null;
@@ -196,8 +279,11 @@ export function useRoomMessages(id, { onGone }) {
   }, []);
 
   const send = useCallback(
-    (content) => emitMessage('message:send', { roomId: id, content }, '연결이 끊겨 있어요. 잠시 후 다시 보내 주세요.'),
-    [id, emitMessage],
+    (content) => {
+      notifyTyping(false); // 보냈으니 입력 중 끝
+      return emitMessage('message:send', { roomId: id, content }, '연결이 끊겨 있어요. 잠시 후 다시 보내 주세요.');
+    },
+    [id, emitMessage, notifyTyping],
   );
   // 파일 공유 (11단계): 드라이브 파일을 카드 메시지로
   const shareFile = useCallback(
@@ -252,6 +338,8 @@ export function useRoomMessages(id, { onGone }) {
     error,
     connected,
     botTyping,
+    typingNames,
+    notifyTyping,
     unreadCountOf,
     readersOf,
     send,

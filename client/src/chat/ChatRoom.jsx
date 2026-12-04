@@ -17,6 +17,13 @@ import { useDemo } from '../workspace/demoData.js';
 
 // 채팅 팝업 안의 대화 화면. 방이 바뀌면 부모가 key 를 바꿔 화면 상태를 처음부터 새로 만든다.
 // 데이터(불러오기·실시간·읽음·보내기)는 useRoomMessages 가 맡고, 여기서는 그리기와 창·안내만.
+// 입력 중 안내 문구: 1명 "가나님이", 2명 "가나님, 다라님이", 3명 이상 "가나님 외 2명이"
+function typingText(names) {
+  if (names.length === 1) return `${names[0]}님이 입력 중`;
+  if (names.length === 2) return `${names[0]}님, ${names[1]}님이 입력 중`;
+  return `${names[0]}님 외 ${names.length - 1}명이 입력 중`;
+}
+
 // onBack: 방 목록으로, onMinimize: 팝업 내리기
 // embedded (초안): 메인(메신저) 화면 가운데에 그릴 때 — ← · — 버튼 대신 headerExtra(📁 드라이브 등)를 둔다
 export default function ChatRoom({ id, onBack, onMinimize, embedded = false, headerExtra = null }) {
@@ -31,6 +38,8 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
     error,
     connected,
     botTyping,
+    typingNames,
+    notifyTyping,
     unreadCountOf,
     readersOf: readersFor,
     send: sendMessage,
@@ -219,8 +228,15 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         <p className="bot-status-note">AI 키가 아직 없어 찾은 문서만 보여 줘요. (서버 .env 의 ANTHROPIC_API_KEY)</p>
       )}
       {botTyping && <p className="bot-typing" role="status">🤖 봇이 문서를 찾아 답을 만드는 중…</p>}
+      {typingNames.length > 0 && (
+        <p className="user-typing" role="status" aria-live="polite">
+          {typingText(typingNames)}
+          <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span>
+        </p>
+      )}
       <MessageInput
         onSend={sendMessage}
+        onTyping={isBotRoom ? undefined : notifyTyping} // 봇 방은 볼 사람이 나뿐이라 안 보냄
         disabled={!connected}
         onAttach={() => setSharing({ mode: 'pick', files: [] })}
         placeholder={isBotRoom ? '봇에게 질문하기' : '메시지 입력 ( / 명령 · @봇 질문)'}

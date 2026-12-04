@@ -3,7 +3,8 @@ import { useState } from 'react';
 // Enter = 보내기, Shift+Enter 줄바꿈. onAttach: 📎 (파일 공유 창 열기)
 // commands (초안): "/" 로 시작하면 위에 명령 목록 → 고르면 onCommand(id) (휴가 신청·회의실 예약 등 카드 만들기 창)
 //   insert 가 있는 명령은 입력칸에 그 글을 넣어 준다 (예: "@봇 ")
-export default function MessageInput({ onSend, disabled, onAttach, placeholder = '메시지 입력', commands = [], onCommand }) {
+// onTyping(hasText): 글을 쓸 때마다 불림 (입력 중 표시. 너무 자주 보내지 않는 건 부르는 쪽이 맡음)
+export default function MessageInput({ onSend, onTyping, disabled, onAttach, placeholder = '메시지 입력', commands = [], onCommand }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -101,6 +102,9 @@ export default function MessageInput({ onSend, disabled, onAttach, placeholder =
           onChange={(e) => {
             setText(e.target.value);
             setActive(0);
+            // "/" 명령을 고르는 중은 대화가 아니라서 입력 중으로 치지 않음
+            const value = e.target.value.trim();
+            onTyping?.(value !== '' && !value.startsWith('/'));
           }}
           onKeyDown={onKeyDown}
           placeholder={disabled ? '연결 중…' : placeholder}
