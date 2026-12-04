@@ -1,6 +1,6 @@
 import { pool, batch } from '../../lib/db.js';
 import { DriveError } from './errors.js';
-import { GOOGLE_KINDS, GOOGLE_PREFIX, isGoogleStored } from './googleKinds.js';
+import { GOOGLE_KINDS, GOOGLE_PREFIX, isGoogleStored, stripGoogleExt } from './googleKinds.js';
 import { assertCanUpload, cleanFileName, findFile, storage, loadContext, folderHidden, logActivity } from './drive.service.js';
 import { NOW } from '../../lib/db.js';
 import { getIo } from '../../realtime/io.js';
@@ -33,7 +33,7 @@ export const editUrl = (kind, googleId, email) =>
 
 async function googleRow(fileId) {
   const [[row]] = await pool.query(
-    `SELECT g.google_id AS googleId, g.kind, g.owner_id AS ownerId, u.nickname AS ownerName
+    `SELECT g.google_id AS googleId, g.kind, g.owner_id AS ownerId, g.owner_email AS ownerEmail, u.nickname AS ownerName
        FROM google_files g LEFT JOIN users u ON u.id = g.owner_id WHERE g.file_id = ?`,
     [fileId],
   );
@@ -41,8 +41,15 @@ async function googleRow(fileId) {
 }
 
 // 만든 사람의 구글 연결로 부르다가 연결이 끊겼으면 알아들을 수 있는 말로
+// 만든 사람이 그 문서를 만든 구글 계정 그대로 연결돼 있어야 함 (다른 계정으로 바꿔 연결하면 그 계정에는 이 문서 권한이 없음)
 async function asOwner(g, work) {
   if (!g.ownerId) throw googleError(409, '이 문서를 만든 사람이 TeamTalk 에 없어서 공유를 확인할 수 없어요.', 'google_owner_gone');
+  if (g.ownerEmail) {
+    const now = await getAccount(g.ownerId);
+    if (now?.email && lower(now.email) !== lower(g.ownerEmail)) {
+      throw googleError(409, `${g.ownerName ?? '만든 사람'}님이 이 문서를 만든 구글 계정(${g.ownerEmail})이 아닌 다른 계정으로 연결돼 있어요. 그 계정으로 다시 연결해야 해요.`, 'google_owner_account_changed');
+    }
+  }
   try {
     return await work(g.ownerId);
   } catch (err) {
@@ -73,11 +80,12 @@ async function teamMembers() {
 }
 
 // 이메일 → TeamTalk 사람 (구글 계정 이메일·프로필 이메일 둘 다로 찾음)
-async function membersByEmail() {
+function byEmail(team) {
   const map = new Map();
-  for (const m of await teamMembers()) for (const e of m.emails) if (!map.has(e)) map.set(e, m);
+  for (const m of team) for (const e of m.emails) if (!map.has(e)) map.set(e, m);
   return map;
 }
+const membersByEmail = async () => byEmail(await teamMembers());
 
 // 이 구글 계정이 문서에 가진 권한 (개인 공유와 링크 공유 중 높은 것) → 'owner'|'writer'|'commenter'|'reader'|null
 function roleOf(perms, email) {
@@ -89,15 +97,27 @@ function roleOf(perms, email) {
   return best;
 }
 
+// 이 사람의 구글 이메일들: TeamTalk 에 연결한 구글 계정 + 프로필의 구글 메일 (공유는 둘 중 하나로 들어가 있을 수 있음)
+async function emailsOf(userId) {
+  const [[row]] = await pool.query(
+    'SELECT a.google_email AS connected, u.google_email AS profile FROM users u LEFT JOIN google_accounts a ON a.user_id = u.id WHERE u.id = ?',
+    [userId],
+  );
+  return [...new Set([row?.connected, row?.profile].filter(Boolean).map(lower))];
+}
+
 // 구글 쪽 파일을 TeamTalk 폴더에 "구글 문서 파일"로 넣기 (실패하면 구글에 만든 것은 휴지통으로)
-async function addToFolder(user, folderId, { googleId, kind, fileName }) {
+async function addToFolder(user, folderId, { googleId, kind, fileName, ownerEmail }) {
   const meta = GOOGLE_KINDS[kind];
   try {
     await assertCanUpload(user, folderId); // 구글에서 만드는 사이 폴더가 휴지통에 갔거나 권한이 바뀌었을 수 있음
     const stored = `${GOOGLE_PREFIX}${googleId}`;
     const results = await batch([
       ['INSERT INTO files (folder_id, original_name, stored_name, mime_type, size_bytes, uploaded_by) VALUES (?, ?, ?, ?, 0, ?)', [folderId, fileName, stored, meta.mime, user.id]],
-      ['INSERT INTO google_files (file_id, google_id, kind, owner_id) VALUES ((SELECT id FROM files WHERE stored_name = ?), ?, ?, ?)', [stored, googleId, kind, user.id]],
+      [
+        'INSERT INTO google_files (file_id, google_id, kind, owner_id, owner_email) VALUES ((SELECT id FROM files WHERE stored_name = ?), ?, ?, ?, ?)',
+        [stored, googleId, kind, user.id, ownerEmail ? lower(ownerEmail) : null],
+      ],
     ]);
     return { id: results[0].meta.last_row_id, name: fileName, size: 0, folderId };
   } catch (err) {
@@ -112,19 +132,19 @@ async function assertCanMake(user) {
   const account = await getAccount(user.id);
   if (!account) throw connectNeeded('구글 문서를 만들려면 먼저 구글 계정을 연결해 주세요.');
   if (!hasScope(account.scope, DRIVE_SCOPE)) throw connectNeeded('구글 계정을 다시 연결하면서 "Google Drive 파일" 권한에 체크해 주세요.');
+  return account;
 }
 
 // ── 만들기 ── POST /api/drive/folders/:id/google { kind, name } → { id, name, size, folderId }
 export async function createGoogleFile(user, folderId, { kind, name }) {
-  if (!isConfigured()) throw notConfigured();
   const meta = GOOGLE_KINDS[kind];
   if (!meta) throw new DriveError(400, '구글 문서·시트·슬라이드 중에서 골라 주세요.');
   await assertCanUpload(user, folderId);
-  const base = cleanFileName(String(name ?? '').replace(/\.(gdoc|gsheet|gslides)$/i, ''));
+  const base = cleanFileName(stripGoogleExt(name));
   const fileName = cleanFileName(`${base}.${meta.ext}`);
-  await assertCanMake(user);
+  const account = await assertCanMake(user);
   const created = await gdrive.createFile(user.id, { name: base, mimeType: meta.mime });
-  return addToFolder(user, folderId, { googleId: created.id, kind, fileName });
+  return addToFolder(user, folderId, { googleId: created.id, kind, fileName, ownerEmail: account.email });
 }
 
 // ── 오피스 파일 → 구글 사본 ── POST /api/drive/files/:id/to-google → { file }
@@ -156,7 +176,7 @@ export async function convertToGoogle(user, fileId) {
   const kind = convertibleKind(file.name);
   if (!kind || isGoogleStored(file.storedName)) throw new DriveError(400, '워드·엑셀·PPT·CSV 파일만 구글 문서로 바꿀 수 있어요.');
   await assertCanUpload(user, file.folderId);
-  await assertCanMake(user);
+  const account = await assertCanMake(user);
   if (file.size > MAX_CONVERT_MB * 1024 * 1024) throw new DriveError(413, `${MAX_CONVERT_MB}MB 넘는 파일은 구글 문서로 바꿀 수 없어요.`);
 
   const obj = await storage().get(file.storedName);
@@ -164,7 +184,7 @@ export async function convertToGoogle(user, fileId) {
   const base = file.name.replace(/\.[^.]+$/, '');
   const meta = GOOGLE_KINDS[kind];
   const created = await gdrive.uploadAndConvert(user.id, { name: base, mimeType: meta.mime, body: await obj.arrayBuffer(), sourceType: obj.httpMetadata?.contentType || file.mimeType });
-  return addToFolder(user, file.folderId, { googleId: created.id, kind, fileName: await freeName(file.folderId, base, meta.ext) });
+  return addToFolder(user, file.folderId, { googleId: created.id, kind, fileName: await freeName(file.folderId, base, meta.ext), ownerEmail: account.email });
 }
 
 // ── 열기 ── POST /api/drive/files/:id/google → { url, kind, email, role, owner, canManage }
@@ -175,26 +195,33 @@ export async function openGoogleFile(user, fileId) {
   if (!isGoogleStored(file.storedName)) throw new DriveError(400, '구글 문서 파일이 아니에요.');
   const g = await googleRow(fileId);
   if (!g) throw new DriveError(404, '구글 문서 정보를 찾을 수 없어요.');
-  const account = await getAccount(user.id);
-  if (!account?.email) throw connectNeeded('구글 문서를 열려면 내 구글 계정을 연결해 주세요.');
   const isOwner = g.ownerId === user.id;
-  const result = { url: editUrl(g.kind, g.googleId, account.email), kind: g.kind, email: account.email, owner: g.ownerName ?? null, canManage: isOwner };
-  if (isOwner) return { ...result, role: 'owner' };
+  const base = { kind: g.kind, owner: g.ownerName ?? null, canManage: isOwner };
+  if (isOwner) {
+    // 문서는 만든 구글 계정에 있으니 그 계정으로 연다 (지금 다른 계정으로 연결해 있어도)
+    const account = await getAccount(user.id);
+    const email = g.ownerEmail ?? account?.email;
+    if (!email) throw connectNeeded('구글 문서를 열려면 내 구글 계정을 연결해 주세요.');
+    return { ...base, url: editUrl(g.kind, g.googleId, email), email, role: 'owner' };
+  }
 
+  const emails = await emailsOf(user.id); // 연결한 구글 계정 + 프로필 구글 메일 (공유는 둘 중 하나로 들어가 있음)
+  if (!emails.length) throw connectNeeded('구글 문서를 열려면 구글 계정을 연결하거나, 프로필에 구글 메일을 넣어 주세요.');
   const perms = await asOwner(g, (ownerId) => gdrive.listPermissions(ownerId, g.googleId));
-  let role = roleOf(perms, account.email);
-  if (user.role === 'admin' && role !== 'owner' && role !== 'writer') {
-    // 관리자는 언제나 편집자
-    const mine = perms.find((p) => p.type === 'user' && lower(p.emailAddress) === lower(account.email));
+  let found = emails.map((email) => ({ email, role: roleOf(perms, email) })).find((x) => x.role);
+  if (user.role === 'admin' && found?.role !== 'writer' && found?.role !== 'owner') {
+    // 관리자는 언제나 편집자 (공유가 들어간 메일이 있으면 그 메일, 없으면 첫 메일에)
+    const email = found?.email ?? emails[0];
+    const mine = perms.find((p) => p.type === 'user' && lower(p.emailAddress) === email);
     await asOwner(g, (ownerId) =>
-      mine ? gdrive.updatePermission(ownerId, g.googleId, mine.id, 'writer') : gdrive.addPermission(ownerId, g.googleId, { email: account.email, role: 'writer' }),
+      mine ? gdrive.updatePermission(ownerId, g.googleId, mine.id, 'writer') : gdrive.addPermission(ownerId, g.googleId, { email, role: 'writer' }),
     );
-    role = 'writer';
+    found = { email, role: 'writer' };
   }
-  if (!role) {
-    throw googleError(403, `${g.ownerName ?? '만든 사람'}님이 아직 이 문서를 내 구글 계정(${account.email})에 공유하지 않았어요. 공유를 요청해 주세요.`, 'google_not_shared');
+  if (!found) {
+    throw googleError(403, `${g.ownerName ?? '만든 사람'}님이 아직 이 문서를 내 구글 계정(${emails.join(', ')})에 공유하지 않았어요. 공유를 요청해 주세요.`, 'google_not_shared');
   }
-  return { ...result, role };
+  return { ...base, url: editUrl(g.kind, g.googleId, found.email), email: found.email, role: found.role };
 }
 
 // ── 공유 창 (만든 사람만) ── 구글 공유 창과 같은 내용
@@ -214,8 +241,7 @@ async function ownedGoogleFile(user, fileId) {
 export async function listShares(user, fileId) {
   const g = await ownedGoogleFile(user, fileId);
   const [perms, team] = await Promise.all([asOwner(g, (ownerId) => gdrive.listPermissions(ownerId, g.googleId)), teamMembers()]);
-  const members = new Map();
-  for (const m of team) for (const e of m.emails) if (!members.has(e)) members.set(e, m);
+  const members = byEmail(team);
   const sharedEmails = new Set(perms.filter((p) => p.type === 'user').map((p) => lower(p.emailAddress)));
   const people = perms
     .filter((p) => p.type !== 'anyone')
@@ -350,10 +376,12 @@ async function trashedByGoogle(fileId) {
   return typeof last?.detail?.from === 'string' && last.detail.from.startsWith('google_');
 }
 
+const MAX_PULL_OWNERS = 20;
+
 export async function pullGoogleChanges() {
   if (!isConfigured()) return { checked: 0, trashed: 0, restored: 0, skipped: 0 };
   const [rows] = await pool.query(
-    `SELECT g.file_id AS fileId, g.google_id AS googleId, g.owner_id AS ownerId, f.folder_id AS folderId, f.deleted_at AS deletedAt, f.original_name AS name
+    `SELECT g.file_id AS fileId, g.google_id AS googleId, g.owner_id AS ownerId, g.owner_email AS ownerEmail, f.folder_id AS folderId, f.deleted_at AS deletedAt, f.original_name AS name
        FROM google_files g JOIN files f ON f.id = g.file_id WHERE g.owner_id IS NOT NULL`,
   );
   const result = { checked: 0, trashed: 0, restored: 0, skipped: 0 };
@@ -364,7 +392,19 @@ export async function pullGoogleChanges() {
     if (!byOwner.has(r.ownerId)) byOwner.set(r.ownerId, []);
     byOwner.get(r.ownerId).push(r);
   }
-  for (const [ownerId, list] of byOwner) {
+  let owners = 0;
+  for (const [ownerId, all] of byOwner) {
+    // Workers 무료: 요청 하나에 바깥 요청 50개 → 만든 사람 20명까지만 (사람마다 출입증 1 + 목록 1~)
+    if (owners >= MAX_PULL_OWNERS) {
+      result.skipped += all.length;
+      continue;
+    }
+    owners += 1;
+    // 지금 연결한 구글 계정과 다른 계정으로 만든 문서는 확인할 수 없음 (그 계정 목록에 없다고 지운 것으로 보면 안 됨)
+    const now = (await getAccount(ownerId))?.email;
+    const list = all.filter((r) => !r.ownerEmail || (now && lower(now) === r.ownerEmail));
+    result.skipped += all.length - list.length;
+    if (!list.length) continue;
     let state;
     try {
       state = await gdrive.listAppFiles(ownerId);
@@ -397,7 +437,7 @@ export async function pullGoogleChanges() {
 export async function renameInGoogle(fileId, name) {
   const g = await googleRow(fileId);
   if (!g?.ownerId) return;
-  const base = name.replace(/\.(gdoc|gsheet|gslides)$/i, '');
+  const base = stripGoogleExt(name);
   await gdrive.renameFile(g.ownerId, g.googleId, base).catch((err) => console.error('[google rename]', fileId, err.code ?? err.message));
 }
 
@@ -408,15 +448,15 @@ export async function exportGoogleFile(user, file) {
   const g = await googleRow(file.id);
   if (!g) throw new DriveError(404, '구글 문서 정보를 찾을 수 없어요.');
   if (g.ownerId !== user.id && user.role !== 'admin') {
-    const account = await getAccount(user.id);
+    const emails = await emailsOf(user.id);
     const perms = await asOwner(g, (ownerId) => gdrive.listPermissions(ownerId, g.googleId));
-    if (!roleOf(perms, account?.email ?? '\u0000')) {
+    if (!emails.some((email) => roleOf(perms, email))) {
       throw googleError(403, `${g.ownerName ?? '만든 사람'}님이 아직 이 문서를 공유하지 않았어요. 공유를 요청해 주세요.`, 'google_not_shared');
     }
   }
   const meta = GOOGLE_KINDS[g.kind];
   const res = await asOwner(g, (ownerId) => gdrive.exportFile(ownerId, g.googleId, meta.exportMime));
-  const name = `${file.name.replace(/\.(gdoc|gsheet|gslides)$/i, '')}.${meta.exportExt}`;
+  const name = `${stripGoogleExt(file.name)}.${meta.exportExt}`;
   return new Response(res.body, {
     headers: {
       'Content-Type': 'application/octet-stream',

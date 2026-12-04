@@ -38,8 +38,11 @@ async function callDrive(userId, url, init = {}, { raw = false, retried = false 
   if (res.status === 400 && reason === 'invalidSharingRequest') {
     throw googleError(400, '구글이 이 계정으로 공유를 거절했어요. 구글 계정 주소를 확인해 주세요.', 'google_share_rejected');
   }
-  // 401 두 번 / 403 권한 부족: 허락 화면에서 드라이브 권한을 뺐거나, 나중에 구글 계정에서 허락을 취소한 경우
-  if (res.status === 401 || res.status === 403) throw reconnectError();
+  // 401 두 번 / 권한 범위 부족: 허락 화면에서 드라이브 권한을 뺐거나, 나중에 구글 계정에서 허락을 취소한 경우 → 다시 연결
+  const scopeProblem = /insufficientScopes|ACCESS_TOKEN_SCOPE_INSUFFICIENT|authError/i.test(`${reason} ${data.error?.status ?? ''} ${data.error?.message ?? ''}`);
+  if (res.status === 401 || (res.status === 403 && scopeProblem)) throw reconnectError();
+  // 그 밖의 403 (회사 도메인이 외부 공유를 막음, 소유권이 넘어감 등) → 연결 문제가 아니라 구글이 거절한 것
+  if (res.status === 403) throw googleError(403, `구글이 이 작업을 허락하지 않았어요${reason ? ` (${reason})` : ''}.`, 'google_forbidden');
   throw googleError(502, '구글 드라이브가 요청을 처리하지 못했어요.', 'google_failed');
 }
 
@@ -49,23 +52,18 @@ const fileUrl = (id, suffix = '') => `${FILES_URL}/${encodeURIComponent(id)}${su
 // drive.file 범위라 목록을 물으면 TeamTalk 이 만든 것만 보인다 → 예전에 만든 폴더가 있으면 그것을, 없으면(지웠으면) 새로
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 export const TEAMTALK_FOLDER = 'TeamTalk';
-const folderCache = new Map(); // userId → 폴더 id (같은 요청 안에서만 다시 씀 — 구글에서 폴더를 지웠을 수 있어서 요청마다 다시 찾음)
-
 export async function teamTalkFolder(userId) {
   const q = `name = '${TEAMTALK_FOLDER}' and mimeType = '${FOLDER_MIME}' and 'root' in parents and trashed = false`;
   const found = await callDrive(userId, `${FILES_URL}?q=${encodeURIComponent(q)}&fields=files(id)&pageSize=1&spaces=drive`);
-  const id = found.files?.[0]?.id ?? (await callDrive(userId, `${FILES_URL}?fields=id`, { method: 'POST', body: JSON.stringify({ name: TEAMTALK_FOLDER, mimeType: FOLDER_MIME }) })).id;
-  folderCache.set(userId, id);
-  return id;
+  return found.files?.[0]?.id ?? (await callDrive(userId, `${FILES_URL}?fields=id`, { method: 'POST', body: JSON.stringify({ name: TEAMTALK_FOLDER, mimeType: FOLDER_MIME }) })).id;
 }
 
-// 폴더를 구글에서 지웠으면(휴지통 포함) 기억한 id 를 버리고 한 번 더 (새 폴더를 만들어 넣음)
+// 폴더를 찾은 바로 다음에 구글에서 지워졌으면(404) 한 번만 다시 찾아서 (요청마다 새로 찾으니 보통은 바로 성공)
 async function inFolder(userId, work) {
   try {
     return await work(await teamTalkFolder(userId));
   } catch (err) {
-    if (err.code !== 'google_file_gone' && err.status !== 400) throw err;
-    if (!folderCache.delete(userId)) throw err;
+    if (err.code !== 'google_file_gone') throw err; // 400 등 다른 오류는 그대로 (손상된 파일을 두 번 올리지 않게)
     return work(await teamTalkFolder(userId));
   }
 }
@@ -126,10 +124,6 @@ export const addPermission = (userId, id, { email, role, notify = false }) =>
 // 이 문서의 구글 공유 목록 (주인 포함) → [{ id, type, role, emailAddress, displayName }]
 export const listPermissions = async (userId, id) =>
   (await callDrive(userId, fileUrl(id, '/permissions?fields=permissions(id,type,role,emailAddress,displayName)&pageSize=100'))).permissions ?? [];
-
-// 공유가 구글에 아직 있는지 (만든 사람이 구글 화면에서 직접 뺐을 수 있음) → { id, role }
-export const getPermission = (userId, id, permissionId) =>
-  callDrive(userId, fileUrl(id, `/permissions/${encodeURIComponent(permissionId)}?fields=id,role`));
 
 // 일반 액세스 "링크가 있는 모든 사용자" (검색에는 안 나오게) → { id }
 export const addLinkPermission = (userId, id, role) =>

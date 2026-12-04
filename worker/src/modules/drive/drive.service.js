@@ -3,7 +3,7 @@ import path from 'node:path';
 import { pool, withLock, batch, NOW } from '../../lib/db.js';
 import { getEnv } from '../../env.js';
 import { DriveError } from './errors.js';
-import { GOOGLE_EXTS, isGoogleStored } from './googleKinds.js';
+import { GOOGLE_EXTS, isGoogleStored, stripGoogleExt } from './googleKinds.js';
 import {
   assertCan,
   assertCanRoot,
@@ -111,13 +111,10 @@ function subtree(map, rootId) {
 
 const byName = (a, b) => a.name.localeCompare(b.name, 'ko');
 
-// 이 사람에게 보이는 폴더인가: 휴지통 아님 + 보기 이상 권한
-// 이 폴더가 (위 폴더째) 휴지통에 들어가 있는지
+// 이 폴더가 (위 폴더째) 휴지통에 들어가 있는지 (구글 → TeamTalk 맞추기 googleFiles.js 에서 씀)
 export const folderHidden = (ctx, folderId) => isHidden(ctx.folders, folderId);
 
-// 이 사람이 이 폴더에 가진 등급 (휴지통 안 폴더면 0). 구글 문서 공유 맞추기(googleFiles.js)에서 씀
-export const visibleRank = (user, folderId, ctx) => (isHidden(ctx.folders, folderId) ? 0 : rankIn(user, folderId, ctx.folders, ctx.perms));
-
+// 이 사람에게 보이는 폴더인가: 휴지통 아님 + 보기 이상 권한
 const canSee = (user, ctx, id) => !isHidden(ctx.folders, id) && rankIn(user, id, ctx.folders, ctx.perms) > 0;
 
 // 보이는 폴더인지 확인하고 등급까지 확인 (못 보면 404 — 있는지도 알려 주지 않음)
@@ -261,21 +258,22 @@ export async function updateFolder(user, id, { name, parentId }) {
   });
 }
 
-// 휴지통으로 (이 폴더만 표시 → 아래 폴더·파일은 같이 숨겨지고, 복원하면 같이 돌아옴): 편집 권한
 // 이 폴더(아래 폴더 포함)에 든 구글 문서 파일 → [{ fileId, googleId, ownerId }] (휴지통·복원을 구글에도 맞추려고)
 // activeOnly: 파일 자체를 따로 휴지통에 넣은 것은 뺌 (폴더 복원 때 그 파일은 휴지통에 그대로 있어야 해서)
 export async function googleFilesUnder(folderId, { activeOnly = false } = {}) {
   const ctx = await loadContext();
   const ids = subtree(ctx.folders, folderId).map((t) => t.id);
   const [rows] = await pool.query(
-    `SELECT g.file_id AS fileId, g.google_id AS googleId, g.owner_id AS ownerId
+    `SELECT g.file_id AS fileId, g.google_id AS googleId, g.owner_id AS ownerId, fi.folder_id AS folderId
        FROM google_files g JOIN files fi ON fi.id = g.file_id
       WHERE fi.folder_id IN (?) ${activeOnly ? 'AND fi.deleted_at IS NULL' : ''}`,
     [ids],
   );
-  return rows;
+  // 복원 때: 따로 휴지통에 넣은 하위 폴더 안의 문서는 빼야 함 (그 폴더는 여전히 휴지통이라 구글에서도 휴지통에 있어야)
+  return activeOnly ? rows.filter((r) => !isHidden(ctx.folders, r.folderId)) : rows;
 }
 
+// 휴지통으로 (이 폴더만 표시 → 아래 폴더·파일은 같이 숨겨지고, 복원하면 같이 돌아옴): 편집 권한
 export async function trashFolder(user, id) {
   return withLock(TREE_LOCK, async (conn) => {
     const ctx = await loadContext(conn);
@@ -300,8 +298,8 @@ export async function findFile(user, id, need = 'view', db = pool) {
   const row = await findFileRow(id, db);
   const ctx = await loadContext(db);
   if (!row || row.deletedAt || isHidden(ctx.folders, row.folderId)) throw new DriveError(404, '파일을 찾을 수 없어요.');
-  const rank = assertCan(user, row.folderId, need, ctx.folders, ctx.perms, { notFound: '파일을 찾을 수 없어요.' });
-  return { ...toFile(row), storedName: row.storedName, rank };
+  assertCan(user, row.folderId, need, ctx.folders, ctx.perms, { notFound: '파일을 찾을 수 없어요.' });
+  return { ...toFile(row), storedName: row.storedName };
 }
 
 // 채팅 파일 카드 (11단계): 카드를 보는 사람의 권한으로 확인 (공유한 사람 권한이 아님). 못 보면 404 → 화면은 🔒
@@ -404,7 +402,7 @@ export async function updateFile(user, id, { name, folderId }) {
   const extOf = (n) => path.extname(n).slice(1).toLowerCase();
   if (isGoogleStored(file.storedName)) {
     const ext = extOf(file.name);
-    const base = nextName.replace(/\.(gdoc|gsheet|gslides)$/i, '').trim();
+    const base = stripGoogleExt(nextName).trim();
     if (!base) throw new DriveError(400, '이름을 입력해 주세요.');
     nextName = cleanFileName(`${base}.${ext}`);
   } else if (GOOGLE_EXTS.has(extOf(nextName))) {

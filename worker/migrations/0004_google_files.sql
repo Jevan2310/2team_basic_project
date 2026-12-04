@@ -7,5 +7,6 @@ CREATE TABLE google_files (
   google_id   TEXT NOT NULL UNIQUE,
   kind        TEXT NOT NULL CHECK (kind IN ('document', 'spreadsheet', 'presentation')),
   owner_id    INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,  -- 구글 쪽 주인 (만든 사람)
+  owner_email TEXT NULL,  -- 만든 사람이 그때 연결한 구글 계정 (나중에 다른 계정으로 바꿔 연결하면 이 문서는 그 계정으로 못 다룸)
   created_at  TEXT NOT NULL DEFAULT (datetime('now', '+9 hours'))
 );

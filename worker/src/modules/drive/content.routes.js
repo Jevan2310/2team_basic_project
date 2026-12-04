@@ -6,6 +6,7 @@ import { getIo } from '../../realtime/io.js';
 import * as drive from './drive.service.js';
 import { streamToR2 } from './upload.js';
 import { scheduleIndexSync } from '../bot/indexer.js';
+import { isGoogleStored } from './googleKinds.js';
 
 const router = new Hono();
 const { versionOf } = drive;
@@ -18,7 +19,7 @@ router.put('/files/:id/content', async (c) => {
   const id = Number(c.req.param('id'));
   if (!Number.isInteger(id) || id <= 0) throw new drive.DriveError(404, '파일을 찾을 수 없어요.');
   const file = await drive.findFile(user, id, 'edit'); // R2 에 받기 전에 권한부터
-  if (file.storedName.startsWith('google:')) throw new drive.DriveError(400, '구글 문서는 구글 편집 화면에서 저장돼요.');
+  if (isGoogleStored(file.storedName)) throw new drive.DriveError(400, '구글 문서는 구글 편집 화면에서 저장돼요.');
   const base = c.req.header('X-Base-Version');
   if (!base) throw new drive.DriveError(400, '어느 판을 고친 것인지 알 수 없어요. 다시 열어 주세요.');
   if (base !== versionOf(file.storedName)) throw new drive.DriveError(409, '다른 사람이 먼저 이 파일을 저장했어요. 닫고 다시 열어 주세요.');

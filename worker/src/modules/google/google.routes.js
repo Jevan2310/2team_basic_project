@@ -5,6 +5,7 @@ import { randomHex } from '../../lib/crypto.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { isConfigured, buildAuthUrl, exchangeCode, revokeToken, googleError, hasScope, CALENDAR_SCOPE, DRIVE_SCOPE } from './google.oauth.js';
 import { saveAccount, getAccount, removeAccount } from './google.store.js';
+import { pool } from '../../lib/db.js';
 import { listEvents, createEvent } from './google.calendar.js';
 import { getFeed, saveFeed, removeFeed, feedResponse } from './google.ical.js';
 
@@ -50,6 +51,10 @@ async function connectionOf(userId) {
 
 router.get('/status', requireAuth, async (c) => {
   const conn = await connectionOf(c.get('user').id);
+  // 내가 만든 구글 문서 수 (연결을 끊으면 팀원이 그 문서를 못 열게 되니 화면에서 경고)
+  const [[owned]] = conn.account
+    ? await pool.query('SELECT COUNT(*) AS n FROM google_files g JOIN files f ON f.id = g.file_id WHERE g.owner_id = ? AND f.deleted_at IS NULL', [c.get('user').id])
+    : [[{ n: 0 }]];
   return c.json({
     configured: isConfigured(),
     connected: Boolean(conn.mode),
@@ -58,7 +63,7 @@ router.get('/status', requireAuth, async (c) => {
     email: conn.mode === 'oauth' ? conn.account.email : null,
     connectedAt: (conn.mode === 'oauth' ? conn.account?.connectedAt : conn.feed?.connectedAt) ?? null,
     account: conn.account
-      ? { email: conn.account.email, calendar: hasScope(conn.account.scope, CALENDAR_SCOPE), drive: hasScope(conn.account.scope, DRIVE_SCOPE) }
+      ? { email: conn.account.email, calendar: hasScope(conn.account.scope, CALENDAR_SCOPE), drive: hasScope(conn.account.scope, DRIVE_SCOPE), ownedDocs: Number(owned.n) }
       : null,
   });
 });

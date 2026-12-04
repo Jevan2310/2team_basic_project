@@ -29,3 +29,5 @@ export const GOOGLE_KINDS = {
 export const GOOGLE_EXTS = new Set(Object.values(GOOGLE_KINDS).map((k) => k.ext));
 export const GOOGLE_PREFIX = 'google:'; // files.stored_name 앞머리
 export const isGoogleStored = (storedName) => String(storedName ?? '').startsWith(GOOGLE_PREFIX);
+// 구글 문서 이름 끝(.gdoc 등) 떼기 (TeamTalk 이름 → 구글 이름·내려받기 이름)
+export const stripGoogleExt = (name) => String(name ?? '').replace(/\.(gdoc|gsheet|gslides)$/i, '');

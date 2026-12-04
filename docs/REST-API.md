@@ -138,7 +138,7 @@
 
 | 요청 | 하는 일 | 응답 |
 |---|---|---|
-| `GET /api/google/status` | 연결 상태 | `{ configured, connected, mode: 'oauth'·'ical'·null, canAdd, email, connectedAt, account: { email, calendar, drive } \| null }` — `account` 는 구글 계정 연결 (캘린더·드라이브 권한을 각각 받았는지) |
+| `GET /api/google/status` | 연결 상태 | `{ configured, connected, mode: 'oauth'·'ical'·null, canAdd, email, connectedAt, account: { email, calendar, drive, ownedDocs } \| null }` — `account` 는 구글 계정 연결 (캘린더·드라이브 권한을 각각 받았는지) |
 | `PUT /api/google/ical` | ① 주소로 연결 `{ url }` (한 번 받아 읽어 보고 저장) | `{ ok: true }` |
 | `GET /api/google/auth-url?back=` | ② 구글 허락 화면 주소 (설정 없으면 503). `back`: 끝나고 돌아갈 화면 — `/w/calendar` 또는 `/drive/3?file=9` 모양만 (없으면 캘린더) | `{ url }` |
 | `GET /api/google/callback?code&state` | ② 구글이 돌려보내는 곳 (로그인 표 없음, `state` 로 사람·돌아갈 화면 확인) | `<back>?google=connected·denied·scope·expired·error` 로 이동 |
@@ -186,6 +186,9 @@
 
 - 파일은 **만든 사람의 구글 드라이브 → `TeamTalk` 폴더**에 있어요 (없으면 처음 만들 때 생김). TeamTalk `files` 표에는 이름·폴더만 (`stored_name = 'google:<구글 id>'`, R2 없음), 구글 쪽 정보는 `google_files` (DB 0004)
 - **공유는 구글 권한 그대로**예요. TeamTalk 공유 창은 구글 공유 창과 같은 내용(사용자 추가·권한·일반 액세스)을 구글 API 로 바꾸고, 구글 화면에서 바꾼 것도 그대로 보여요. 구글 편집 화면 안의 공유 버튼은 TeamTalk 안(iframe)에서 눌리지 않아서 이 창으로 대신해요
+- 열 때·내려받을 때 내 구글 이메일은 **TeamTalk 에 연결한 구글 계정과 프로필의 구글 메일 둘 다** 봐요 (공유가 둘 중 하나로 들어가 있으면 열림, 구글을 연결하지 않아도 프로필 구글 메일로 공유받았으면 열림)
+- 문서는 **만든 사람이 그때 연결한 구글 계정**(`google_files.owner_email`)에 있어요. 만든 사람이 다른 구글 계정으로 바꿔 연결하면 그 문서는 다룰 수 없다고 알리고(409 `google_owner_account_changed`), 구글 → TeamTalk 맞추기에서도 건너뛰어요 (지운 것으로 보지 않음)
+- 구글 연결을 끊으면 내가 만든 구글 문서를 팀원이 못 열어요 → 연결 창에서 문서 수를 보여 주고 한 번 더 확인 (`GET /api/google/status` 의 `account.ownedDocs`)
 - **관리자(role=admin)는 언제나 편집자**: 관리자가 열면 편집자로 넣어 주고, 공유 창에서 낮추거나 뺄 수 없어요
 - TeamTalk 폴더 권한은 "목록에 보이는지"만 정해요. 목록에 보여도 구글에서 공유받지 않았으면 열기·내려받기가 403 (만든 사람에게 공유 요청)
 - 이름 바꾸기는 구글 쪽 이름도 바꾸고, 끝(`.gdoc` 등)은 그대로 둬요. 보통 파일을 `.gdoc` 등으로 올리거나 이름을 바꿀 수는 없어요
