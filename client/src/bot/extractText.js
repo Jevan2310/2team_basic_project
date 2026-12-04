@@ -97,6 +97,30 @@ async function xlsxText(buf) {
   return parts.join('\n\n');
 }
 
+// PDF 글자 조각들 → 글. 조각 사이 띄어쓰기 되살리기
+// - 크롬 등으로 만든 PDF 는 띄어쓰기를 보이지 않는 글자(\u0001 같은 제어 문자)로 넣는다 → 빈칸으로
+// - 빈칸 글자 없이 위치만 떨어져 있는 조각은 간격(글자 높이의 15% 넘게)을 보고 빈칸
+// - 줄이 바뀌었는데 줄 끝 표시(hasEOL)가 없으면 줄바꿈
+export function joinPdfItems(items) {
+  let out = '';
+  let prev = null; // 앞 조각 { x끝, y, 높이 }
+  for (const it of items) {
+    // eslint-disable-next-line no-control-regex -- 일부러 제어 문자(보이지 않는 띄어쓰기)를 찾음
+    const str = String(it.str ?? '').replace(/[\u0000-\u001f]/g, ' ');
+    const [, , , , x = 0, y = 0] = it.transform ?? [];
+    const h = Math.abs(it.height || 0) || 10;
+    if (str && prev) {
+      const sameLine = Math.abs(y - prev.y) < Math.max(h, prev.h) * 0.5;
+      if (!sameLine && !out.endsWith('\n')) out += '\n';
+      else if (sameLine && x - prev.end > Math.max(h, prev.h) * 0.15 && !/\s$/.test(out) && !/^\s/.test(str)) out += ' ';
+    }
+    out += str;
+    if (it.hasEOL) out += '\n';
+    if (str) prev = { end: x + (it.width || 0), y, h };
+  }
+  return out.replace(/[ \t]+\n/g, '\n').replace(/ {2,}/g, ' ');
+}
+
 async function pdfText(buf) {
   const [pdfjs, { default: workerUrl }] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
   pdfjs.GlobalWorkerOptions.workerSrc ||= workerUrl;
@@ -107,7 +131,7 @@ async function pdfText(buf) {
     for (let p = 1; p <= doc.numPages; p += 1) {
       const page = await doc.getPage(p);
       const content = await page.getTextContent();
-      const text = content.items.map((it) => (it.str ?? '') + (it.hasEOL ? '\n' : '')).join('');
+      const text = joinPdfItems(content.items);
       if (text.trim()) parts.push(`[${p}쪽]\n${text.trim()}`);
       page.cleanup();
       if (parts.join('').length > MAX_TEXT_CHARS) break;
