@@ -9,7 +9,7 @@ import * as gdrive from '../google/google.drive.js';
 
 // 구글 문서 파일: 드라이브 "새 파일"에서 구글 문서·시트·슬라이드를 만들고, 편집기 탭 안에 구글 편집 화면을 띄운다.
 //
-// - 파일은 만든 사람의 구글 드라이브에 생긴다 (범위 drive.file: TeamTalk 이 만든 파일만 만질 수 있음)
+// - 파일은 만든 사람의 구글 드라이브 "TeamTalk" 폴더에 생긴다 (범위 drive.file: TeamTalk 이 만든 파일만 만질 수 있음)
 // - TeamTalk 드라이브에는 이름·폴더만 (files 표, stored_name = 'google:<구글 id>') → 폴더 권한·휴지통·활동 기록은 보통 파일과 같음
 // - 공유: 누가 열 때 그 사람의 TeamTalk 권한을 보고, 만든 사람의 구글 연결로 그 사람 구글 계정에 권한을 준다
 //     보기 → 뷰어(reader), 편집·관리 → 편집자(writer)

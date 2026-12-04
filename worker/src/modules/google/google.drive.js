@@ -45,14 +45,45 @@ async function callDrive(userId, url, init = {}, { raw = false, retried = false 
 
 const fileUrl = (id, suffix = '') => `${FILES_URL}/${encodeURIComponent(id)}${suffix}`;
 
-// 빈 구글 문서·시트·슬라이드 만들기 (만든 사람의 내 드라이브 맨 위) → { id, name }
+// ── 내 드라이브의 "TeamTalk" 폴더 ── TeamTalk 에서 만든 구글 문서는 모두 여기에 모은다 (사람마다 자기 드라이브에)
+// drive.file 범위라 목록을 물으면 TeamTalk 이 만든 것만 보인다 → 예전에 만든 폴더가 있으면 그것을, 없으면(지웠으면) 새로
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
+export const TEAMTALK_FOLDER = 'TeamTalk';
+const folderCache = new Map(); // userId → 폴더 id (Worker 가 새로 뜨면 비워짐)
+
+export async function teamTalkFolder(userId) {
+  const cached = folderCache.get(userId);
+  if (cached) return cached;
+  const q = `name = '${TEAMTALK_FOLDER}' and mimeType = '${FOLDER_MIME}' and 'root' in parents and trashed = false`;
+  const found = await callDrive(userId, `${FILES_URL}?q=${encodeURIComponent(q)}&fields=files(id)&pageSize=1&spaces=drive`);
+  const id = found.files?.[0]?.id ?? (await callDrive(userId, `${FILES_URL}?fields=id`, { method: 'POST', body: JSON.stringify({ name: TEAMTALK_FOLDER, mimeType: FOLDER_MIME }) })).id;
+  folderCache.set(userId, id);
+  return id;
+}
+
+// 폴더를 구글에서 지웠으면(휴지통 포함) 기억한 id 를 버리고 한 번 더 (새 폴더를 만들어 넣음)
+async function inFolder(userId, work) {
+  try {
+    return await work(await teamTalkFolder(userId));
+  } catch (err) {
+    if (err.code !== 'google_file_gone' && err.status !== 400) throw err;
+    if (!folderCache.delete(userId)) throw err;
+    return work(await teamTalkFolder(userId));
+  }
+}
+
+// 빈 구글 문서·시트·슬라이드 만들기 (만든 사람 드라이브의 TeamTalk 폴더) → { id, name }
 export const createFile = (userId, { name, mimeType }) =>
-  callDrive(userId, `${FILES_URL}?fields=id,name`, { method: 'POST', body: JSON.stringify({ name, mimeType }) });
+  inFolder(userId, (folderId) =>
+    callDrive(userId, `${FILES_URL}?fields=id,name`, { method: 'POST', body: JSON.stringify({ name, mimeType, parents: [folderId] }) }),
+  );
 
 // 파일을 올리면서 구글 문서 형식으로 바꾸기 (워드 → 구글 문서 등). 본문은 multipart/related: 정보(JSON) + 내용
-export function uploadAndConvert(userId, { name, mimeType, body, sourceType }) {
+export const uploadAndConvert = (userId, file) => inFolder(userId, (folderId) => uploadInto(userId, folderId, file));
+
+function uploadInto(userId, folderId, { name, mimeType, body, sourceType }) {
   const boundary = `teamtalk${crypto.randomUUID().replace(/-/g, '')}`;
-  const head = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, mimeType })}\r\n--${boundary}\r\nContent-Type: ${sourceType || 'application/octet-stream'}\r\n\r\n`;
+  const head = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, mimeType, parents: [folderId] })}\r\n--${boundary}\r\nContent-Type: ${sourceType || 'application/octet-stream'}\r\n\r\n`;
   const blob = new Blob([head, body, `\r\n--${boundary}--`]);
   return callDrive(userId, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name', {
     method: 'POST',

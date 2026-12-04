@@ -180,7 +180,7 @@
 | `POST /api/drive/files/:id/to-google` | 워드·엑셀·PPT·CSV → 구글 문서·시트·슬라이드 **사본**을 같은 폴더에 (원본은 그대로, 20MB까지, 그 폴더 편집 권한 + 내 구글 드라이브 권한). 같은 이름이 있으면 "이름 (2)" | `201 { file }` |
 | `POST /api/drive/files/:id/google` | 열기: 내 TeamTalk 권한대로 내 구글 계정에 공유를 맞추고 편집 주소를 줌 (보기 권한) | `{ url, kind, email, role: 'owner'·'writer'·'reader', owner }` |
 
-- 파일은 **만든 사람의 구글 드라이브**에 있어요. TeamTalk `files` 표에는 이름·폴더만 (`stored_name = 'google:<구글 id>'`, R2 없음), 구글 쪽 정보는 `google_files`, 준 공유는 `google_file_shares` (DB 0004)
+- 파일은 **만든 사람의 구글 드라이브 → `TeamTalk` 폴더**에 있어요 (없으면 처음 만들 때 생김, 지웠으면 새로 만듦). 공유는 TeamTalk 이 열 때 알아서 넣어 줘서 구글 드라이브에 가서 할 필요 없어요. TeamTalk `files` 표에는 이름·폴더만 (`stored_name = 'google:<구글 id>'`, R2 없음), 구글 쪽 정보는 `google_files`, 준 공유는 `google_file_shares` (DB 0004)
 - 공유 등급: 보기 → 구글 뷰어(`reader`), 편집·관리 → 구글 편집자(`writer`). 알림 메일은 보내지 않아요
 - 폴더 권한 바꾸기·옮기기·휴지통 뒤에 준 공유를 다시 맞춰요 (권한이 없어졌으면 거둠, 등급이 바뀌었으면 고침). 늘어난 권한은 그 사람이 열 때 맞춰요
 - 이름 바꾸기는 구글 쪽 이름도 바꾸고, 끝(`.gdoc` 등)은 그대로 둬요. 보통 파일을 `.gdoc` 등으로 올리거나 이름을 바꿀 수는 없어요
