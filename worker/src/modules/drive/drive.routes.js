@@ -9,7 +9,7 @@ import { signDownload, verifyDownload, LINK_SECONDS } from './downloadLink.js';
 import contentRoutes from './content.routes.js'; // [편집기 시험판 A]
 import { scheduleIndexSync } from '../bot/indexer.js';
 import { isGoogleStored } from './googleKinds.js';
-import { createGoogleFile, openGoogleFile, renameInGoogle, exportGoogleFile, convertToGoogle, listShares, addShare, updateShare, removeShare, setLinkAccess } from './googleFiles.js';
+import { createGoogleFile, openGoogleFile, renameInGoogle, exportGoogleFile, convertToGoogle, listShares, addShare, updateShare, removeShare, setLinkAccess, trashInGoogle, deleteInGoogle, googleRowsOf } from './googleFiles.js';
 
 // 공유 드라이브 API. 권한 확인은 모두 drive.service → permissions.assertCan 에서 (S1)
 // DriveError(상태 코드 + 문구)는 index.js 의 공통 오류 처리가 그 코드로 답한다
@@ -136,6 +136,7 @@ router.delete('/folders/:id', async (c) => {
   const id = idParam(c.req.param('id'));
   const folder = await drive.trashFolder(user, id);
   await drive.logActivity(user.id, 'delete', { folderId: id, detail: { name: folder.name } });
+  waitUntil(drive.googleFilesUnder(id).then((rows) => trashInGoogle(rows, true))); // 안에 든 구글 문서도 구글 휴지통으로
   changed();
   return c.json({ ok: true });
 });
@@ -264,6 +265,7 @@ router.delete('/files/:id', async (c) => {
   const id = idParam(c.req.param('id'));
   const file = await drive.trashFile(user, id);
   await drive.logActivity(user.id, 'delete', { fileId: id, folderId: file.folderId, detail: { name: file.name } });
+  if (isGoogleStored(file.storedName)) waitUntil(googleRowsOf(id).then((rows) => trashInGoogle(rows, true))); // 구글 문서면 구글 휴지통으로
   changed();
   return c.json({ ok: true });
 });
@@ -279,9 +281,11 @@ router.post('/trash/:kind/:id/restore', async (c) => {
   if (kind === 'folders') {
     const folder = await drive.restoreFolder(user, id);
     await drive.logActivity(user.id, 'restore', { folderId: id, detail: { name: folder.name } });
+    waitUntil(drive.googleFilesUnder(id, { activeOnly: true }).then((rows) => trashInGoogle(rows, false))); // 구글 휴지통에서도 꺼냄
   } else if (kind === 'files') {
     const file = await drive.restoreFile(user, id);
     await drive.logActivity(user.id, 'restore', { fileId: id, folderId: file.folderId, detail: { name: file.name } });
+    waitUntil(googleRowsOf(id).then((rows) => trashInGoogle(rows, false)));
   } else return c.json({ message: '없는 API 주소예요.' }, 404);
   changed();
   return c.json({ ok: true });
@@ -293,11 +297,13 @@ router.delete('/trash/:kind/:id', async (c) => {
   const id = idParam(c.req.param('id'));
   const kind = c.req.param('kind');
   if (kind === 'folders') {
-    const { folder, fileCount } = await drive.purgeFolder(user, id);
+    const { folder, fileCount, google } = await drive.purgeFolder(user, id);
     await drive.logActivity(user.id, 'purge', { folderId: id, detail: { name: folder.name, fileCount } });
+    waitUntil(deleteInGoogle(google)); // 구글에서도 영구 삭제
   } else if (kind === 'files') {
     const file = await drive.purgeFile(user, id);
     await drive.logActivity(user.id, 'purge', { fileId: id, folderId: file.folderId, detail: { name: file.name } });
+    waitUntil(deleteInGoogle(file.google));
   } else return c.json({ message: '없는 API 주소예요.' }, 404);
   changed();
   return c.json({ ok: true });

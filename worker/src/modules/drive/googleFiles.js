@@ -15,7 +15,7 @@ import * as gdrive from '../google/google.drive.js';
 //     구글 편집 화면 안의 공유 버튼은 TeamTalk 안(iframe)에서 막혀 있어서 TeamTalk 창이 구글 API 로 대신 바꾼다
 // - 관리자(role=admin)는 언제나 편집자: 관리자가 열면 편집자로 넣고, 공유 창에서 낮추거나 뺄 수 없다
 // - 공유받지 않은 사람이 열면 "만든 사람에게 공유를 요청하세요"
-// - 영구 삭제해도 만든 사람의 구글 드라이브에는 남는다 (실수로 지운 문서를 살릴 수 있게)
+// - TeamTalk 휴지통·복원·영구 삭제는 구글에도 똑같이 (구글 휴지통 · 꺼내기 · 영구 삭제)
 
 export const ROLES = ['reader', 'commenter', 'writer'];
 const RANK = { reader: 1, commenter: 2, writer: 3, fileOrganizer: 3, organizer: 3, owner: 4 };
@@ -301,6 +301,38 @@ export async function setLinkAccess(user, fileId, role) {
     }
   });
   return { role };
+}
+
+// ── 휴지통·복원·영구 삭제를 구글에도 ── (응답 뒤 waitUntil 로, 실패해도 TeamTalk 쪽은 그대로)
+// TeamTalk 휴지통 → 구글 휴지통 / 복원 → 구글 휴지통에서 꺼냄 / 영구 삭제 → 구글에서도 영구 삭제
+// 만든 사람의 구글 연결로 함. 연결이 끊겼거나 구글에서 이미 지웠으면 기록만 남김
+const MAX_GOOGLE_CALLS = 40; // Workers 무료: 요청 하나에 바깥 요청 50개까지 (출입증 받기 몇 번 포함)
+
+async function eachInGoogle(rows, label, work) {
+  let done = 0;
+  for (const r of rows.slice(0, MAX_GOOGLE_CALLS)) {
+    if (!r.ownerId) continue;
+    try {
+      await work(r);
+      done += 1;
+    } catch (err) {
+      if (err.code !== 'google_file_gone') console.error(`[google ${label}]`, r.fileId, err.code ?? err.message);
+    }
+  }
+  if (rows.length > MAX_GOOGLE_CALLS) console.error(`[google ${label}] ${rows.length - MAX_GOOGLE_CALLS}개는 한 번에 처리하지 못함`);
+  return done;
+}
+
+export const trashInGoogle = (rows, trashed) =>
+  isConfigured() ? eachInGoogle(rows, trashed ? 'trash' : 'restore', (r) => gdrive.setTrashed(r.ownerId, r.googleId, trashed)) : Promise.resolve(0);
+
+export const deleteInGoogle = (rows) =>
+  isConfigured() ? eachInGoogle(rows, 'delete', (r) => gdrive.deleteFile(r.ownerId, r.googleId)) : Promise.resolve(0);
+
+// 파일 하나 → [{ fileId, googleId, ownerId }] (구글 문서가 아니면 빈 목록)
+export async function googleRowsOf(fileId) {
+  const [rows] = await pool.query('SELECT file_id AS fileId, google_id AS googleId, owner_id AS ownerId FROM google_files WHERE file_id = ?', [fileId]);
+  return rows;
 }
 
 // 이름을 바꾸면 구글 쪽 이름도 (실패해도 TeamTalk 이름은 바뀐 채로)

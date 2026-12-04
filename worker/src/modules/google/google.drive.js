@@ -92,8 +92,13 @@ function uploadInto(userId, folderId, { name, mimeType, body, sourceType }) {
   });
 }
 
-// 구글 휴지통으로 (30일 동안 구글에서 되살릴 수 있음)
-export const trashFile = (userId, id) => callDrive(userId, fileUrl(id, '?fields=id'), { method: 'PATCH', body: JSON.stringify({ trashed: true }) });
+// 구글 휴지통으로 넣기·꺼내기 (휴지통에서는 30일 뒤 구글이 지움)
+export const setTrashed = (userId, id, trashed) =>
+  callDrive(userId, fileUrl(id, '?fields=id'), { method: 'PATCH', body: JSON.stringify({ trashed }) });
+export const trashFile = (userId, id) => setTrashed(userId, id, true);
+
+// 영구 삭제 (휴지통을 거치지 않음, 되돌릴 수 없음)
+export const deleteFile = (userId, id) => callDrive(userId, fileUrl(id), { method: 'DELETE' });
 
 export const renameFile = (userId, id, name) => callDrive(userId, fileUrl(id, '?fields=id'), { method: 'PATCH', body: JSON.stringify({ name }) });
 

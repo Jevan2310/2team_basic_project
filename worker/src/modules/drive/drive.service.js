@@ -259,6 +259,20 @@ export async function updateFolder(user, id, { name, parentId }) {
 }
 
 // 휴지통으로 (이 폴더만 표시 → 아래 폴더·파일은 같이 숨겨지고, 복원하면 같이 돌아옴): 편집 권한
+// 이 폴더(아래 폴더 포함)에 든 구글 문서 파일 → [{ fileId, googleId, ownerId }] (휴지통·복원을 구글에도 맞추려고)
+// activeOnly: 파일 자체를 따로 휴지통에 넣은 것은 뺌 (폴더 복원 때 그 파일은 휴지통에 그대로 있어야 해서)
+export async function googleFilesUnder(folderId, { activeOnly = false } = {}) {
+  const ctx = await loadContext();
+  const ids = subtree(ctx.folders, folderId).map((t) => t.id);
+  const [rows] = await pool.query(
+    `SELECT g.file_id AS fileId, g.google_id AS googleId, g.owner_id AS ownerId
+       FROM google_files g JOIN files fi ON fi.id = g.file_id
+      WHERE fi.folder_id IN (?) ${activeOnly ? 'AND fi.deleted_at IS NULL' : ''}`,
+    [ids],
+  );
+  return rows;
+}
+
 export async function trashFolder(user, id) {
   return withLock(TREE_LOCK, async (conn) => {
     const ctx = await loadContext(conn);
@@ -486,27 +500,32 @@ export async function purgeFolder(user, id) {
     const maxDepth = Math.max(...tree.map((t) => t.depth));
     const steps = [
       ['SELECT stored_name AS storedName FROM files WHERE folder_id IN (?)', [ids]],
+      [
+        'SELECT g.file_id AS fileId, g.google_id AS googleId, g.owner_id AS ownerId FROM google_files g JOIN files fi ON fi.id = g.file_id WHERE fi.folder_id IN (?)',
+        [ids],
+      ],
       ['DELETE FROM files WHERE folder_id IN (?)', [ids]],
     ];
     for (let depth = maxDepth; depth >= 0; depth--) {
       steps.push(['DELETE FROM folders WHERE id IN (?)', [tree.filter((t) => t.depth === depth).map((t) => t.id)]]);
     }
-    const [files] = await batch(steps);
-    return { folder, storedNames: files.results.map((f) => f.storedName) };
+    const [files, google] = await batch(steps);
+    return { folder, storedNames: files.results.map((f) => f.storedName), google: google.results };
   });
-  await removeStored(result.storedNames); // DB 반영이 끝난 뒤에 R2 파일 삭제
-  return { folder: result.folder, fileCount: result.storedNames.length };
+  await removeStored(result.storedNames.filter((n) => !isGoogleStored(n))); // DB 반영이 끝난 뒤에 R2 파일 삭제 (구글 문서는 R2 에 없음)
+  return { folder: result.folder, fileCount: result.storedNames.length, google: result.google };
 }
 
 export async function purgeFile(user, id) {
   const row = await findFileRow(id);
   if (!row?.deletedAt) throw new DriveError(404, '휴지통에 없는 파일이에요.');
   requireInTrash(user, await loadContext(), row.folderId, 'manage');
+  const [[google]] = await pool.query('SELECT google_id AS googleId, owner_id AS ownerId FROM google_files WHERE file_id = ?', [id]); // 지우면 같이 사라져서 먼저
   // 지우면서 그 순간의 저장 이름을 돌려받음 (그 사이 편집기가 저장했어도 새 이름으로 지움)
   const [gone] = await pool.query('DELETE FROM files WHERE id = ? AND deleted_at IS NOT NULL RETURNING stored_name AS storedName', [id]);
   if (!gone.length) throw new DriveError(404, '휴지통에 없는 파일이에요.');
-  await removeStored([gone[0].storedName]); // DB 반영이 끝난 뒤에 R2 파일 삭제
-  return toFile(row);
+  if (!isGoogleStored(gone[0].storedName)) await removeStored([gone[0].storedName]); // DB 반영이 끝난 뒤에 R2 파일 삭제 (구글 문서는 R2 에 없음)
+  return { ...toFile(row), google: google ? [{ fileId: id, ...google }] : [] };
 }
 
 // ── 권한 설정 (관리 권한) ──
