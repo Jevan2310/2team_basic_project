@@ -95,9 +95,10 @@ export function googleTemplateUrl(ev) {
   return `https://calendar.google.com/calendar/render?${params}`;
 }
 
-// 구글 허락 화면으로 이동 (허락하면 /w/calendar?google=connected 로 돌아온다)
-export async function connectGoogle(token) {
-  const { url } = await api('/google/auth-url', { token });
+// 구글 허락 화면으로 이동 (허락하면 back 화면?google=connected 로 돌아온다. back 없으면 캘린더)
+// back: '/w/calendar' 또는 '/drive/3?file=9' 모양만 (서버가 다른 주소는 캘린더로 바꿈)
+export async function connectGoogle(token, back) {
+  const { url } = await api(`/google/auth-url${back ? `?back=${encodeURIComponent(back)}` : ''}`, { token });
   window.location.assign(url);
 }
 
@@ -128,4 +129,11 @@ export const CONNECT_RESULT = {
   scope: '캘린더 권한 체크가 빠져 있어서 연결하지 않았어요. 다시 연결하고 "캘린더 일정 보기·수정"을 체크해 주세요.',
   expired: '연결 시간이 지났어요. 다시 눌러 주세요.',
   error: '구글 연결 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.',
+};
+
+// 드라이브(구글 문서)에서 연결하고 돌아왔을 때
+export const DRIVE_CONNECT_RESULT = {
+  ...CONNECT_RESULT,
+  connected: '구글 계정을 연결했어요. 이제 구글 문서를 만들고 열 수 있어요.',
+  scope: '구글 권한 체크가 빠져 있어서 연결하지 않았어요. 다시 연결하고 "Google Drive 파일" 권한을 체크해 주세요.',
 };

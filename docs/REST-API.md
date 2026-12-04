@@ -7,11 +7,11 @@
 | 메서드 | 주소 | 로그인 | 보내는 값 | 받는 값 | 오류 |
 |---|---|---|---|---|---|
 | GET | `/api/health` | — | — | `{ ok, db, rooms, time }` | 503 `{ ok: false, db: false, message }` (오류 내용은 서버 로그에만) |
-| POST | `/api/auth/signup` | — | `{ username, password, nickname, department? }` | `201 { token, user }` | 400 입력 규칙, 409 아이디 중복 |
+| POST | `/api/auth/signup` | — | `{ username, password, nickname, department?, workEmail, officePhone, googleEmail?, mobilePhone? }` (회사 메일·사내 전화번호 필수) | `201 { token, user }` | 400 입력 규칙, 409 아이디 중복 |
 | POST | `/api/auth/login` | — | `{ username, password }` | `{ token, user }` | 401 아이디·비밀번호 틀림 |
 | GET | `/api/auth/me` | ✅ | — | `{ user }` | 401 토큰 없음·만료 (화면은 401 일 때만 로그아웃, 500·네트워크 오류면 3초 뒤 다시 시도) |
 | GET | `/api/users` | ✅ | — | `{ users: [{ id, nickname, department, role, avatarUrl }] }` (권한 줄 사람 고르기용, 공개 정보만) | — |
-| PATCH | `/api/users/me` | ✅ | `{ nickname?, department? }` 보낸 칸만 바뀜 (`department: null` = 부서 없음) | `{ user }` + 소켓 `user:updated` | 400 입력 규칙·바꿀 내용 없음 |
+| PATCH | `/api/users/me` | ✅ | `{ nickname?, department?, workEmail?, googleEmail?, officePhone?, mobilePhone? }` 보낸 칸만 바뀜 (`department: null` = 부서 없음). 회사 메일·사내 전화번호는 비울 수 없고, 구글 메일·핸드폰은 빈 글자 = 지움. 연락처는 본인 `user` 에만 (사람 목록·`user:updated` 에는 없음). 구글 메일은 구글 문서 공유에 쓰여서 공유 창에서 문서 만든 사람에게 보임 | `{ user }` + 소켓 `user:updated` | 400 입력 규칙·바꿀 내용 없음 |
 | PUT | `/api/users/me/avatar` | ✅ | 본문 = 이미지 파일 그대로, `Content-Type: image/jpeg \| image/png \| image/webp` (2MB 이하) | `{ user }` + 소켓 `user:updated` | 400 사진이 아님, 413 너무 큼 |
 | DELETE | `/api/users/me/avatar` | ✅ | — | `{ user }` (`avatarUrl: null`) + 소켓 `user:updated` | — |
 | GET | `/api/departments` | — | — | `{ departments: [{ id, name }] }` | — |
@@ -138,10 +138,10 @@
 
 | 요청 | 하는 일 | 응답 |
 |---|---|---|
-| `GET /api/google/status` | 연결 상태 | `{ configured, connected, mode: 'oauth'·'ical'·null, canAdd, email, connectedAt }` |
+| `GET /api/google/status` | 연결 상태 | `{ configured, connected, mode: 'oauth'·'ical'·null, canAdd, email, connectedAt, account: { email, calendar, drive, ownedDocs } \| null }` — `account` 는 구글 계정 연결 (캘린더·드라이브 권한을 각각 받았는지) |
 | `PUT /api/google/ical` | ① 주소로 연결 `{ url }` (한 번 받아 읽어 보고 저장) | `{ ok: true }` |
-| `GET /api/google/auth-url` | ② 구글 허락 화면 주소 (설정 없으면 503) | `{ url }` |
-| `GET /api/google/callback?code&state` | ② 구글이 돌려보내는 곳 (로그인 표 없음, `state` 로 사람 확인) | `/w/calendar?google=connected·denied·scope·expired·error` 로 이동 |
+| `GET /api/google/auth-url?back=` | ② 구글 허락 화면 주소 (설정 없으면 503). `back`: 끝나고 돌아갈 화면 — `/w/calendar` 또는 `/drive/3?file=9` 모양만 (없으면 캘린더) | `{ url }` |
+| `GET /api/google/callback?code&state` | ② 구글이 돌려보내는 곳 (로그인 표 없음, `state` 로 사람·돌아갈 화면 확인) | `<back>?google=connected·denied·scope·expired·error` 로 이동 |
 | `DELETE /api/google` | 연결 끊기 (두 방법 모두, ② 는 구글 쪽 허락도 취소) | `{ ok: true }` |
 | `GET /api/google/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | 내 일정 (최대 62일) | ② `{ mode: 'oauth', events: [{ id, date, time('HH:MM'·'종일'), end, title, location, link, allDay, fromTeamTalk }] }` / ① `{ mode: 'ical', feed: '/api/google/ical-feed' }` → 화면이 feed 를 받아 같은 모양으로 해석 |
 | `GET /api/google/ical-feed` | ① 만: `.ics` 파일 그대로 (`text/calendar`, 5MB 까지) | 브라우저가 `ical.js` 로 해석 (`client/src/google/icalFeed.js`) |
@@ -150,7 +150,7 @@
 - 오류는 `{ message, code }`. `google_reconnect`(409) 다시 연결 / `google_not_connected`(409) / `google_not_configured`(503, ② 설정 없음) / `feed_not_found`·`feed_invalid`(400, 주소 문제) / `google_unreachable`(502)
 - ① 주소: `https://calendar.google.com/calendar/ical/…/private-…/basic.ics` 모양만 받아요 (서버가 그 주소로 요청을 보내므로 다른 주소는 거절 — SSRF 막기). 넘겨주기 안 따라감, 5MB 까지. 서버는 받아 넘겨주기만 하고(CPU 10ms), 반복 일정·빠진 날·바뀐 회차는 **브라우저**가 `ical.js` 로 펼쳐요 (5분 동안 다시 받지 않음)
 - ① 주소는 아는 사람 누구나 그 캘린더를 볼 수 있는 값이라 `calendar_feeds` 표에 **잠가서** 저장하고 화면으로 돌려주지 않아요
-- ② 허락 범위: `openid email` + `calendar.events` (일정 보기·추가만). refresh token 은 `google_accounts` 표에 잠가서(AES-256-GCM, 열쇠는 `GOOGLE_TOKEN_KEY` 또는 `JWT_SECRET` 에서 만듦), access token 은 Worker 메모리에만
+- ② 허락 범위: `openid email` + `calendar.events` (일정 보기·추가만) + `drive.file` (TeamTalk 이 만든 구글 문서만 — 사용자의 다른 구글 파일은 못 봄). 허락 화면에서 하나만 체크해도 연결되고, 기능마다 받은 범위를 확인해요. refresh token 은 `google_accounts` 표에 잠가서(AES-256-GCM, 열쇠는 `GOOGLE_TOKEN_KEY` 또는 `JWT_SECRET` 에서 만듦), access token 은 Worker 메모리에만
 - ② `state` 는 로그인 표와 다른 열쇠로 서명 (10분). 주소창에 남아도 로그인 표로 쓸 수 없음
 - ② 구글 앱이 "테스트" 상태면 콘솔에 등록한 **테스트 사용자**만 연결할 수 있고 **7일 뒤 만료**돼요
 
@@ -170,3 +170,29 @@
 - 실시간: 바뀌면 볼 수 있는 사람들에게 소켓 `calendar:changed` → 새로고침 없이 반영 ([소켓 이벤트](소켓-이벤트.md)). 구글 주소 연결 일정은 서버가 5분마다 다시 받음
 - 화면: 캘린더에서 날짜 칸을 누르면 그날 창(그날 일정 · 추가), 내 일정을 누르면 수정 창(삭제는 한 번 더 확인). 남의 공유 일정은 "이름 · 제목"으로 연하게. 홈 "오늘 일정"에도 보임. 새 일정 창에서 "내 Google 캘린더에도 추가" (구글 계정 연결이면 바로, 주소 연결이면 저장 뒤 추가 링크)
 - **AI 봇에서 쓰기**: 실제 처리는 `modules/calendar/calendar.service.js` 의 `listEvents / getEvent / createEvent / updateEvent / deleteEvent(userId, …)`. REST 와 같은 함수라 봇 도구(tool)로 그대로 연결하면 돼요. `userId` 는 **질문한 사람**으로 넘겨서 봇도 그 사람이 볼 수 있는 일정만 보고 그 사람 일정만 고치게 하고, 수정·삭제는 봇이 바로 하지 말고 "확인 카드 → 사람이 누르면 실행"으로
+
+## 구글 문서 파일 (`/api/drive`, 로그인 필요)
+드라이브 "새 파일"에서 구글 문서·시트·슬라이드를 만들고 편집기 탭에 구글 편집 화면을 띄워요. 구글 계정 연결(위 ②)이 필요하고, 서버에 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET` 이 없으면 503.
+
+| 요청 | 하는 일 | 응답 |
+|---|---|---|
+| `POST /api/drive/folders/:id/google` | 만들기 `{ kind: 'document'·'spreadsheet'·'presentation', name }` (그 폴더 편집 권한 + 내 구글 드라이브 권한) | `201 { file: { id, name('….gdoc'·'.gsheet'·'.gslides'), size: 0, folderId } }` |
+| `POST /api/drive/files/:id/to-google` | 워드·엑셀·PPT·CSV → 구글 문서·시트·슬라이드 **사본**을 같은 폴더에 (원본은 그대로, 20MB까지). 같은 이름이 있으면 "이름 (2)" | `201 { file }` |
+| `POST /api/drive/files/:id/google` | 열기: 구글 권한 그대로 확인하고 편집 주소를 줌. 관리자는 편집자가 아니면 편집자로 넣어 줌. 공유받지 않았으면 403 `google_not_shared` | `{ url, kind, email, role: 'owner'·'writer'·'commenter'·'reader', owner, canManage }` |
+| `GET /api/drive/files/:id/google/shares` | 공유 창 (만든 사람만): 구글 공유 목록 그대로 + 고를 수 있는 TeamTalk 사람 | `{ people: [{ id, type, role, email, name, teamtalkName, isAdmin, isOwner }], link: { id, role } \| null, members: [{ userId, nickname, department, isAdmin, email, emailFrom: 'google'·'profile'·null, shared }] }` |
+| `POST /api/drive/files/:id/google/shares` | 사용자 추가: TeamTalk 사람을 **이름으로** `{ userId, role: 'reader'·'commenter'·'writer', notify }`. 이메일은 서버가 정함 (그 사람이 연결한 구글 계정 > 프로필의 구글 메일, 없으면 400. 회사 메일은 쓰지 않음) | `201 { id, nickname }` |
+| `PATCH·DELETE /api/drive/files/:id/google/shares/:pid` | 권한 바꾸기 `{ role }`·삭제 (소유자 불가, 관리자는 편집자 아래로 불가) | `{ ok: true }` |
+| `PUT /api/drive/files/:id/google/link` | 일반 액세스 `{ role: null(제한됨)·'reader'·'commenter'·'writer' }` (링크가 있는 모든 사용자) | `{ role }` |
+
+- 파일은 **만든 사람의 구글 드라이브 → `TeamTalk` 폴더**에 있어요 (없으면 처음 만들 때 생김). TeamTalk `files` 표에는 이름·폴더만 (`stored_name = 'google:<구글 id>'`, R2 없음), 구글 쪽 정보는 `google_files` (DB 0004)
+- **공유는 구글 권한 그대로**예요. TeamTalk 공유 창은 구글 공유 창과 같은 내용(사용자 추가·권한·일반 액세스)을 구글 API 로 바꾸고, 구글 화면에서 바꾼 것도 그대로 보여요. 구글 편집 화면 안의 공유 버튼은 TeamTalk 안(iframe)에서 눌리지 않아서 이 창으로 대신해요
+- 열 때·내려받을 때 내 구글 이메일은 **TeamTalk 에 연결한 구글 계정과 프로필의 구글 메일 둘 다** 봐요 (공유가 둘 중 하나로 들어가 있으면 열림, 구글을 연결하지 않아도 프로필 구글 메일로 공유받았으면 열림)
+- 문서는 **만든 사람이 그때 연결한 구글 계정**(`google_files.owner_email`)에 있어요. 만든 사람이 다른 구글 계정으로 바꿔 연결하면 그 문서는 다룰 수 없다고 알리고(409 `google_owner_account_changed`), 구글 → TeamTalk 맞추기에서도 건너뛰어요 (지운 것으로 보지 않음)
+- 구글 연결을 끊으면 내가 만든 구글 문서를 팀원이 못 열어요 → 연결 창에서 문서 수를 보여 주고 한 번 더 확인 (`GET /api/google/status` 의 `account.ownedDocs`)
+- **관리자(role=admin)는 언제나 편집자**: 관리자가 열면 편집자로 넣어 주고, 공유 창에서 낮추거나 뺄 수 없어요
+- TeamTalk 폴더 권한은 "목록에 보이는지"만 정해요. 목록에 보여도 구글에서 공유받지 않았으면 열기·내려받기가 403 (만든 사람에게 공유 요청)
+- 이름 바꾸기는 구글 쪽 이름도 바꾸고, 끝(`.gdoc` 등)은 그대로 둬요. 보통 파일을 `.gdoc` 등으로 올리거나 이름을 바꿀 수는 없어요
+- 내려받기는 워드·엑셀·PPT 로 바꿔서 줘요 (구글 제한 10MB). 화면 안 보기(`inline`)와 편집기 저장(`PUT /content`)은 400
+- **휴지통·복원·영구 삭제는 구글에도 똑같이**: TeamTalk 휴지통 → 구글 휴지통, 복원 → 구글 휴지통에서 꺼냄, 영구 삭제 → 구글에서도 영구 삭제 (되돌릴 수 없음). 폴더째 하면 안의 구글 문서 모두. 만든 사람의 구글 연결로 하고, 끊겨 있으면 TeamTalk 쪽만 처리하고 서버 기록에 남겨요 (한 번에 40개까지)
+- **구글 → TeamTalk 도 맞춰요** (2시간마다 예약 실행, 관리자는 `POST /api/drive/google-sync` 로 바로): 구글에서 휴지통에 넣거나(폴더째 포함) 영구 삭제한 문서 → TeamTalk 휴지통 / 구글에서 복원 → TeamTalk 복원 (구글 때문에 휴지통에 들어간 파일만 — TeamTalk 에서 직접 지운 것은 되살리지 않음). 응답 `{ checked, trashed, restored, skipped }`
+- 오류 `code`: `google_connect_needed`(409) / `google_not_shared`(403) / `google_owner_disconnected`(409, 만든 사람 구글 연결이 끊김) / `google_file_gone`(410) / `google_not_configured`(503)

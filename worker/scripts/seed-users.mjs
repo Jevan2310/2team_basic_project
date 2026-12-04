@@ -8,10 +8,10 @@ const BASE = process.env.BASE ?? 'http://127.0.0.1:8787';
 const where = process.env.REMOTE ? '--remote' : '--local';
 
 const users = [
-  { username: 'test1', nickname: '김테스트', department: '개발팀' },
-  { username: 'test2', nickname: '이테스트', department: '디자인팀' },
-  { username: 'test3', nickname: '박테스트', department: '인사팀' },
-  { username: 'admin', nickname: '관리자', department: '경영지원팀' },
+  { username: 'test1', workEmail: 'test1@teamtalk.test', officePhone: '1001', nickname: '김테스트', department: '개발팀' },
+  { username: 'test2', workEmail: 'test2@teamtalk.test', officePhone: '1002', nickname: '이테스트', department: '디자인팀' },
+  { username: 'test3', workEmail: 'test3@teamtalk.test', officePhone: '1003', nickname: '박테스트', department: '인사팀' },
+  { username: 'admin', workEmail: 'admin@teamtalk.test', officePhone: '1000', nickname: '관리자', department: '경영지원팀' },
 ];
 
 for (const u of users) {

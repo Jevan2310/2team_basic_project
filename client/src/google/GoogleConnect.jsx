@@ -12,7 +12,8 @@ export default function GoogleConnect({ toast }) {
   const status = useGoogleStatus();
   const [open, setOpen] = useState(false);
 
-  const connected = Boolean(status?.connected);
+  // 캘린더로 연결됐거나, 구글 계정만(드라이브 권한만) 연결돼 있어도 "연결됨" 창에서 끊을 수 있게
+  const connected = Boolean(status?.connected || status?.account);
   const tip = !status ? 'Google 확인 중…' : connected ? 'Google 캘린더 연결됨' : 'Google 캘린더 연결';
   const onClick = () => {
     if (status?.failed) return toast('구글 연결 상태를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
@@ -34,20 +35,35 @@ export default function GoogleConnect({ toast }) {
 // 연결됨: 어떤 방법으로 연결됐는지 + 연결 끊기
 function ConnectedDialog({ status, token, toast, onClose }) {
   const [busy, setBusy] = useState(false);
-  const how = status.mode === 'oauth' ? `Google 계정으로 연결${status.email ? ` · ${status.email}` : ''}` : '캘린더 주소로 연결 · 보기만';
+  const [confirming, setConfirming] = useState(false); // 내가 만든 구글 문서가 있으면 한 번 더 확인
+  const ownedDocs = status.account?.ownedDocs ?? 0;
+  const how =
+    status.mode === 'oauth'
+      ? `Google 계정으로 연결${status.email ? ` · ${status.email}` : ''}`
+      : status.mode === 'ical'
+        ? '캘린더 주소로 연결 · 보기만'
+        : `Google 계정 · ${status.account?.email ?? ''} (드라이브만)`;
   return (
     <Dialog title="Google 캘린더" onClose={onClose}>
       <div className="tt-gconnected">
         <p>
           <span className="tt-iconbtn-dot inline" aria-hidden="true" /> 연결됨 <small className="muted">· {how}</small>
         </p>
-        <p className="muted composer-hint">내 구글 일정이 캘린더와 홈 "오늘 일정"에 같이 보여요.</p>
+        <p className="muted composer-hint">
+          {status.mode ? '내 구글 일정이 캘린더와 홈 "오늘 일정"에 같이 보여요.' : '드라이브의 구글 문서에 쓰는 연결이에요. 캘린더 일정은 가져오지 않아요.'}
+        </p>
+        {confirming && (
+          <p className="form-error">
+            내가 만든 구글 문서가 {ownedDocs}개 있어요. 연결을 끊으면 팀원들이 그 문서를 열거나 내려받을 수 없게 되고, TeamTalk 에서 지우거나 이름을 바꿔도 구글에 반영되지 않아요. 그래도 끊을까요?
+          </p>
+        )}
         <div className="dialog-buttons">
           <button
             type="button"
             className="tt-left"
             disabled={busy}
             onClick={async () => {
+              if (ownedDocs > 0 && !confirming) return setConfirming(true);
               setBusy(true);
               try {
                 await disconnectGoogle(token);
@@ -59,7 +75,7 @@ function ConnectedDialog({ status, token, toast, onClose }) {
               }
             }}
           >
-            연결 끊기
+            {confirming ? '그래도 끊기' : '연결 끊기'}
           </button>
           <button type="button" className="primary" onClick={onClose}>
             닫기
