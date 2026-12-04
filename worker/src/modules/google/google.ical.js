@@ -26,6 +26,10 @@ export function checkFeedUrl(value) {
   return u.toString();
 }
 
+// 대한민국 공휴일: 구글이 공개한 공휴일 캘린더 (대체공휴일·선거일·임시공휴일도 구글이 넣어 줌, 키 필요 없음)
+// 공휴일과 기념일(어버이날 등)이 섞여 있어서, 설명(DESCRIPTION)이 "공휴일"인 것만 브라우저가 골라 쓴다
+export const HOLIDAY_FEED = 'https://calendar.google.com/calendar/ical/ko.south_korea%23holiday%40group.v.calendar.google.com/public/basic.ics';
+
 // 주소로 요청 (넘겨주기 redirect 는 따라가지 않음)
 async function request(url) {
   let res;
@@ -84,10 +88,10 @@ export async function removeFeed(userId) {
   await pool.query('DELETE FROM calendar_feeds WHERE user_id = ?', [userId]);
 }
 
-// .ics 를 받아 그대로 흘려보내는 응답 (브라우저가 해석). 5분 동안은 브라우저가 다시 묻지 않게
-export async function feedResponse(url) {
+// .ics 를 받아 그대로 흘려보내는 응답 (브라우저가 해석). maxAge 초 동안은 브라우저가 다시 묻지 않게 (기본 5분)
+export async function feedResponse(url, maxAge = 300) {
   const res = await request(url);
   return new Response(limited(res.body), {
-    headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff' },
+    headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': `private, max-age=${maxAge}`, 'X-Content-Type-Options': 'nosniff' },
   });
 }
