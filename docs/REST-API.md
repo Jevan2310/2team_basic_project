@@ -7,11 +7,11 @@
 | 메서드 | 주소 | 로그인 | 보내는 값 | 받는 값 | 오류 |
 |---|---|---|---|---|---|
 | GET | `/api/health` | — | — | `{ ok, db, rooms, time }` | 503 `{ ok: false, db: false, message }` (오류 내용은 서버 로그에만) |
-| POST | `/api/auth/signup` | — | `{ username, password, nickname, department? }` | `201 { token, user }` | 400 입력 규칙, 409 아이디 중복 |
+| POST | `/api/auth/signup` | — | `{ username, password, nickname, department?, workEmail, officePhone, googleEmail?, mobilePhone? }` (회사 메일·사내 전화번호 필수) | `201 { token, user }` | 400 입력 규칙, 409 아이디 중복 |
 | POST | `/api/auth/login` | — | `{ username, password }` | `{ token, user }` | 401 아이디·비밀번호 틀림 |
 | GET | `/api/auth/me` | ✅ | — | `{ user }` | 401 토큰 없음·만료 (화면은 401 일 때만 로그아웃, 500·네트워크 오류면 3초 뒤 다시 시도) |
 | GET | `/api/users` | ✅ | — | `{ users: [{ id, nickname, department, role, avatarUrl }] }` (권한 줄 사람 고르기용, 공개 정보만) | — |
-| PATCH | `/api/users/me` | ✅ | `{ nickname?, department?, email?, phone? }` 보낸 칸만 바뀜 (`department: null` = 부서 없음, `email`·`phone` 빈 글자 = 지움). 이메일·연락처는 본인 `user` 에만 (사람 목록·`user:updated` 에는 없음, 구글 문서 공유 창에서는 문서 만든 사람에게 이메일이 보임) | `{ user }` + 소켓 `user:updated` | 400 입력 규칙·바꿀 내용 없음 |
+| PATCH | `/api/users/me` | ✅ | `{ nickname?, department?, workEmail?, googleEmail?, officePhone?, mobilePhone? }` 보낸 칸만 바뀜 (`department: null` = 부서 없음). 회사 메일·사내 전화번호는 비울 수 없고, 구글 메일·핸드폰은 빈 글자 = 지움. 연락처는 본인 `user` 에만 (사람 목록·`user:updated` 에는 없음). 구글 메일은 구글 문서 공유에 쓰여서 공유 창에서 문서 만든 사람에게 보임 | `{ user }` + 소켓 `user:updated` | 400 입력 규칙·바꿀 내용 없음 |
 | PUT | `/api/users/me/avatar` | ✅ | 본문 = 이미지 파일 그대로, `Content-Type: image/jpeg \| image/png \| image/webp` (2MB 이하) | `{ user }` + 소켓 `user:updated` | 400 사진이 아님, 413 너무 큼 |
 | DELETE | `/api/users/me/avatar` | ✅ | — | `{ user }` (`avatarUrl: null`) + 소켓 `user:updated` | — |
 | GET | `/api/departments` | — | — | `{ departments: [{ id, name }] }` | — |
@@ -180,7 +180,7 @@
 | `POST /api/drive/files/:id/to-google` | 워드·엑셀·PPT·CSV → 구글 문서·시트·슬라이드 **사본**을 같은 폴더에 (원본은 그대로, 20MB까지). 같은 이름이 있으면 "이름 (2)" | `201 { file }` |
 | `POST /api/drive/files/:id/google` | 열기: 구글 권한 그대로 확인하고 편집 주소를 줌. 관리자는 편집자가 아니면 편집자로 넣어 줌. 공유받지 않았으면 403 `google_not_shared` | `{ url, kind, email, role: 'owner'·'writer'·'commenter'·'reader', owner, canManage }` |
 | `GET /api/drive/files/:id/google/shares` | 공유 창 (만든 사람만): 구글 공유 목록 그대로 + 고를 수 있는 TeamTalk 사람 | `{ people: [{ id, type, role, email, name, teamtalkName, isAdmin, isOwner }], link: { id, role } \| null, members: [{ userId, nickname, department, isAdmin, email, emailFrom: 'google'·'profile'·null, shared }] }` |
-| `POST /api/drive/files/:id/google/shares` | 사용자 추가: TeamTalk 사람을 **이름으로** `{ userId, role: 'reader'·'commenter'·'writer', notify }`. 이메일은 서버가 정함 (그 사람이 연결한 구글 계정 > 프로필 이메일, 없으면 400) | `201 { id, nickname }` |
+| `POST /api/drive/files/:id/google/shares` | 사용자 추가: TeamTalk 사람을 **이름으로** `{ userId, role: 'reader'·'commenter'·'writer', notify }`. 이메일은 서버가 정함 (그 사람이 연결한 구글 계정 > 프로필의 구글 메일, 없으면 400. 회사 메일은 쓰지 않음) | `201 { id, nickname }` |
 | `PATCH·DELETE /api/drive/files/:id/google/shares/:pid` | 권한 바꾸기 `{ role }`·삭제 (소유자 불가, 관리자는 편집자 아래로 불가) | `{ ok: true }` |
 | `PUT /api/drive/files/:id/google/link` | 일반 액세스 `{ role: null(제한됨)·'reader'·'commenter'·'writer' }` (링크가 있는 모든 사용자) | `{ role }` |
 

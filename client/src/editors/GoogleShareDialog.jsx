@@ -5,7 +5,7 @@ import { api } from '../lib/api.js';
 // 구글 문서 "공유" 창 (만든 사람만) — 구글 공유 창과 같은 내용을 TeamTalk 안에서
 // (구글 편집 화면 안의 공유 버튼은 TeamTalk 안에서 막혀 있어서, 서버가 구글 API 로 대신 바꾼다. 구글 권한이 그대로 기준)
 //   ① 사용자 추가: TeamTalk 사람을 이름으로 골라 + 뷰어·댓글 작성자·편집자 (+ 알림 메일)
-//      공유되는 이메일은 서버가 정함: 그 사람이 연결한 구글 계정 > 프로필 이메일 (없으면 고를 수 없음)
+//      공유되는 이메일은 서버가 정함: 그 사람이 연결한 구글 계정 > 프로필의 구글 메일 (없으면 고를 수 없음)
 //   ② 액세스 권한이 있는 사용자: 권한 바꾸기·삭제 (관리자는 언제나 편집자)
 //   ③ 일반 액세스: 제한됨 / 링크가 있는 모든 사용자 + 권한
 const ROLE_LABEL = { owner: '소유자', writer: '편집자', commenter: '댓글 작성자', reader: '뷰어' };
@@ -99,7 +99,7 @@ export default function GoogleShareDialog({ file, token, onClose }) {
                   <option key={m.userId} value={m.userId} disabled={!m.email}>
                     {m.nickname}
                     {m.isAdmin ? ' (관리자)' : ''}
-                    {m.email ? '' : ' — 이메일 없음'}
+                    {m.email ? '' : ' — 구글 메일 없음'}
                   </option>
                 ))}
               </optgroup>
@@ -118,8 +118,8 @@ export default function GoogleShareDialog({ file, token, onClose }) {
         {picked && (
           <small className="muted gshare-to">
             {picked.email
-              ? `${picked.email} 로 공유돼요 (${picked.emailFrom === 'google' ? 'TeamTalk 에 연결한 구글 계정' : '프로필 이메일'})`
-              : `${picked.nickname}님은 이메일이 없어요. 프로필에 구글 계정 이메일을 넣거나 구글 계정을 연결해 달라고 해 주세요.`}
+              ? `${picked.email} 로 공유돼요 (${picked.emailFrom === 'google' ? 'TeamTalk 에 연결한 구글 계정' : '프로필의 구글 메일'})`
+              : `${picked.nickname}님은 구글 메일이 없어요. 프로필에 구글 메일을 넣거나 구글 계정을 연결해 달라고 해 주세요.`}
           </small>
         )}
 

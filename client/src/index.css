@@ -395,3 +395,5 @@ a { color: var(--primary); text-decoration: none; }
 .bot-room-start { margin-bottom: 4px; background: #eef2ff; }
 .bot-room-start:hover { background: #e0e7ff; }
 .bot-room-start .room-meta { font-size: 12px; color: var(--muted); }
+.auth-form .field-hint { display: block; margin-top: 2px; font-size: 12px; line-height: 1.5; color: var(--muted); font-weight: 400; }
+.profile-missing { max-width: 420px; }

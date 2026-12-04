@@ -20,7 +20,8 @@ router.get('/', async (c) => {
   return c.json({ users: rows.map(publicProfile) });
 });
 
-// PATCH /api/users/me  { nickname?, department?, email?, phone? } → { user }  (email·phone 은 빈 글자면 지움, 본인만 봄)
+// PATCH /api/users/me  { nickname?, department?, workEmail?, googleEmail?, officePhone?, mobilePhone? } → { user }
+// 연락처는 본인 user 에만 (사람 목록·user:updated 에는 없음). 회사 메일·사내 전화번호는 비울 수 없음, 구글 메일·핸드폰은 빈 글자면 지움
 router.patch('/me', async (c) => {
   const b = await c.req.json().catch(() => ({}));
   const error = checkProfile(b ?? {}, { partial: true });

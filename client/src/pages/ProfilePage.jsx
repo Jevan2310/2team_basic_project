@@ -4,12 +4,13 @@ import { api } from '../lib/api.js';
 import { toSquareJpeg } from '../lib/image.js';
 import Avatar from '../components/users/Avatar.jsx';
 import { useDepartments } from '../lib/useDepartments.js';
+import ContactFields from '../components/users/ContactFields.jsx';
+import { contactOf, trimContact } from '../lib/contact.js';
 
-// 내 프로필: 사진 바꾸기·지우기, 이름·부서·이메일·연락처 수정. 바꾸면 서버가 user:updated 로 모두에게 알린다 (이메일·연락처는 빼고)
-// 이메일은 구글 문서 공유에도 쓰여서 구글 계정 이메일(gmail 등)을 권함
+// 내 프로필: 사진 바꾸기·지우기, 이름·부서·연락처 수정. 바꾸면 서버가 user:updated 로 모두에게 알린다 (연락처는 빼고)
 export default function ProfilePage() {
   const { token, user, updateUser } = useAuth();
-  const [form, setForm] = useState({ nickname: user.nickname, department: user.department ?? '', email: user.email ?? '', phone: user.phone ?? '' });
+  const [form, setForm] = useState({ nickname: user.nickname, department: user.department ?? '', ...contactOf(user) });
   const [message, setMessage] = useState({ type: '', text: '' });
   const [busy, setBusy] = useState(false);
   const fileRef = useRef(null);
@@ -18,8 +19,8 @@ export default function ProfilePage() {
   const unchanged =
     form.nickname.trim() === user.nickname &&
     form.department.trim() === (user.department ?? '') &&
-    form.email.trim().toLowerCase() === (user.email ?? '') &&
-    form.phone.trim() === (user.phone ?? '');
+    JSON.stringify(trimContact(form)) === JSON.stringify(contactOf(user));
+  const missing = !user.workEmail || !user.officePhone; // 이 칸이 생기기 전에 가입한 사람
   const onChange = (e) => setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
 
   // 서버 요청 하나를 돌리고 결과를 안내 문구로 보여 준다
@@ -55,7 +56,7 @@ export default function ProfilePage() {
       () =>
         api('/users/me', {
           method: 'PATCH',
-          body: { nickname: form.nickname, department: form.department || null, email: form.email.trim(), phone: form.phone.trim() },
+          body: { nickname: form.nickname, department: form.department || null, ...trimContact(form) },
           token,
         }),
       '저장했어요.',
@@ -65,6 +66,7 @@ export default function ProfilePage() {
   return (
     <main className="page auth-page">
       <h1>내 프로필</h1>
+      {missing && <p className="form-error profile-missing">회사 메일과 사내 전화번호를 넣어 주세요. (필수 칸이 새로 생겼어요)</p>}
 
       <section className="profile-photo">
         <Avatar user={user} size={96} />
@@ -100,14 +102,7 @@ export default function ProfilePage() {
             ))}
           </select>
         </label>
-        <label>
-          이메일 <small>선택 · 구글 문서를 공유받을 때 쓰여요 (구글 계정 이메일 권장). 프로필에는 안 보이고, 나에게 문서를 공유하는 사람에게만 보여요</small>
-          <input name="email" type="email" value={form.email} onChange={onChange} maxLength={254} placeholder="예) name@gmail.com" autoComplete="email" />
-        </label>
-        <label>
-          연락처 <small>선택 · 나만 보여요</small>
-          <input name="phone" type="tel" value={form.phone} onChange={onChange} maxLength={20} placeholder="예) 010-1234-5678" autoComplete="tel" />
-        </label>
+        <ContactFields form={form} onChange={onChange} />
         <button type="submit" disabled={busy || unchanged || !form.nickname.trim()}>저장</button>
       </form>
 

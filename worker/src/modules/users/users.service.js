@@ -3,6 +3,7 @@ import { getEnv } from '../../env.js';
 import { randomHex } from '../../lib/crypto.js';
 import { findUserById } from '../auth/auth.service.js';
 import { reserveR2Write } from '../../lib/r2Guard.js';
+import { cleanContact } from './users.rules.js';
 
 export const AVATAR_MAX_BYTES = 2 * 1024 * 1024; // 2MB (화면에서 256px 로 줄여 보내므로 보통 50KB 이하)
 const AVATAR_URL_PREFIX = '/uploads/avatars/'; // 화면이 쓰는 주소는 그대로, 내용은 R2 의 avatars/<이름>
@@ -19,7 +20,9 @@ export function detectImageType(buf) {
 }
 
 // 보낸 칸만 바꾼다
-export async function updateProfile(userId, { nickname, department, email, phone }) {
+const CONTACT_COLUMNS = { workEmail: 'work_email', googleEmail: 'google_email', officePhone: 'office_phone', mobilePhone: 'mobile_phone' };
+
+export async function updateProfile(userId, { nickname, department, ...rest }) {
   const sets = [];
   const values = [];
   if (nickname !== undefined) {
@@ -30,13 +33,9 @@ export async function updateProfile(userId, { nickname, department, email, phone
     sets.push('department = ?');
     values.push(department?.trim() || null);
   }
-  if (email !== undefined) {
-    sets.push('email = ?');
-    values.push(String(email ?? '').trim().toLowerCase() || null);
-  }
-  if (phone !== undefined) {
-    sets.push('phone = ?');
-    values.push(String(phone ?? '').trim() || null);
+  for (const [key, value] of Object.entries(cleanContact(rest))) {
+    sets.push(`${CONTACT_COLUMNS[key]} = ?`);
+    values.push(value);
   }
   if (sets.length) await pool.query(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`, [...values, userId]);
   return findUserById(userId);

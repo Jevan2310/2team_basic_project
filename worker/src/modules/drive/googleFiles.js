@@ -51,10 +51,11 @@ async function asOwner(g, work) {
   }
 }
 
-// TeamTalk 사람 목록 (봇 빼고). 공유에 쓸 이메일 = TeamTalk 에 연결한 구글 계정 > 프로필 이메일
+// TeamTalk 사람 목록 (봇 빼고). 공유에 쓸 이메일 = TeamTalk 에 연결한 구글 계정 > 프로필 "구글 메일"
+// (회사 메일은 구글 계정이 아닐 수 있어서 쓰지 않음)
 async function teamMembers() {
   const [rows] = await pool.query(
-    `SELECT u.id AS userId, u.nickname, u.department, u.role, u.email AS profileEmail, a.google_email AS googleEmail
+    `SELECT u.id AS userId, u.nickname, u.department, u.role, u.google_email AS profileEmail, a.google_email AS googleEmail
        FROM users u LEFT JOIN google_accounts a ON a.user_id = u.id
       WHERE u.role <> 'bot' ORDER BY u.department IS NULL, u.department, u.nickname`,
   );
@@ -257,13 +258,13 @@ export async function addShare(user, fileId, { userId, role, notify }) {
   if (!ROLES.includes(role)) throw new DriveError(400, '권한은 뷰어·댓글 작성자·편집자 중 하나예요.');
   const m = (await teamMembers()).find((x) => x.userId === Number(userId));
   if (!m) throw new DriveError(404, '그 사람을 찾을 수 없어요.');
-  if (!m.email || !EMAIL_RE.test(m.email)) throw new DriveError(400, `${m.nickname}님은 이메일이 없어요. 프로필에 구글 계정 이메일을 넣거나 구글 계정을 연결해야 공유할 수 있어요.`);
+  if (!m.email || !EMAIL_RE.test(m.email)) throw new DriveError(400, `${m.nickname}님은 구글 메일이 없어요. 프로필에 구글 메일을 넣거나 구글 계정을 연결해야 공유할 수 있어요.`);
   if (m.isAdmin && role !== 'writer') throw new DriveError(400, `${m.nickname}님은 관리자라 편집자로만 공유돼요.`);
   try {
     const created = await asOwner(g, (ownerId) => gdrive.addPermission(ownerId, g.googleId, { email: lower(m.email), role, notify: Boolean(notify) }));
     return { id: created.id, nickname: m.nickname };
   } catch (err) {
-    if (err.code === 'google_share_rejected') throw googleError(400, `${m.nickname}님의 이메일(${m.email})이 구글 계정이 아니라서 구글이 공유를 거절했어요. 프로필 이메일을 구글 계정으로 바꿔 달라고 해 주세요.`, 'google_share_rejected');
+    if (err.code === 'google_share_rejected') throw googleError(400, `${m.nickname}님의 이메일(${m.email})이 구글 계정이 아니라서 구글이 공유를 거절했어요. 프로필의 구글 메일을 구글 계정으로 바꿔 달라고 해 주세요.`, 'google_share_rejected');
     throw err;
   }
 }

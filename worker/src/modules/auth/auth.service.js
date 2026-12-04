@@ -5,7 +5,8 @@ import { hashPassword, verifyPassword } from '../../lib/crypto.js';
 
 // 화면에 내보내도 되는 칸만 (password_hash 는 절대 내보내지 않음)
 // 본인에게 돌려주는 칸 (로그인·내 정보·프로필 수정). email·phone 은 본인만 — 남에게는 publicProfile 만
-const PUBLIC_COLUMNS = 'id, username, nickname, department, role, avatar_url AS avatarUrl, email, phone, created_at AS createdAt';
+const PUBLIC_COLUMNS = `id, username, nickname, department, role, avatar_url AS avatarUrl,
+  work_email AS workEmail, google_email AS googleEmail, office_phone AS officePhone, mobile_phone AS mobilePhone, created_at AS createdAt`;
 
 // 다른 사람에게 보여도 되는 칸만 (username 은 로그인 아이디라 남에게 보내지 않는다)
 export const publicProfile = (u) => ({
@@ -21,14 +22,12 @@ export async function findUserById(id) {
   return rows[0] ?? null;
 }
 
-export async function createUser({ username, password, nickname, department }) {
+export async function createUser({ username, password, nickname, department, contact = {} }) {
   const passwordHash = await hashPassword(password);
-  const [result] = await pool.query('INSERT INTO users (username, password_hash, nickname, department) VALUES (?, ?, ?, ?)', [
-    username,
-    passwordHash,
-    nickname,
-    department || null,
-  ]);
+  const [result] = await pool.query(
+    'INSERT INTO users (username, password_hash, nickname, department, work_email, google_email, office_phone, mobile_phone) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [username, passwordHash, nickname, department || null, contact.workEmail ?? null, contact.googleEmail ?? null, contact.officePhone ?? null, contact.mobilePhone ?? null],
+  );
   return findUserById(result.insertId);
 }
 
