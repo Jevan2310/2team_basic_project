@@ -22,3 +22,4 @@ export function fileKind(name) {
 
 // 화면에 보일 이름: 구글 문서는 꼬리(.gdoc·.gsheet·.gslides)를 숨김 ("G" 표시로 구분하니까)
 export const displayName = (name) => String(name ?? '').replace(/\.(gdoc|gsheet|gslides)$/i, '');
+export const isGoogleName = (name) => /\.(gdoc|gsheet|gslides)$/i.test(String(name ?? ''));
