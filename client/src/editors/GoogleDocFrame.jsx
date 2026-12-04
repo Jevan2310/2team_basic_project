@@ -83,7 +83,7 @@ export default function GoogleDocFrame({ file, token }) {
       <div className="viewer-body">
         <iframe className="gdoc-frame" src={url} title={file.name} allow="clipboard-read; clipboard-write" />
       </div>
-      {sharing && <GoogleShareDialog file={file} token={token} onClose={() => setSharing(false)} />}
+      {sharing && <GoogleShareDialog file={file} token={token} url={url.split('?')[0]} onClose={() => setSharing(false)} />}
     </div>
   );
 }

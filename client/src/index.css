@@ -426,3 +426,8 @@ a { color: var(--primary); text-decoration: none; }
 .msg-menu button[role='menuitem'] { display: flex; align-items: center; gap: 10px; }
 .msg-menu button[role='menuitem'] .drive-glyph { color: var(--muted); }
 .msg-menu button[role='menuitem']:disabled { opacity: 0.4; cursor: default; }
+
+.dialog-close { display: inline-grid; place-items: center; width: 32px; height: 32px; margin-right: -8px; border: none; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.dialog-close:hover { background: #f1f3f5; color: var(--text); }
+.dialog-close:focus { outline: none; }
+.dialog-close:focus-visible { box-shadow: 0 0 0 2px var(--primary); }
