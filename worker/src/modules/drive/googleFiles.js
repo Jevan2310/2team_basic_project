@@ -1,7 +1,9 @@
 import { pool, batch } from '../../lib/db.js';
 import { DriveError } from './errors.js';
 import { GOOGLE_KINDS, GOOGLE_PREFIX, isGoogleStored } from './googleKinds.js';
-import { assertCanUpload, cleanFileName, findFile, storage } from './drive.service.js';
+import { assertCanUpload, cleanFileName, findFile, storage, loadContext, folderHidden, logActivity } from './drive.service.js';
+import { NOW } from '../../lib/db.js';
+import { getIo } from '../../realtime/io.js';
 import { googleError, hasScope, isConfigured, DRIVE_SCOPE } from '../google/google.oauth.js';
 import { getAccount } from '../google/google.store.js';
 import * as gdrive from '../google/google.drive.js';
@@ -333,6 +335,62 @@ export const deleteInGoogle = (rows) =>
 export async function googleRowsOf(fileId) {
   const [rows] = await pool.query('SELECT file_id AS fileId, google_id AS googleId, owner_id AS ownerId FROM google_files WHERE file_id = ?', [fileId]);
   return rows;
+}
+
+// ── 구글 → TeamTalk ── 구글에서 지우거나 휴지통에 넣은 문서(폴더째 포함)를 TeamTalk 에도 맞춤
+// Cloudflare 예약 실행(10분마다, index.js scheduled)과 관리자 "지금 맞추기"가 부른다
+//   구글 휴지통 / 영구 삭제 → TeamTalk 휴지통 (영구 삭제는 TeamTalk 사람이 휴지통에서 직접 — 누가 지웠는지 보이게)
+//   구글 휴지통에서 복원 → TeamTalk 에서도 복원. 단 "구글 때문에" TeamTalk 휴지통에 들어간 파일만
+//     (TeamTalk 에서 직접 지웠는데 구글에 못 전했으면 — 예: 만든 사람 구글 연결이 끊김 — 되살리면 안 되니까)
+//     TeamTalk 폴더가 휴지통에 있으면 그대로 둠
+// 만든 사람마다 구글에 목록을 한 번씩 물어봄. 연결이 끊긴 사람 것은 건너뜀
+// 이 파일이 마지막으로 휴지통에 들어간 까닭이 구글이었는지 (활동 기록 detail.from)
+async function trashedByGoogle(fileId) {
+  const [[last]] = await pool.query("SELECT detail FROM file_activity WHERE file_id = ? AND action = 'delete' ORDER BY id DESC LIMIT 1", [fileId]);
+  return typeof last?.detail?.from === 'string' && last.detail.from.startsWith('google_');
+}
+
+export async function pullGoogleChanges() {
+  if (!isConfigured()) return { checked: 0, trashed: 0, restored: 0, skipped: 0 };
+  const [rows] = await pool.query(
+    `SELECT g.file_id AS fileId, g.google_id AS googleId, g.owner_id AS ownerId, f.folder_id AS folderId, f.deleted_at AS deletedAt, f.original_name AS name
+       FROM google_files g JOIN files f ON f.id = g.file_id WHERE g.owner_id IS NOT NULL`,
+  );
+  const result = { checked: 0, trashed: 0, restored: 0, skipped: 0 };
+  if (!rows.length) return result;
+  const ctx = await loadContext();
+  const byOwner = new Map();
+  for (const r of rows) {
+    if (!byOwner.has(r.ownerId)) byOwner.set(r.ownerId, []);
+    byOwner.get(r.ownerId).push(r);
+  }
+  for (const [ownerId, list] of byOwner) {
+    let state;
+    try {
+      state = await gdrive.listAppFiles(ownerId);
+    } catch (err) {
+      result.skipped += list.length; // 연결이 끊겼거나 구글 오류 → 다음 차례에
+      console.error('[google pull]', ownerId, err.code ?? err.message);
+      continue;
+    }
+    for (const r of list) {
+      result.checked += 1;
+      const g = state.get(r.googleId);
+      const goneInGoogle = !g || g.trashed;
+      const hidden = folderHidden(ctx, r.folderId);
+      if (goneInGoogle && !r.deletedAt && !hidden) {
+        await pool.query(`UPDATE files SET deleted_at = ${NOW}, deleted_by = ? WHERE id = ? AND deleted_at IS NULL`, [ownerId, r.fileId]);
+        await logActivity(ownerId, 'delete', { fileId: r.fileId, folderId: r.folderId, detail: { name: r.name, from: g ? 'google_trash' : 'google_delete' } });
+        result.trashed += 1;
+      } else if (!goneInGoogle && r.deletedAt && !hidden && (await trashedByGoogle(r.fileId))) {
+        await pool.query('UPDATE files SET deleted_at = NULL, deleted_by = NULL WHERE id = ?', [r.fileId]);
+        await logActivity(ownerId, 'restore', { fileId: r.fileId, folderId: r.folderId, detail: { name: r.name, from: 'google_restore' } });
+        result.restored += 1;
+      }
+    }
+  }
+  if (result.trashed || result.restored) await getIo().emit('drive:changed', {});
+  return result;
 }
 
 // 이름을 바꾸면 구글 쪽 이름도 (실패해도 TeamTalk 이름은 바뀐 채로)

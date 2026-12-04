@@ -112,6 +112,9 @@ function subtree(map, rootId) {
 const byName = (a, b) => a.name.localeCompare(b.name, 'ko');
 
 // 이 사람에게 보이는 폴더인가: 휴지통 아님 + 보기 이상 권한
+// 이 폴더가 (위 폴더째) 휴지통에 들어가 있는지
+export const folderHidden = (ctx, folderId) => isHidden(ctx.folders, folderId);
+
 // 이 사람이 이 폴더에 가진 등급 (휴지통 안 폴더면 0). 구글 문서 공유 맞추기(googleFiles.js)에서 씀
 export const visibleRank = (user, folderId, ctx) => (isHidden(ctx.folders, folderId) ? 0 : rankIn(user, folderId, ctx.folders, ctx.perms));
 

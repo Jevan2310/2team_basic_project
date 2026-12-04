@@ -41,5 +41,8 @@
     "R2_MAX_WRITES_PER_DAY": "25000"
   },
 
+  // 예약 실행: 10분마다 구글에서 지우거나 되살린 구글 문서를 TeamTalk 드라이브에 맞춤 (src/index.js scheduled, 무료 요금제 가능)
+  "triggers": { "crons": ["*/10 * * * *"] },
+
   "observability": { "enabled": true }
 }

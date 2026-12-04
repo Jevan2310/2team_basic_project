@@ -191,4 +191,5 @@
 - 이름 바꾸기는 구글 쪽 이름도 바꾸고, 끝(`.gdoc` 등)은 그대로 둬요. 보통 파일을 `.gdoc` 등으로 올리거나 이름을 바꿀 수는 없어요
 - 내려받기는 워드·엑셀·PPT 로 바꿔서 줘요 (구글 제한 10MB). 화면 안 보기(`inline`)와 편집기 저장(`PUT /content`)은 400
 - **휴지통·복원·영구 삭제는 구글에도 똑같이**: TeamTalk 휴지통 → 구글 휴지통, 복원 → 구글 휴지통에서 꺼냄, 영구 삭제 → 구글에서도 영구 삭제 (되돌릴 수 없음). 폴더째 하면 안의 구글 문서 모두. 만든 사람의 구글 연결로 하고, 끊겨 있으면 TeamTalk 쪽만 처리하고 서버 기록에 남겨요 (한 번에 40개까지)
+- **구글 → TeamTalk 도 맞춰요** (10분마다 예약 실행, 관리자는 `POST /api/drive/google-sync` 로 바로): 구글에서 휴지통에 넣거나(폴더째 포함) 영구 삭제한 문서 → TeamTalk 휴지통 / 구글에서 복원 → TeamTalk 복원 (구글 때문에 휴지통에 들어간 파일만 — TeamTalk 에서 직접 지운 것은 되살리지 않음). 응답 `{ checked, trashed, restored, skipped }`
 - 오류 `code`: `google_connect_needed`(409) / `google_not_shared`(403) / `google_owner_disconnected`(409, 만든 사람 구글 연결이 끊김) / `google_file_gone`(410) / `google_not_configured`(503)

@@ -49,11 +49,9 @@ const fileUrl = (id, suffix = '') => `${FILES_URL}/${encodeURIComponent(id)}${su
 // drive.file 범위라 목록을 물으면 TeamTalk 이 만든 것만 보인다 → 예전에 만든 폴더가 있으면 그것을, 없으면(지웠으면) 새로
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 export const TEAMTALK_FOLDER = 'TeamTalk';
-const folderCache = new Map(); // userId → 폴더 id (Worker 가 새로 뜨면 비워짐)
+const folderCache = new Map(); // userId → 폴더 id (같은 요청 안에서만 다시 씀 — 구글에서 폴더를 지웠을 수 있어서 요청마다 다시 찾음)
 
 export async function teamTalkFolder(userId) {
-  const cached = folderCache.get(userId);
-  if (cached) return cached;
   const q = `name = '${TEAMTALK_FOLDER}' and mimeType = '${FOLDER_MIME}' and 'root' in parents and trashed = false`;
   const found = await callDrive(userId, `${FILES_URL}?q=${encodeURIComponent(q)}&fields=files(id)&pageSize=1&spaces=drive`);
   const id = found.files?.[0]?.id ?? (await callDrive(userId, `${FILES_URL}?fields=id`, { method: 'POST', body: JSON.stringify({ name: TEAMTALK_FOLDER, mimeType: FOLDER_MIME }) })).id;
@@ -70,6 +68,21 @@ async function inFolder(userId, work) {
     if (!folderCache.delete(userId)) throw err;
     return work(await teamTalkFolder(userId));
   }
+}
+
+// TeamTalk 이 만든 파일 전부의 상태 (drive.file 범위라 TeamTalk 것만 보임) → Map(구글 id → { trashed })
+// 구글에서 휴지통에 넣었거나(폴더째 포함) 영구 삭제했는지 알아내려고 (없으면 영구 삭제된 것)
+export async function listAppFiles(userId) {
+  const q = encodeURIComponent(`mimeType != '${FOLDER_MIME}'`);
+  const out = new Map();
+  let pageToken = '';
+  for (let page = 0; page < 5; page += 1) {
+    const data = await callDrive(userId, `${FILES_URL}?q=${q}&fields=nextPageToken,files(id,trashed)&pageSize=1000&spaces=drive${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`);
+    for (const f of data.files ?? []) out.set(f.id, { trashed: Boolean(f.trashed) });
+    if (!data.nextPageToken) return out;
+    pageToken = data.nextPageToken;
+  }
+  throw googleError(502, '구글 파일이 너무 많아서 한 번에 확인하지 못했어요.', 'google_too_many');
 }
 
 // 빈 구글 문서·시트·슬라이드 만들기 (만든 사람 드라이브의 TeamTalk 폴더) → { id, name }
