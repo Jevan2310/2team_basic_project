@@ -8,7 +8,9 @@ import Explorer from '../components/drive/Explorer.jsx';
 import TrashView from '../components/drive/TrashView.jsx';
 import NameDialog from '../components/drive/NameDialog.jsx';
 import NewFileDialog from '../components/drive/NewFileDialog.jsx';
-import { makeBlankFile } from '../lib/newFile.js';
+import { makeBlankFile, NEW_FILE_KINDS } from '../lib/newFile.js';
+import { api } from '../lib/api.js';
+import { DRIVE_CONNECT_RESULT, refreshGoogleStatus } from '../google/googleCalendar.js';
 import MoveDialog from '../components/drive/MoveDialog.jsx';
 import ContextMenu from '../components/common/ContextMenu.jsx';
 import Dialog from '../components/common/Dialog.jsx';
@@ -115,6 +117,22 @@ export default function DrivePage({ trash = false }) {
   const tabFolderIds = layout.groups.flatMap((g) => g.tabs.filter((t) => t.kind === 'file').map((t) => t.folderId));
   // ?file=ID 로 왔으면 그 폴더가 접혀 있어도 내용을 받아야 파일을 찾을 수 있음
   const wantFile = Number(searchParams.get('file')) || null;
+
+  // 구글 허락 화면에서 돌아왔을 때 (?google=connected 등): 결과를 알리고 연결 상태를 새로 받음 (?file= 은 남겨 파일이 열리게)
+  const googleResult = searchParams.get('google');
+  useEffect(() => {
+    if (!googleResult) return;
+    queueMicrotask(() => setNotice(DRIVE_CONNECT_RESULT[googleResult] ?? DRIVE_CONNECT_RESULT.error));
+    refreshGoogleStatus(token);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('google');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [googleResult, token, setSearchParams]);
   const wantFolder = wantFile && selectedFolderId ? [selectedFolderId] : [];
   const neededKey = [...new Set([...(tree ?? []).filter((f) => isOpen(f.id)).map((f) => f.id), ...tabFolderIds, ...wantFolder])]
     .sort((a, b) => a - b)
@@ -237,9 +255,11 @@ export default function DrivePage({ trash = false }) {
   const createFile = async (folderId, kind, name) => {
     if (!canUploadTo(folderId)) return '이 폴더에 파일을 만들 권한이 없어요 (편집 권한 필요).';
     try {
-      const blank = await makeBlankFile(kind, name);
-      const result = await uploadToFolder(folderId, [blank], token);
-      const made = result.files?.[0];
+      const googleKind = NEW_FILE_KINDS.find((k) => k.key === kind)?.google;
+      // 구글 문서는 서버가 구글에 만들고 폴더에 넣음 / 나머지는 빈 파일을 브라우저에서 만들어 올리기
+      const made = googleKind
+        ? (await api(`/drive/folders/${folderId}/google`, { method: 'POST', token, body: { kind: googleKind, name } })).file
+        : (await uploadToFolder(folderId, [await makeBlankFile(kind, name)], token)).files?.[0];
       if (!made) return '파일을 만들지 못했어요.';
       setOpen(folderId, true);
       reload();
@@ -561,6 +581,7 @@ export default function DrivePage({ trash = false }) {
       )}
       {dialog?.type === 'newFile' && (
         <NewFileDialog
+          folderId={dialog.folderId}
           folderName={folderById.get(dialog.folderId)?.name ?? ''}
           takenNames={(folderData.get(dialog.folderId)?.files ?? []).map((f) => f.name)}
           onClose={() => setDialog(null)}

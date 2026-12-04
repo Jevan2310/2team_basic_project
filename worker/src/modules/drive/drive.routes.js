@@ -8,6 +8,8 @@ import { headerName, checkUploadName, streamToR2 } from './upload.js';
 import { signDownload, verifyDownload, LINK_SECONDS } from './downloadLink.js';
 import contentRoutes from './content.routes.js'; // [편집기 시험판 A]
 import { scheduleIndexSync } from '../bot/indexer.js';
+import { isGoogleStored } from './googleKinds.js';
+import { createGoogleFile, openGoogleFile, syncGoogleShares, renameInGoogle, exportGoogleFile } from './googleFiles.js';
 
 // 공유 드라이브 API. 권한 확인은 모두 drive.service → permissions.assertCan 에서 (S1)
 // DriveError(상태 코드 + 문구)는 index.js 의 공통 오류 처리가 그 코드로 답한다
@@ -15,8 +17,10 @@ const router = new Hono();
 const { versionOf } = drive;
 
 // 드라이브가 바뀌면 접속한 모두에게 "바뀌었다"만 알림 → 각자 화면이 다시 불러옴 (못 보는 폴더 정보가 새지 않게 내용은 안 보냄)
+// 구글 문서 공유도 바뀐 권한·휴지통에 맞춘다 (응답 뒤에)
 const changed = () => {
   scheduleIndexSync();
+  waitUntil(syncGoogleShares().catch((err) => console.error('[google share sync]', err)));
   getIo().emit('drive:changed', {});
 };
 
@@ -62,6 +66,13 @@ router.get('/download/:token', async (c) => {
   const user = await findUserById(userId);
   if (!user) throw new drive.DriveError(410, '잘못된 내려받기 주소예요.');
   let file = await drive.findFile(user, fileId, 'view'); // 받는 순간 권한을 다시 확인
+  if (isGoogleStored(file.storedName)) {
+    // 구글 문서: 화면 안에서 보기는 구글 편집 화면으로 (여기서는 내용을 주지 않음), 내려받기는 오피스 파일로 바꿔서
+    if (inline) return c.json({ message: '구글 문서는 편집기 탭에서 열어 주세요.' }, 400);
+    const res = await exportGoogleFile(file);
+    waitUntil(drive.logActivity(user.id, 'download', { folderId: file.folderId, fileId: file.id, detail: { name: file.name } }));
+    return res;
+  }
   let obj = await drive.storage().get(file.storedName);
   if (!obj) {
     // [편집기 시험판 A] 그 사이 편집기가 새 내용으로 바꿔 끼워 예전 파일이 지워졌으면 → 한 번만 다시 찾아 새 내용을 보냄
@@ -169,6 +180,21 @@ router.post('/folders/:id/files', async (c) => {
   return c.json({ files: files.map((f) => ({ ...f, version: versionOf(saved.filename) })) }, 201);
 });
 
+// POST /api/drive/folders/:id/google { kind: document|spreadsheet|presentation, name } → 201 { file }
+// 만든 사람의 구글 드라이브에 빈 문서를 만들고, 이 폴더에 "구글 문서 파일"로 넣는다 (googleFiles.js)
+router.post('/folders/:id/google', async (c) => {
+  const user = c.get('user');
+  const folderId = idParam(c.req.param('id'));
+  const file = await createGoogleFile(user, folderId, await body(c));
+  await drive.logActivity(user.id, 'upload', { folderId, fileId: file.id, detail: { name: file.name, size: 0 } });
+  changed();
+  waitUntil(notifyFileAdded(user, folderId, [file]));
+  return c.json({ file }, 201);
+});
+
+// POST /api/drive/files/:id/google → { url, kind, email, role, owner }  구글 편집 화면 주소 (열 때 공유도 맞춤)
+router.post('/files/:id/google', async (c) => c.json(await openGoogleFile(c.get('user'), idParam(c.req.param('id')))));
+
 // GET /api/drive/files/:id → { file }  (채팅 파일 카드, 보는 사람 권한)
 router.get('/files/:id', async (c) => c.json({ file: await drive.fileCard(c.get('user'), idParam(c.req.param('id'))) }));
 
@@ -186,7 +212,8 @@ router.patch('/files/:id', async (c) => {
   const id = idParam(c.req.param('id'));
   const b = await body(c);
   const folderId = b.folderId === undefined ? undefined : idParam(b.folderId);
-  const { before, after } = await drive.updateFile(user, id, { name: b.name, folderId });
+  const { before, after, storedName } = await drive.updateFile(user, id, { name: b.name, folderId });
+  if (before.name !== after.name && isGoogleStored(storedName)) waitUntil(renameInGoogle(id, after.name));
   if (before.name !== after.name) await drive.logActivity(user.id, 'rename', { fileId: id, folderId: after.folderId, detail: { from: before.name, to: after.name } });
   if (before.folderId !== after.folderId) await drive.logActivity(user.id, 'move', { fileId: id, folderId: after.folderId, detail: { from: before.folderId, to: after.folderId } });
   changed();

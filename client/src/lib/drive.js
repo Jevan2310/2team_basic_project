@@ -28,6 +28,9 @@ export function formatDate(value) {
 }
 
 const ICONS = [
+  [/\.gdoc$/i, '📘'],
+  [/\.gsheet$/i, '📗'],
+  [/\.gslides$/i, '📙'],
   [/\.(pdf)$/i, '📕'],
   [/\.(png|jpe?g|gif|webp|svg|bmp)$/i, '🖼️'],
   [/\.(xlsx?|csv)$/i, '📊'],

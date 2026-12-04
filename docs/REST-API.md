@@ -138,10 +138,10 @@
 
 | 요청 | 하는 일 | 응답 |
 |---|---|---|
-| `GET /api/google/status` | 연결 상태 | `{ configured, connected, mode: 'oauth'·'ical'·null, canAdd, email, connectedAt }` |
+| `GET /api/google/status` | 연결 상태 | `{ configured, connected, mode: 'oauth'·'ical'·null, canAdd, email, connectedAt, account: { email, calendar, drive } \| null }` — `account` 는 구글 계정 연결 (캘린더·드라이브 권한을 각각 받았는지) |
 | `PUT /api/google/ical` | ① 주소로 연결 `{ url }` (한 번 받아 읽어 보고 저장) | `{ ok: true }` |
-| `GET /api/google/auth-url` | ② 구글 허락 화면 주소 (설정 없으면 503) | `{ url }` |
-| `GET /api/google/callback?code&state` | ② 구글이 돌려보내는 곳 (로그인 표 없음, `state` 로 사람 확인) | `/w/calendar?google=connected·denied·scope·expired·error` 로 이동 |
+| `GET /api/google/auth-url?back=` | ② 구글 허락 화면 주소 (설정 없으면 503). `back`: 끝나고 돌아갈 화면 — `/w/calendar` 또는 `/drive/3?file=9` 모양만 (없으면 캘린더) | `{ url }` |
+| `GET /api/google/callback?code&state` | ② 구글이 돌려보내는 곳 (로그인 표 없음, `state` 로 사람·돌아갈 화면 확인) | `<back>?google=connected·denied·scope·expired·error` 로 이동 |
 | `DELETE /api/google` | 연결 끊기 (두 방법 모두, ② 는 구글 쪽 허락도 취소) | `{ ok: true }` |
 | `GET /api/google/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | 내 일정 (최대 62일) | ② `{ mode: 'oauth', events: [{ id, date, time('HH:MM'·'종일'), end, title, location, link, allDay, fromTeamTalk }] }` / ① `{ mode: 'ical', feed: '/api/google/ical-feed' }` → 화면이 feed 를 받아 같은 모양으로 해석 |
 | `GET /api/google/ical-feed` | ① 만: `.ics` 파일 그대로 (`text/calendar`, 5MB 까지) | 브라우저가 `ical.js` 로 해석 (`client/src/google/icalFeed.js`) |
@@ -150,7 +150,7 @@
 - 오류는 `{ message, code }`. `google_reconnect`(409) 다시 연결 / `google_not_connected`(409) / `google_not_configured`(503, ② 설정 없음) / `feed_not_found`·`feed_invalid`(400, 주소 문제) / `google_unreachable`(502)
 - ① 주소: `https://calendar.google.com/calendar/ical/…/private-…/basic.ics` 모양만 받아요 (서버가 그 주소로 요청을 보내므로 다른 주소는 거절 — SSRF 막기). 넘겨주기 안 따라감, 5MB 까지. 서버는 받아 넘겨주기만 하고(CPU 10ms), 반복 일정·빠진 날·바뀐 회차는 **브라우저**가 `ical.js` 로 펼쳐요 (5분 동안 다시 받지 않음)
 - ① 주소는 아는 사람 누구나 그 캘린더를 볼 수 있는 값이라 `calendar_feeds` 표에 **잠가서** 저장하고 화면으로 돌려주지 않아요
-- ② 허락 범위: `openid email` + `calendar.events` (일정 보기·추가만). refresh token 은 `google_accounts` 표에 잠가서(AES-256-GCM, 열쇠는 `GOOGLE_TOKEN_KEY` 또는 `JWT_SECRET` 에서 만듦), access token 은 Worker 메모리에만
+- ② 허락 범위: `openid email` + `calendar.events` (일정 보기·추가만) + `drive.file` (TeamTalk 이 만든 구글 문서만 — 사용자의 다른 구글 파일은 못 봄). 허락 화면에서 하나만 체크해도 연결되고, 기능마다 받은 범위를 확인해요. refresh token 은 `google_accounts` 표에 잠가서(AES-256-GCM, 열쇠는 `GOOGLE_TOKEN_KEY` 또는 `JWT_SECRET` 에서 만듦), access token 은 Worker 메모리에만
 - ② `state` 는 로그인 표와 다른 열쇠로 서명 (10분). 주소창에 남아도 로그인 표로 쓸 수 없음
 - ② 구글 앱이 "테스트" 상태면 콘솔에 등록한 **테스트 사용자**만 연결할 수 있고 **7일 뒤 만료**돼요
 
@@ -170,3 +170,19 @@
 - 실시간: 바뀌면 볼 수 있는 사람들에게 소켓 `calendar:changed` → 새로고침 없이 반영 ([소켓 이벤트](소켓-이벤트.md)). 구글 주소 연결 일정은 서버가 5분마다 다시 받음
 - 화면: 캘린더에서 날짜 칸을 누르면 그날 창(그날 일정 · 추가), 내 일정을 누르면 수정 창(삭제는 한 번 더 확인). 남의 공유 일정은 "이름 · 제목"으로 연하게. 홈 "오늘 일정"에도 보임. 새 일정 창에서 "내 Google 캘린더에도 추가" (구글 계정 연결이면 바로, 주소 연결이면 저장 뒤 추가 링크)
 - **AI 봇에서 쓰기**: 실제 처리는 `modules/calendar/calendar.service.js` 의 `listEvents / getEvent / createEvent / updateEvent / deleteEvent(userId, …)`. REST 와 같은 함수라 봇 도구(tool)로 그대로 연결하면 돼요. `userId` 는 **질문한 사람**으로 넘겨서 봇도 그 사람이 볼 수 있는 일정만 보고 그 사람 일정만 고치게 하고, 수정·삭제는 봇이 바로 하지 말고 "확인 카드 → 사람이 누르면 실행"으로
+
+## 구글 문서 파일 (`/api/drive`, 로그인 필요)
+드라이브 "새 파일"에서 구글 문서·시트·슬라이드를 만들고 편집기 탭에 구글 편집 화면을 띄워요. 구글 계정 연결(위 ②)이 필요하고, 서버에 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET` 이 없으면 503.
+
+| 요청 | 하는 일 | 응답 |
+|---|---|---|
+| `POST /api/drive/folders/:id/google` | 만들기 `{ kind: 'document'·'spreadsheet'·'presentation', name }` (그 폴더 편집 권한 + 내 구글 드라이브 권한) | `201 { file: { id, name('….gdoc'·'.gsheet'·'.gslides'), size: 0, folderId } }` |
+| `POST /api/drive/files/:id/google` | 열기: 내 TeamTalk 권한대로 내 구글 계정에 공유를 맞추고 편집 주소를 줌 (보기 권한) | `{ url, kind, email, role: 'owner'·'writer'·'reader', owner }` |
+
+- 파일은 **만든 사람의 구글 드라이브**에 있어요. TeamTalk `files` 표에는 이름·폴더만 (`stored_name = 'google:<구글 id>'`, R2 없음), 구글 쪽 정보는 `google_files`, 준 공유는 `google_file_shares` (DB 0004)
+- 공유 등급: 보기 → 구글 뷰어(`reader`), 편집·관리 → 구글 편집자(`writer`). 알림 메일은 보내지 않아요
+- 폴더 권한 바꾸기·옮기기·휴지통 뒤에 준 공유를 다시 맞춰요 (권한이 없어졌으면 거둠, 등급이 바뀌었으면 고침). 늘어난 권한은 그 사람이 열 때 맞춰요
+- 이름 바꾸기는 구글 쪽 이름도 바꾸고, 끝(`.gdoc` 등)은 그대로 둬요. 보통 파일을 `.gdoc` 등으로 올리거나 이름을 바꿀 수는 없어요
+- 내려받기(`/files/:id/link` → `/download/:token`)는 워드·엑셀·PPT 로 바꿔서 줘요 (구글 제한 10MB). 화면 안 보기(`inline`)와 편집기 저장(`PUT /content`)은 400
+- 영구 삭제해도 만든 사람 구글 드라이브에는 남아요 (TeamTalk 에서만 빠짐)
+- 오류 `code`: `google_connect_needed`(409, 내 구글 연결 필요) / `google_owner_disconnected`(409, 만든 사람 구글 연결이 끊김) / `google_file_gone`(410, 구글에서 지워짐) / `google_not_configured`(503)

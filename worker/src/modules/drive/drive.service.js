@@ -3,6 +3,7 @@ import path from 'node:path';
 import { pool, withLock, batch, NOW } from '../../lib/db.js';
 import { getEnv } from '../../env.js';
 import { DriveError } from './errors.js';
+import { GOOGLE_EXTS, isGoogleStored } from './googleKinds.js';
 import {
   assertCan,
   assertCanRoot,
@@ -52,7 +53,10 @@ export function cleanFileName(name) {
 // 올린 파일의 원래 이름 정리: 경로 문자(/ \)·제어 문자는 _ 로 바꾸고, 비면 "이름 없음" (맥에서는 \ 가 든 이름도 있어서 거절 대신 바꿈)
 export function uploadName(original) {
   const replaced = path.basename(String(original ?? '')).replace(/[/\\\u0000-\u001f]/g, '_').trim().slice(0, 255);
-  return cleanFileName(replaced.replace(/[. ]+$/, '') ? replaced : '이름 없음');
+  const name = cleanFileName(replaced.replace(/[. ]+$/, '') ? replaced : '이름 없음');
+  // .gdoc·.gsheet·.gslides 는 "구글 문서 파일" 표시라서 올린 파일에는 못 씀 (열 때 구글 편집기로 가려고 하므로)
+  if (GOOGLE_EXTS.has(path.extname(name).slice(1).toLowerCase())) throw new DriveError(400, '.gdoc·.gsheet·.gslides 이름으로는 올릴 수 없어요. 구글 문서는 "새 파일"에서 만들어 주세요.');
+  return name;
 }
 
 const cleanFolderName = (name) => cleanName(String(name ?? '').normalize('NFC'), 100);
@@ -69,7 +73,7 @@ async function loadFolders(db = pool) {
 }
 
 // 폴더 + 권한을 한 번에 (요청 하나에 쿼리 2번)
-async function loadContext(db = pool) {
+export async function loadContext(db = pool) {
   const [folders, perms] = await Promise.all([loadFolders(db), loadPermissions(db)]);
   return { folders, perms };
 }
@@ -108,6 +112,9 @@ function subtree(map, rootId) {
 const byName = (a, b) => a.name.localeCompare(b.name, 'ko');
 
 // 이 사람에게 보이는 폴더인가: 휴지통 아님 + 보기 이상 권한
+// 이 사람이 이 폴더에 가진 등급 (휴지통 안 폴더면 0). 구글 문서 공유 맞추기(googleFiles.js)에서 씀
+export const visibleRank = (user, folderId, ctx) => (isHidden(ctx.folders, folderId) ? 0 : rankIn(user, folderId, ctx.folders, ctx.perms));
+
 const canSee = (user, ctx, id) => !isHidden(ctx.folders, id) && rankIn(user, id, ctx.folders, ctx.perms) > 0;
 
 // 보이는 폴더인지 확인하고 등급까지 확인 (못 보면 404 — 있는지도 알려 주지 않음)
@@ -276,8 +283,8 @@ export async function findFile(user, id, need = 'view', db = pool) {
   const row = await findFileRow(id, db);
   const ctx = await loadContext(db);
   if (!row || row.deletedAt || isHidden(ctx.folders, row.folderId)) throw new DriveError(404, '파일을 찾을 수 없어요.');
-  assertCan(user, row.folderId, need, ctx.folders, ctx.perms, { notFound: '파일을 찾을 수 없어요.' });
-  return { ...toFile(row), storedName: row.storedName };
+  const rank = assertCan(user, row.folderId, need, ctx.folders, ctx.perms, { notFound: '파일을 찾을 수 없어요.' });
+  return { ...toFile(row), storedName: row.storedName, rank };
 }
 
 // 채팅 파일 카드 (11단계): 카드를 보는 사람의 권한으로 확인 (공유한 사람 권한이 아님). 못 보면 404 → 화면은 🔒
@@ -375,11 +382,21 @@ export async function saveUploadedFiles(user, folderId, uploaded) {
 // 이름 바꾸기·옮기기: 지금 폴더에 편집 권한, 옮길 폴더에도 편집 권한
 export async function updateFile(user, id, { name, folderId }) {
   const file = await findFile(user, id, 'edit');
-  const nextName = name === undefined ? file.name : cleanFileName(name);
+  let nextName = name === undefined ? file.name : cleanFileName(name);
+  // 구글 문서는 끝(.gdoc 등)을 그대로 두고 앞 이름만 바꿈 / 보통 파일은 구글 문서 끝으로 바꿀 수 없음
+  const extOf = (n) => path.extname(n).slice(1).toLowerCase();
+  if (isGoogleStored(file.storedName)) {
+    const ext = extOf(file.name);
+    const base = nextName.replace(/\.(gdoc|gsheet|gslides)$/i, '').trim();
+    if (!base) throw new DriveError(400, '이름을 입력해 주세요.');
+    nextName = cleanFileName(`${base}.${ext}`);
+  } else if (GOOGLE_EXTS.has(extOf(nextName))) {
+    throw new DriveError(400, '.gdoc·.gsheet·.gslides 이름은 구글 문서에만 쓸 수 있어요.');
+  }
   const nextFolder = folderId === undefined ? file.folderId : folderId;
   if (nextFolder !== file.folderId) await assertCanUpload(user, nextFolder);
   await pool.query('UPDATE files SET original_name = ?, folder_id = ? WHERE id = ?', [nextName, nextFolder, id]);
-  return { before: { name: file.name, folderId: file.folderId }, after: { id, name: nextName, folderId: nextFolder } };
+  return { before: { name: file.name, folderId: file.folderId }, after: { id, name: nextName, folderId: nextFolder }, storedName: file.storedName };
 }
 
 export async function trashFile(user, id) {

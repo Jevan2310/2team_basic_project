@@ -103,7 +103,17 @@
 .newfile-icon.md { background: #3e63dd; }
 .newfile-icon.txt { background: #8b8d98; }
 .newfile-icon.xlsx { background: #30a46c; }
+.newfile-icon.gdoc { background: #4285f4; }
+.newfile-icon.gsheet { background: #0f9d58; }
+.newfile-icon.gslides { background: #f4b400; }
+.newfile-connect { margin: 0; font-size: 13px; }
 .newfile-desc { margin: 0; font-size: 13px; }
 .newfile-name { display: flex; align-items: center; gap: 6px; }
 .newfile-name input { flex: 1; }
 @media (prefers-reduced-motion: reduce) { .newfile-kinds button { transition: none; } }
+
+/* 구글 문서·시트·슬라이드 탭 (GoogleDocFrame) */
+.gdoc-badge { background: #1a73e8; color: #fff; }
+.viewer-actions .button-like { display: inline-flex; align-items: center; padding: 4px 10px; border: 1px solid var(--border, #ccc); border-radius: 6px; color: inherit; text-decoration: none; font-size: 13px; }
+.gdoc-hint { margin: 0; padding: 4px 12px; font-size: 12px; border-bottom: 1px solid var(--border, #e5e5e5); }
+.gdoc-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }

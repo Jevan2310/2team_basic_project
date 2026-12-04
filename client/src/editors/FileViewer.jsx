@@ -13,6 +13,15 @@ import './editors.css';
 // focused: 지금 보고 있는 칸의 보이는 탭일 때만 true → Ctrl+S 는 이 탭만 저장
 export default function FileViewer(props) {
   const editor = editorFor(props.file.name);
+  if (editor?.google) {
+    // 구글 문서는 내용을 받아 오지 않고 구글 편집 화면을 바로 띄운다 (GoogleDocFrame)
+    const Frame = editor.Component;
+    return (
+      <Suspense fallback={<p className="muted viewer-message">여는 중…</p>}>
+        <Frame file={props.file} token={props.token} canEdit={props.canEdit} visible={props.visible} />
+      </Suspense>
+    );
+  }
   return editor ? <EditorHost {...props} editor={editor} /> : <NoPreview file={props.file} token={props.token} />;
 }
 
