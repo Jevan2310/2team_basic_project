@@ -9,7 +9,7 @@ import { signDownload, verifyDownload, LINK_SECONDS } from './downloadLink.js';
 import contentRoutes from './content.routes.js'; // [편집기 시험판 A]
 import { scheduleIndexSync } from '../bot/indexer.js';
 import { isGoogleStored } from './googleKinds.js';
-import { createGoogleFile, openGoogleFile, syncGoogleShares, renameInGoogle, exportGoogleFile, convertToGoogle, setShareMode, listShares, addShare, updateShare, removeShare } from './googleFiles.js';
+import { createGoogleFile, openGoogleFile, renameInGoogle, exportGoogleFile, convertToGoogle, listShares, addShare, updateShare, removeShare, setLinkAccess } from './googleFiles.js';
 
 // 공유 드라이브 API. 권한 확인은 모두 drive.service → permissions.assertCan 에서 (S1)
 // DriveError(상태 코드 + 문구)는 index.js 의 공통 오류 처리가 그 코드로 답한다
@@ -17,10 +17,8 @@ const router = new Hono();
 const { versionOf } = drive;
 
 // 드라이브가 바뀌면 접속한 모두에게 "바뀌었다"만 알림 → 각자 화면이 다시 불러옴 (못 보는 폴더 정보가 새지 않게 내용은 안 보냄)
-// 구글 문서 공유도 바뀐 권한·휴지통에 맞춘다 (응답 뒤에)
 const changed = () => {
   scheduleIndexSync();
-  waitUntil(syncGoogleShares().catch((err) => console.error('[google share sync]', err)));
   getIo().emit('drive:changed', {});
 };
 
@@ -192,59 +190,46 @@ router.post('/folders/:id/google', async (c) => {
   return c.json({ file }, 201);
 });
 
-// POST /api/drive/files/:id/google → { url, kind, email, role, owner, mode, canManage }  구글 편집 화면 주소 (열 때 공유도 맞춤)
+// POST /api/drive/files/:id/google → { url, kind, email, role, owner, canManage }  구글 편집 화면 주소 (구글 권한 그대로, 관리자는 편집자로 넣어 줌)
 router.post('/files/:id/google', async (c) => c.json(await openGoogleFile(c.get('user'), idParam(c.req.param('id')))));
 
-// PATCH /api/drive/files/:id/google { mode: folder|view|private } → { mode }  공유 방식 (만든 사람만, 관리자는 언제나 편집자)
-router.patch('/files/:id/google', async (c) => {
-  const user = c.get('user');
-  const id = idParam(c.req.param('id'));
-  const result = await setShareMode(user, id, (await body(c)).mode);
-  await drive.logActivity(user.id, 'permission', { fileId: id, detail: { googleShare: result.mode } });
-  return c.json(result);
-});
-
-// POST /api/drive/files/:id/to-google → 201 { file }  워드·엑셀·PPT·CSV 를 구글 문서 사본으로 (같은 폴더, 원본은 그대로)
-router.post('/files/:id/to-google', async (c) => {
-  const user = c.get('user');
-  const file = await convertToGoogle(user, idParam(c.req.param('id')));
-  await drive.logActivity(user.id, 'upload', { folderId: file.folderId, fileId: file.id, detail: { name: file.name, size: 0 } });
-  changed();
-  waitUntil(notifyFileAdded(user, file.folderId, [file]));
-  return c.json({ file }, 201);
-});
-
-// 구글 문서 공유 관리 (만든 사람만): 목록 · 직접 추가 · 직접 추가한 것 바꾸기/빼기 (팀원 공유는 공유 방식으로 자동)
-//   GET    /files/:id/google/shares                 → { mode, shares: [{ id, kind: owner|teamtalk|direct, type, role, email, name, teamtalkName }] }
+// 구글 문서 공유 (만든 사람만, 구글 공유 창과 같은 내용 — 구글 권한을 그대로 바꿈)
+//   GET    /files/:id/google/shares                → { people, link, members }
 //   POST   /files/:id/google/shares { email, role: reader|commenter|writer, notify } → 201 { id }
-//   PATCH  /files/:id/google/shares/:pid { role }   DELETE /files/:id/google/shares/:pid
+//   PATCH  /files/:id/google/shares/:pid { role }  DELETE /files/:id/google/shares/:pid   (관리자는 편집자 아래로 못 내림)
+//   PUT    /files/:id/google/link { role: null|reader|commenter|writer }  일반 액세스 (제한됨 / 링크가 있는 모든 사용자)
 const permParam = (c) => {
   const pid = c.req.param('pid');
   if (!/^[\w-]{1,100}$/.test(pid)) throw new drive.DriveError(404, '그 공유를 찾을 수 없어요.');
   return pid;
 };
+const logShare = (c, id, detail) => drive.logActivity(c.get('user').id, 'permission', { fileId: id, detail: { google: detail } });
 router.get('/files/:id/google/shares', async (c) => c.json(await listShares(c.get('user'), idParam(c.req.param('id')))));
 router.post('/files/:id/google/shares', async (c) => {
-  const user = c.get('user');
   const id = idParam(c.req.param('id'));
   const b = await body(c);
-  const result = await addShare(user, id, b);
-  await drive.logActivity(user.id, 'permission', { fileId: id, detail: { googleShareAdd: String(b.email ?? '').trim().toLowerCase(), role: b.role } });
+  const result = await addShare(c.get('user'), id, b);
+  await logShare(c, id, { add: String(b.email ?? '').trim().toLowerCase(), role: b.role });
   return c.json(result, 201);
 });
 router.patch('/files/:id/google/shares/:pid', async (c) => {
-  const user = c.get('user');
   const id = idParam(c.req.param('id'));
   const role = (await body(c)).role;
-  const result = await updateShare(user, id, permParam(c), { role });
-  await drive.logActivity(user.id, 'permission', { fileId: id, detail: { googleShareRole: role } });
+  const result = await updateShare(c.get('user'), id, permParam(c), { role });
+  await logShare(c, id, { role });
   return c.json(result);
 });
 router.delete('/files/:id/google/shares/:pid', async (c) => {
-  const user = c.get('user');
   const id = idParam(c.req.param('id'));
-  const result = await removeShare(user, id, permParam(c));
-  await drive.logActivity(user.id, 'permission', { fileId: id, detail: { googleShareRemove: true } });
+  const result = await removeShare(c.get('user'), id, permParam(c));
+  await logShare(c, id, { remove: true });
+  return c.json(result);
+});
+router.put('/files/:id/google/link', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const role = (await body(c)).role ?? null;
+  const result = await setLinkAccess(c.get('user'), id, role);
+  await logShare(c, id, { link: role });
   return c.json(result);
 });
 

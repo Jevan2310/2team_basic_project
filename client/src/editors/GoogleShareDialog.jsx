@@ -1,22 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 import Dialog from '../components/common/Dialog.jsx';
 import { api } from '../lib/api.js';
-import { SHARE_MODES } from './googleShare.js';
 
-// 구글 문서 "공유 관리" 창 (만든 사람만). 구글 편집 화면 안의 공유 버튼은 TeamTalk 안에서 막혀 있어서 여기서 대신 한다
-// ① 공유 방식: 팀원 공유를 TeamTalk 권한대로 자동 (폴더 권한 따름 / 모두 보기만 / 나만). 관리자는 언제나 편집
-// ② 현재 구글 공유 목록: 주인 · TeamTalk 자동(팀원) · 직접 추가
-// ③ 직접 추가: 팀 밖 사람 이메일 + 보기·댓글·편집 (+ 알림 메일). 직접 추가한 것만 바꾸거나 뺄 수 있음
-const ROLE_LABEL = { owner: '주인', writer: '편집', commenter: '댓글', reader: '보기' };
-const KIND_LABEL = { owner: '주인', teamtalk: 'TeamTalk 자동', direct: '직접 추가' };
+// 구글 문서 "공유" 창 (만든 사람만) — 구글 공유 창과 같은 내용을 TeamTalk 안에서
+// (구글 편집 화면 안의 공유 버튼은 TeamTalk 안에서 막혀 있어서, 서버가 구글 API 로 대신 바꾼다. 구글 권한이 그대로 기준)
+//   ① 사용자 추가: 이메일(또는 TeamTalk 팀원 고르기) + 뷰어·댓글 작성자·편집자 (+ 알림 메일)
+//   ② 액세스 권한이 있는 사용자: 권한 바꾸기·삭제 (관리자는 언제나 편집자)
+//   ③ 일반 액세스: 제한됨 / 링크가 있는 모든 사용자 + 권한
+const ROLE_LABEL = { owner: '소유자', writer: '편집자', commenter: '댓글 작성자', reader: '뷰어' };
+const ROLES = ['reader', 'commenter', 'writer'];
 
-export default function GoogleShareDialog({ file, token, mode: initialMode, onModeChange, onClose }) {
-  const [data, setData] = useState(null); // { mode, shares }
+export default function GoogleShareDialog({ file, token, onClose }) {
+  const [data, setData] = useState(null); // { people, link, members }
   const [loadError, setLoadError] = useState('');
-  const [mode, setMode] = useState(initialMode);
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState('reader');
-  const [notify, setNotify] = useState(true);
+  const [role, setRole] = useState('writer');
+  const [notify, setNotify] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -27,7 +26,6 @@ export default function GoogleShareDialog({ file, token, mode: initialMode, onMo
       api(`${base}/shares`, { token })
         .then((d) => {
           setData(d);
-          setMode(d.mode);
           setLoadError('');
         })
         .catch((err) => setLoadError(err.message)),
@@ -37,7 +35,7 @@ export default function GoogleShareDialog({ file, token, mode: initialMode, onMo
     load();
   }, [load]);
 
-  // 버튼 하나 누를 때마다: 하는 동안 막고, 끝나면 목록을 새로 받음
+  // 버튼 하나 누를 때마다: 하는 동안 막고, 끝나면 구글에서 목록을 새로 받음
   const run = async (work, done) => {
     setBusy(true);
     setError('');
@@ -53,68 +51,86 @@ export default function GoogleShareDialog({ file, token, mode: initialMode, onMo
     }
   };
 
-  const changeMode = (next) =>
-    run(async () => {
-      await api(base, { method: 'PATCH', token, body: { mode: next } });
-      setMode(next);
-      onModeChange?.(next);
-    }, `공유 방식: ${SHARE_MODES.find((m) => m.value === next)?.label}`);
+  const shared = new Set((data?.people ?? []).map((p) => (p.email ?? '').toLowerCase()));
+  const pickable = (data?.members ?? []).filter((m) => !shared.has(m.email.toLowerCase()));
 
   const add = (e) => {
     e.preventDefault();
-    if (!email.trim()) return;
+    const target = email.trim();
+    if (!target) return;
     run(async () => {
-      await api(`${base}/shares`, { method: 'POST', token, body: { email: email.trim(), role, notify } });
+      await api(`${base}/shares`, { method: 'POST', token, body: { email: target, role, notify } });
       setEmail('');
-    }, `${email.trim()} 에게 ${ROLE_LABEL[role]} 권한으로 공유했어요.`);
+    }, `${target} 님을 ${ROLE_LABEL[role]}(으)로 추가했어요.`);
   };
-  const changeRole = (s, next) => run(() => api(`${base}/shares/${encodeURIComponent(s.id)}`, { method: 'PATCH', token, body: { role: next } }), `${s.email ?? s.name} → ${ROLE_LABEL[next]}`);
-  const remove = (s) => run(() => api(`${base}/shares/${encodeURIComponent(s.id)}`, { method: 'DELETE', token }), `${s.email ?? s.name} 공유를 뺐어요.`);
+  const changeRole = (p, next) => run(() => api(`${base}/shares/${encodeURIComponent(p.id)}`, { method: 'PATCH', token, body: { role: next } }), `${p.email ?? p.name} → ${ROLE_LABEL[next]}`);
+  const remove = (p) => run(() => api(`${base}/shares/${encodeURIComponent(p.id)}`, { method: 'DELETE', token }), `${p.email ?? p.name} 님을 뺐어요.`);
+  const setLink = (next) =>
+    run(() => api(`${base}/link`, { method: 'PUT', token, body: { role: next } }), next ? `링크가 있는 모든 사용자 · ${ROLE_LABEL[next]}` : '일반 액세스: 제한됨');
 
-  const who = (s) => {
-    if (s.type === 'anyone') return '링크가 있는 모든 사람';
-    if (s.type === 'domain') return `도메인 ${s.name ?? ''}`;
-    return s.teamtalkName ? `${s.teamtalkName} (${s.email ?? s.name ?? ''})` : (s.name && s.email ? `${s.name} (${s.email})` : (s.email ?? s.name ?? '알 수 없음'));
+  const who = (p) => {
+    if (p.type === 'domain') return `도메인 ${p.name ?? ''}`;
+    const main = p.teamtalkName ?? p.name ?? p.email ?? '알 수 없음';
+    return (
+      <>
+        <strong>{main}</strong>
+        {p.isAdmin && <span className="gshare-tag">관리자</span>}
+        {p.email && main !== p.email && <small className="muted"> {p.email}</small>}
+      </>
+    );
   };
 
   return (
-    <Dialog title={`공유 관리 — ${file.name}`} onClose={onClose} wide>
+    <Dialog title={`"${file.name.replace(/\.(gdoc|gsheet|gslides)$/i, '')}" 공유`} onClose={onClose} wide>
       <div className="dialog-form gshare">
-        <section>
-          <h4>팀원 공유 (TeamTalk 자동)</h4>
-          <div className="gshare-modes" role="radiogroup" aria-label="공유 방식">
-            {SHARE_MODES.map((m) => (
-              <label key={m.value} className={mode === m.value ? 'on' : ''}>
-                <input type="radio" name="gshare-mode" checked={mode === m.value} disabled={busy} onChange={() => changeMode(m.value)} />
-                <strong>{m.label}</strong>
-                <small className="muted">{m.hint}</small>
-              </label>
+        <form className="gshare-add" onSubmit={add}>
+          <input
+            type="email"
+            list={`gshare-members-${file.id}`}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="사용자 추가 (이메일, 팀원은 목록에서 고르기)"
+            maxLength={254}
+            aria-label="추가할 사람 이메일"
+          />
+          <datalist id={`gshare-members-${file.id}`}>
+            {pickable.map((m) => (
+              <option key={m.email} value={m.email}>{`${m.nickname}${m.isAdmin ? ' (관리자)' : ''}`}</option>
             ))}
-          </div>
-          <p className="muted gshare-note">관리자는 공유 방식과 상관없이 언제나 편집할 수 있어요. 팀원은 TeamTalk 에서 열 때 자동으로 공유돼요.</p>
-        </section>
+          </datalist>
+          <select value={role} onChange={(e) => setRole(e.target.value)} aria-label="권한">
+            {ROLES.map((r) => (
+              <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+            ))}
+          </select>
+          <label className="gshare-notify">
+            <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} /> 알림 메일
+          </label>
+          <button type="submit" className="primary" disabled={busy || !email.trim()}>추가</button>
+        </form>
 
         <section>
-          <h4>지금 공유된 사람</h4>
+          <h4>액세스 권한이 있는 사용자</h4>
           {loadError && <p className="form-error">{loadError}</p>}
           {!data && !loadError && <p className="muted">불러오는 중…</p>}
           {data && (
             <ul className="gshare-list">
-              {data.shares.map((s) => (
-                <li key={s.id}>
-                  <span className="gshare-who">{who(s)}</span>
-                  <span className={`gshare-kind ${s.kind}`}>{KIND_LABEL[s.kind]}</span>
-                  {s.kind === 'direct' ? (
+              {data.people.map((p) => (
+                <li key={p.id}>
+                  <span className="gshare-who">{who(p)}</span>
+                  {p.isOwner ? (
+                    <span className="gshare-role">소유자</span>
+                  ) : p.isAdmin ? (
+                    <span className="gshare-role" title="관리자는 언제나 편집자예요">편집자 (고정)</span>
+                  ) : (
                     <>
-                      <select value={s.role} disabled={busy} onChange={(e) => changeRole(s, e.target.value)} aria-label="권한">
-                        {['reader', 'commenter', 'writer'].map((r) => (
+                      <select value={p.role} disabled={busy} onChange={(e) => changeRole(p, e.target.value)} aria-label="권한">
+                        {ROLES.map((r) => (
                           <option key={r} value={r}>{ROLE_LABEL[r]}</option>
                         ))}
                       </select>
-                      <button type="button" className="link-button" disabled={busy} onClick={() => remove(s)}>빼기</button>
+                      <button type="button" className="link-button" disabled={busy} onClick={() => remove(p)}>삭제</button>
                     </>
-                  ) : (
-                    <span className="gshare-role">{ROLE_LABEL[s.role] ?? s.role}</span>
                   )}
                 </li>
               ))}
@@ -123,25 +139,33 @@ export default function GoogleShareDialog({ file, token, mode: initialMode, onMo
         </section>
 
         <section>
-          <h4>팀 밖 사람 추가</h4>
-          <form className="gshare-add" onSubmit={add}>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="이메일 (구글 계정)" maxLength={254} aria-label="이메일" />
-            <select value={role} onChange={(e) => setRole(e.target.value)} aria-label="권한">
-              <option value="reader">보기</option>
-              <option value="commenter">댓글</option>
-              <option value="writer">편집</option>
-            </select>
-            <label className="gshare-notify">
-              <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} /> 알림 메일
-            </label>
-            <button type="submit" className="primary" disabled={busy || !email.trim()}>추가</button>
-          </form>
+          <h4>일반 액세스</h4>
+          {data && (
+            <div className="gshare-link">
+              <span aria-hidden="true">{data.link ? '🌐' : '🔒'}</span>
+              <select value={data.link ? 'anyone' : 'restricted'} disabled={busy} onChange={(e) => setLink(e.target.value === 'anyone' ? 'reader' : null)} aria-label="일반 액세스">
+                <option value="restricted">제한됨</option>
+                <option value="anyone">링크가 있는 모든 사용자</option>
+              </select>
+              {data.link && (
+                <select value={data.link.role} disabled={busy} onChange={(e) => setLink(e.target.value)} aria-label="링크 권한">
+                  {ROLES.map((r) => (
+                    <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+                  ))}
+                </select>
+              )}
+              <small className="muted">
+                {data.link ? '링크가 있는 인터넷상의 모든 사용자가 열 수 있어요' : '액세스 권한이 있는 사용자만 링크로 열 수 있어요'}
+              </small>
+            </div>
+          )}
         </section>
 
+        <p className="muted gshare-note">구글 권한 그대로예요. 구글 화면에서 바꾼 것도 여기에 보여요. 관리자는 언제나 편집자예요.</p>
         {message && <p className="gshare-ok" role="status">{message}</p>}
         {error && <p className="form-error">{error}</p>}
         <div className="dialog-buttons">
-          <button type="button" onClick={onClose}>닫기</button>
+          <button type="button" className="primary" onClick={onClose}>완료</button>
         </div>
       </div>
     </Dialog>

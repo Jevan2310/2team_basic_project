@@ -3,13 +3,12 @@ import { api } from '../lib/api.js';
 import { downloadFile } from '../lib/drive.js';
 import { connectGoogle, refreshGoogleStatus } from '../google/googleCalendar.js';
 import GoogleShareDialog from './GoogleShareDialog.jsx';
-import { SHARE_MODES } from './googleShare.js';
 
 // 구글 문서·시트·슬라이드 탭: 서버에 "열기"를 물어(그때 내 구글 계정에 공유도 맞춰 줌) 받은 구글 편집 주소를 탭 안에 띄운다
 // - 저장은 구글이 자동으로 (TeamTalk 저장 버튼 없음), 여러 사람이 같이 고치면 구글 화면에서 실시간으로 보임
 // - 이 브라우저에 연결한 구글 계정으로 로그인돼 있어야 함. 화면이 안 뜨면(다른 계정·쿠키 차단) "새 탭에서 열기"
 const KIND_LABEL = { document: '구글 문서', spreadsheet: '구글 시트', presentation: '구글 슬라이드' };
-const ROLE_LABEL = { owner: '내가 만든 문서', writer: '편집 가능', reader: '보기만' };
+const ROLE_LABEL = { owner: '내가 만든 문서', writer: '편집자', commenter: '댓글 작성자', reader: '뷰어' };
 const CONNECT_CODES = new Set(['google_connect_needed', 'google_reconnect', 'google_not_connected']);
 
 export default function GoogleDocFrame({ file, token }) {
@@ -34,7 +33,6 @@ export default function GoogleDocFrame({ file, token }) {
 
   const connect = () => connectGoogle(token, `/drive/${file.folderId}?file=${file.id}`).catch((err) => setNote(err.message));
   const download = () => downloadFile(file, token).catch((err) => setNote(err.message));
-  const onModeChange = (mode) => setState((prev) => ({ data: { ...prev.data, mode } }));
 
   if (state.loading) return <p className="muted viewer-message">구글 문서를 여는 중…</p>;
   if (state.error) {
@@ -55,7 +53,7 @@ export default function GoogleDocFrame({ file, token }) {
     );
   }
 
-  const { url, kind, email, role, owner, mode, canManage } = state.data;
+  const { url, kind, email, role, owner, canManage } = state.data;
   return (
     <div className="file-viewer gdoc-viewer">
       <header className="viewer-header">
@@ -68,8 +66,8 @@ export default function GoogleDocFrame({ file, token }) {
         <span className="viewer-status" role="status">{note || '자동 저장 (구글)'}</span>
         <div className="viewer-actions">
           {canManage && (
-            <button type="button" className="primary" onClick={() => setSharing(true)} title="팀원 공유 방식 · 팀 밖 사람 추가">
-              공유 · {SHARE_MODES.find((m) => m.value === mode)?.label}
+            <button type="button" className="primary" onClick={() => setSharing(true)} title="구글 공유 창과 같은 내용 (사용자 추가·권한·일반 액세스)">
+              공유
             </button>
           )}
           <a className="button-like" href={url} target="_blank" rel="noreferrer" title="구글에서 새 탭으로 열기">새 탭 ↗</a>
@@ -83,7 +81,7 @@ export default function GoogleDocFrame({ file, token }) {
       <div className="viewer-body">
         <iframe className="gdoc-frame" src={url} title={file.name} allow="clipboard-read; clipboard-write" />
       </div>
-      {sharing && <GoogleShareDialog file={file} token={token} mode={mode} onModeChange={onModeChange} onClose={() => setSharing(false)} />}
+      {sharing && <GoogleShareDialog file={file} token={token} onClose={() => setSharing(false)} />}
     </div>
   );
 }

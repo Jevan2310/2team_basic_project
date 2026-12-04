@@ -113,6 +113,10 @@ export const listPermissions = async (userId, id) =>
 export const getPermission = (userId, id, permissionId) =>
   callDrive(userId, fileUrl(id, `/permissions/${encodeURIComponent(permissionId)}?fields=id,role`));
 
+// 일반 액세스 "링크가 있는 모든 사용자" (검색에는 안 나오게) → { id }
+export const addLinkPermission = (userId, id, role) =>
+  callDrive(userId, fileUrl(id, '/permissions?fields=id'), { method: 'POST', body: JSON.stringify({ type: 'anyone', role, allowFileDiscovery: false }) });
+
 export const updatePermission = (userId, id, permissionId, role) =>
   callDrive(userId, fileUrl(id, `/permissions/${encodeURIComponent(permissionId)}?fields=id`), { method: 'PATCH', body: JSON.stringify({ role }) });
 
