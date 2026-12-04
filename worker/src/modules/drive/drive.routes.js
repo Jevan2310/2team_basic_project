@@ -240,6 +240,16 @@ router.post('/google-sync', async (c) => {
   return c.json(await pullGoogleChanges());
 });
 
+// POST /api/drive/files/:id/to-google → 201 { file }  워드·엑셀·PPT·CSV 를 구글 문서 사본으로 (같은 폴더, 원본은 그대로)
+router.post('/files/:id/to-google', async (c) => {
+  const user = c.get('user');
+  const file = await convertToGoogle(user, idParam(c.req.param('id')));
+  await drive.logActivity(user.id, 'upload', { folderId: file.folderId, fileId: file.id, detail: { name: file.name, size: 0 } });
+  changed();
+  waitUntil(notifyFileAdded(user, file.folderId, [file]));
+  return c.json({ file }, 201);
+});
+
 // GET /api/drive/files/:id → { file }  (채팅 파일 카드, 보는 사람 권한)
 router.get('/files/:id', async (c) => c.json({ file: await drive.fileCard(c.get('user'), idParam(c.req.param('id'))) }));
 
