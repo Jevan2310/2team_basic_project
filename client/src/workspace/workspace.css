@@ -552,39 +552,40 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
 .sig-dialog { gap: 10px; }
 
 /* ── Google 연결 창 (GoogleConnect) — 공유 창과 같은 결: 흰 바탕, 둥근 모서리, 회색 보조 글 ── */
-.gconn-dialog { width: min(420px, 100%); padding: 18px 22px 18px; border-radius: 18px; }
+.gconn-dialog { width: min(440px, 100%); max-height: 90vh; padding: 20px 24px 22px; border-radius: 18px; line-height: 1.6; }
 .gconn-dialog header h2 { font-size: 18px; font-weight: 700; }
-.gconn-sub { margin: -4px 0 18px; font-size: 13.5px; color: var(--muted); }
-.gconn-note { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); text-align: center; }
+.gconn-dialog .gconn-sub { margin: -2px 0 22px; font-size: 13.5px; color: var(--muted); }
+.gconn-dialog .gconn-option h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 15px; font-weight: 700; }
+.gconn-dialog .gconn-option h3 small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.gconn-dialog .gconn-desc { margin: 0 0 14px; font-size: 13px; color: #4b5563; }
+.gconn-dialog .gconn-desc.muted-box { padding: 10px 12px; border-radius: 10px; background: #f6f7f9; color: var(--muted); }
 .gconn-google { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 44px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; transition: background 0.15s, box-shadow 0.15s; }
 .gconn-google:hover:not(:disabled) { background: #f7f8fa; box-shadow: 0 1px 3px rgb(0 0 0 / 0.08); }
 .gconn-google:disabled { opacity: 0.6; cursor: default; }
-.gconn-feed { margin-top: 20px; border-top: 1px solid var(--border); }
-.gconn-feed-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 14px 0 4px; border: none; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); cursor: pointer; text-align: left; }
-.gconn-feed-toggle small { margin-left: 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
-.gconn-chevron { color: var(--muted); transform: rotate(90deg); transition: transform 0.15s; }
-.gconn-feed.open .gconn-chevron { transform: rotate(-90deg); }
-.gconn-feed-body { display: flex; flex-direction: column; padding-top: 6px; }
-.gconn-steps { margin: 0 0 12px; padding-left: 18px; font-size: 13px; line-height: 1.75; color: #4b5563; }
-.gconn-steps a { color: var(--primary); text-decoration: none; font-weight: 600; }
-.gconn-steps a:hover { text-decoration: underline; }
-.gconn-input { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; color: var(--muted); transition: border-color 0.15s, box-shadow 0.15s; }
+.gconn-or { display: flex; align-items: center; gap: 12px; margin: 22px 0; font-size: 12px; color: var(--muted); }
+.gconn-or::before, .gconn-or::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.gconn-dialog .gconn-steps { margin: 0 0 14px; padding-left: 18px; font-size: 13px; line-height: 1.9; color: #4b5563; }
+.gconn-dialog .gconn-steps a { color: var(--primary); text-decoration: none; font-weight: 600; }
+.gconn-dialog .gconn-steps a:hover { text-decoration: underline; }
+.gconn-row { display: flex; gap: 8px; }
+.gconn-input { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; color: var(--muted); transition: border-color 0.15s, box-shadow 0.15s; }
 .gconn-input:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px rgb(59 111 216 / 0.12); }
 .gconn-input input { flex: 1; min-width: 0; border: none; outline: none; background: none; padding: 0; font: inherit; font-size: 13.5px; color: var(--text); }
-.gconn-feed-body .gconn-note { text-align: left; }
-.gconn-footer { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 16px; }
-.gconn-primary { height: 36px; padding: 0 20px; border: none; border-radius: 999px; background: var(--primary); color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.gconn-row .gconn-primary { height: 42px; }
+.gconn-dialog .gconn-hint { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
+.gconn-footer { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 20px; }
+.gconn-primary { height: 36px; padding: 0 20px; border: none; border-radius: 999px; background: var(--primary); color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; flex: none; }
 .gconn-primary:hover:not(:disabled) { filter: brightness(0.95); }
 .gconn-primary:disabled { opacity: 0.45; cursor: default; }
 .gconn-text { margin-right: auto; height: 36px; padding: 0 12px; border: none; border-radius: 999px; background: none; font: inherit; font-size: 14px; color: var(--muted); cursor: pointer; }
 .gconn-text:hover:not(:disabled) { background: #f3f5f8; color: var(--text); }
 .gconn-text.danger { color: #d93025; }
 .gconn-text.danger:hover:not(:disabled) { background: #fdecea; color: #d93025; }
-.gconn-warn { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: #fdecea; color: #b3261e; font-size: 13px; line-height: 1.5; }
-.gconn-account { display: flex; align-items: center; gap: 12px; padding: 4px 0 12px; }
+.gconn-dialog .gconn-warn { margin: 16px 0 0; padding: 10px 12px; border-radius: 10px; background: #fdecea; color: #b3261e; font-size: 13px; line-height: 1.6; }
+.gconn-account { display: flex; align-items: center; gap: 12px; padding: 4px 0 14px; }
 .gconn-logo { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%; border: 1px solid var(--border); }
-.gconn-who { display: flex; flex-direction: column; min-width: 0; }
+.gconn-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .gconn-who strong { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gconn-who small { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
 .gconn-dot { width: 7px; height: 7px; border-radius: 50%; background: #1e8e3e; }
-.gconn-account + .gconn-sub { margin: 0; }
+.gconn-dialog .gconn-account + .gconn-sub { margin: 0; }

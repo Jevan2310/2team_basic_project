@@ -86,12 +86,11 @@ function ConnectedDialog({ status, token, toast, onClose }) {
   );
 }
 
-// 연결 안 됨: 구글 계정으로 연결(기본, 큰 버튼) + 캘린더 주소로 연결(보기만, 접어 둠)
+// 연결 안 됨: 두 방법을 나란히 — 구글 계정으로 연결(보기 + 바로 추가) / 캘린더 주소로 연결(보기만)
 function ConnectDialog({ configured, token, toast, onClose }) {
   const [url, setUrl] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [feedOpen, setFeedOpen] = useState(!configured); // 구글 계정 연결을 못 쓰면 주소 연결을 펼쳐 둠
 
   const submit = async (e) => {
     e.preventDefault();
@@ -121,59 +120,58 @@ function ConnectDialog({ configured, token, toast, onClose }) {
 
   return (
     <Dialog title="Google 캘린더 연결" onClose={onClose} className="gconn-dialog">
-      <p className="gconn-sub">내 구글 일정을 TeamTalk 캘린더에서 같이 봐요.</p>
+      <p className="gconn-sub">내 구글 일정을 TeamTalk 캘린더에서 같이 볼 수 있어요. 두 방법 중 하나를 고르세요.</p>
 
-      {configured ? (
-        <>
+      <section className="gconn-option">
+        <h3>
+          Google 계정으로 연결 <small>보기 + 바로 추가</small>
+        </h3>
+        <p className="gconn-desc">구글 로그인 한 번이면 끝나요. TeamTalk 에서 만든 일정을 내 구글 캘린더에도 바로 넣을 수 있어요.</p>
+        {configured ? (
           <button type="button" className="gconn-google" disabled={busy} onClick={oauth}>
             <GoogleG size={18} />
             Google 계정으로 연결
           </button>
-          <p className="gconn-note">일정 보기 + TeamTalk 에서 구글 캘린더에 바로 추가</p>
-        </>
-      ) : (
-        <p className="gconn-note">Google 계정 연결은 지금 쓸 수 없어요 (관리자 설정 필요). 아래 주소로 연결할 수 있어요.</p>
-      )}
-
-      <div className={`gconn-feed ${feedOpen ? 'open' : ''}`}>
-        <button type="button" className="gconn-feed-toggle" aria-expanded={feedOpen} onClick={() => setFeedOpen((v) => !v)}>
-          <span>
-            캘린더 주소로 연결 <small>보기만</small>
-          </span>
-          <Glyph name="chevron" size={18} className="gconn-chevron" />
-        </button>
-        {feedOpen && (
-          <form className="gconn-feed-body" onSubmit={submit}>
-            <ol className="gconn-steps">
-              <li>
-                <a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noreferrer">
-                  구글 캘린더 설정
-                </a>{' '}
-                → 내 캘린더 → 캘린더 통합
-              </li>
-              <li>iCal 형식의 비공개 주소를 복사해 붙여 넣기</li>
-            </ol>
-            <div className="gconn-input">
-              <Glyph name="link" size={18} />
-              <input
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://calendar.google.com/…/basic.ics"
-                aria-label="iCal 형식의 비공개 주소"
-                autoComplete="off"
-                spellCheck={false}
-                autoFocus={!configured}
-              />
-            </div>
-            <p className="gconn-note">이 주소는 다른 곳에 올리지 마세요.</p>
-            <div className="gconn-footer">
-              <button type="submit" className="gconn-primary" disabled={busy || !url.trim()}>
-                {busy ? '확인 중…' : '연결'}
-              </button>
-            </div>
-          </form>
+        ) : (
+          <p className="gconn-desc muted-box">지금은 쓸 수 없어요 (관리자 설정 필요). 아래 주소로 연결을 써 주세요.</p>
         )}
+      </section>
+
+      <div className="gconn-or" aria-hidden="true">
+        <span>또는</span>
       </div>
+
+      <section className="gconn-option">
+        <h3>
+          캘린더 주소로 연결 <small>보기만</small>
+        </h3>
+        <ol className="gconn-steps">
+          <li>
+            <a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noreferrer">
+              구글 캘린더 설정
+            </a>{' '}
+            → 내 캘린더 → 캘린더 통합
+          </li>
+          <li>iCal 형식의 비공개 주소를 복사해 아래에 붙여 넣기</li>
+        </ol>
+        <form className="gconn-row" onSubmit={submit}>
+          <div className="gconn-input">
+            <Glyph name="link" size={18} />
+            <input
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://calendar.google.com/…/basic.ics"
+              aria-label="iCal 형식의 비공개 주소"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </div>
+          <button type="submit" className="gconn-primary" disabled={busy || !url.trim()}>
+            {busy ? '확인 중…' : '연결'}
+          </button>
+        </form>
+        <p className="gconn-hint">이 주소는 다른 곳에 올리지 마세요.</p>
+      </section>
 
       {error && (
         <p className="gconn-warn" role="alert">
