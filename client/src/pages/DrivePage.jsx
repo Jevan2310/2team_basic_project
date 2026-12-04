@@ -558,8 +558,8 @@ export default function DrivePage({ trash = false }) {
           {menu.item.kind === 'folder'
             ? itemRank(menu.item) >= 2 && (
                 <>
-                  <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'newFolder', parentId: menu.item.id }))}>＋ 새 폴더</button>
-                  <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'newFile', folderId: menu.item.id }))}>＋ 새 파일</button>
+                  <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'newFolder', parentId: menu.item.id }))}><Glyph name="newFolder" size={18} /> 새 폴더</button>
+                  <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'newFile', folderId: menu.item.id }))}><Glyph name="newFile" size={18} /> 새 파일</button>
                   <button
                     type="button"
                     role="menuitem"
@@ -568,25 +568,25 @@ export default function DrivePage({ trash = false }) {
                       pickUpload(menu.item.id);
                     }}
                   >
-                    ⬆ 파일 올리기
+                    <Glyph name="upload" size={18} /> 파일 올리기
                   </button>
                 </>
               )
             : (
                 <>
-                  <button type="button" role="menuitem" onClick={menuAction(() => openFile(menu.item))}>👁️ 열기</button>
-                  <button type="button" role="menuitem" className="hide-sm" onClick={menuAction(() => openFile(menu.item, { toSide: true }))}>⫿ 오른쪽에 나란히 열기</button>
-                  <button type="button" role="menuitem" onClick={menuAction(() => download(menu.item))}>⬇️ 내려받기</button>
+                  <button type="button" role="menuitem" onClick={menuAction(() => openFile(menu.item))}><Glyph name="open" size={18} /> 열기</button>
+                  <button type="button" role="menuitem" className="hide-sm" onClick={menuAction(() => openFile(menu.item, { toSide: true }))}><Glyph name="splitRight" size={18} /> 오른쪽에 나란히 열기</button>
+                  <button type="button" role="menuitem" onClick={menuAction(() => download(menu.item))}><Glyph name="download" size={18} /> 내려받기</button>
                 </>
               )}
           {itemRank(menu.item) >= 2 && (
             <>
-              <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'rename', item: menu.item }))}>✏️ 이름 바꾸기</button>
-              <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'move', item: menu.item }))}>📦 옮기기</button>
+              <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'rename', item: menu.item }))}><Glyph name="rename" size={18} /> 이름 바꾸기</button>
+              <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'move', item: menu.item }))}><Glyph name="move" size={18} /> 옮기기</button>
             </>
           )}
           {menu.item.kind === 'folder' && itemRank(menu.item) >= 3 && (
-            <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'permissions', folderId: menu.item.id }))}>🔐 권한 설정</button>
+            <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'permissions', folderId: menu.item.id }))}><Glyph name="permission" size={18} /> 권한 설정</button>
           )}
           {itemRank(menu.item) >= 2 && (
             <button
@@ -595,7 +595,7 @@ export default function DrivePage({ trash = false }) {
               className="danger"
               onClick={menuAction(() => (menu.item.kind === 'folder' ? trashFolder(menu.item) : trashFile(menu.item)))}
             >
-              🗑️ 휴지통으로
+              <Glyph name="trash" size={18} /> 휴지통으로
             </button>
           )}
           {menu.item.kind === 'folder' && itemRank(menu.item) < 2 && <p className="menu-note muted">보기 권한만 있어요</p>}

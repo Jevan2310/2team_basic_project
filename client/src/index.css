@@ -431,3 +431,5 @@ a { color: var(--primary); text-decoration: none; }
 .dialog-close:hover { background: #f1f3f5; color: var(--text); }
 .dialog-close:focus { outline: none; }
 .dialog-close:focus-visible { box-shadow: 0 0 0 2px var(--primary); }
+
+.msg-menu button[role='menuitem'].danger .drive-glyph { color: currentColor; }

@@ -342,7 +342,7 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
               requestClose(menu.groupId, menu.key);
             }}
           >
-            ✕ 닫기
+            <Glyph name="close" size={18} /> 닫기
           </button>
           <button
             type="button"
@@ -355,13 +355,13 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
               dispatch({ type: 'closeOthers', groupId: menu.groupId, key: menu.key });
             }}
           >
-            ✕ 다른 탭 모두 닫기
+            <Glyph name="tabClose" size={18} /> 다른 탭 모두 닫기
           </button>
           {canSplit &&
             [
-              ['right', '▥ 오른쪽에 나란히 열기'],
-              ['down', '▤ 아래에 열기'],
-            ].map(([side, label]) => (
+              ['right', 'splitRight', '오른쪽에 나란히 열기'],
+              ['down', 'splitDown', '아래에 열기'],
+            ].map(([side, icon, label]) => (
               <button
                 key={side}
                 type="button"
@@ -374,7 +374,7 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
                   if (tab) dispatch({ type: 'openToSide', tab, fromGroupId: menu.groupId, side });
                 }}
               >
-                {label}
+                <Glyph name={icon} size={18} /> {label}
               </button>
             ))}
         </ContextMenu>
