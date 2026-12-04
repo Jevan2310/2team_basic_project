@@ -491,7 +491,7 @@ export default function DrivePage({ trash = false }) {
           onDirtyKeysChange={setDirtyKeys}
           emptyHint={emptyHint}
           leftSlot={
-            <button type="button" className="tab-bar-button only-sm" aria-label="탐색기 열기" onClick={() => setDrawer(true)}>☰</button>
+            <button type="button" className="tab-bar-button only-sm" aria-label="탐색기 열기" onClick={() => setDrawer(true)}><Glyph name="menu" size={20} /></button>
           }
         />
         {notice && (

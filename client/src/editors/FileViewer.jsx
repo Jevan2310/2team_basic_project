@@ -4,6 +4,7 @@ import { api } from '../lib/api.js';
 import { downloadFile, fileIcon, formatDate, formatSize } from '../lib/drive.js';
 import { editorFor } from './registry.js';
 import { useGoogleStatus } from '../google/googleCalendar.js';
+import { Glyph } from '../components/drive/DriveIcon.jsx';
 import { SAVE, isSaveKey } from './shortcuts.js';
 import './editors.css';
 
@@ -171,10 +172,10 @@ function EditorHost({ file, editor, canEdit, token, focused, visible, onDirtyCha
   return (
     <div className="file-viewer">
       <header className="viewer-header">
-        <span className="viewer-badge">{editor.label}</span>
-        {why && <span className="viewer-badge muted-badge">{why}</span>}
+        <span className="viewer-kind">{editor.label}</span>
+        {why && <span className="viewer-meta">{why}</span>}
         <span className="viewer-meta hide-sm">{fileMeta(file)}</span>
-        <span className="viewer-status" role="status">{dirty && !status ? '저장 안 됨 •' : status}</span>
+        <span className="viewer-status" role="status">{dirty && !status ? '저장 안 됨' : status}</span>
         <div className="viewer-actions">
           {!readOnly && (
             <button type="button" className="primary" onClick={save} disabled={saving || !dirty || !blob} title={`저장 (${SAVE})`}>
@@ -182,7 +183,9 @@ function EditorHost({ file, editor, canEdit, token, focused, visible, onDirtyCha
             </button>
           )}
           {canEdit && onOpenFile && <GoogleCopyButton file={file} token={token} onDone={onOpenFile} onStatus={setStatus} />}
-          <button type="button" onClick={() => downloadFile(file, token).catch((err) => setStatus(err.message))} title="내려받기">⬇</button>
+          <button type="button" className="icon-btn" aria-label="내려받기" onClick={() => downloadFile(file, token).catch((err) => setStatus(err.message))} title="내려받기">
+            <Glyph name="download" size={20} />
+          </button>
         </div>
       </header>
       {gone && (

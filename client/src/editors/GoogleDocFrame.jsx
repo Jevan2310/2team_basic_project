@@ -3,6 +3,7 @@ import { api } from '../lib/api.js';
 import { downloadFile } from '../lib/drive.js';
 import { connectGoogle, refreshGoogleStatus } from '../google/googleCalendar.js';
 import GoogleShareDialog from './GoogleShareDialog.jsx';
+import { Glyph } from '../components/drive/DriveIcon.jsx';
 
 // 구글 문서·시트·슬라이드 탭: 서버에 "열기"를 물어(그때 내 구글 계정에 공유도 맞춰 줌) 받은 구글 편집 주소를 탭 안에 띄운다
 // - 저장은 구글이 자동으로 (TeamTalk 저장 버튼 없음), 여러 사람이 같이 고치면 구글 화면에서 실시간으로 보임
@@ -57,27 +58,37 @@ export default function GoogleDocFrame({ file, token }) {
   return (
     <div className="file-viewer gdoc-viewer">
       <header className="viewer-header">
-        <span className="viewer-badge gdoc-badge">{KIND_LABEL[kind] ?? '구글'}</span>
-        <span className="viewer-badge muted-badge">{ROLE_LABEL[role] ?? role}</span>
+        <span className="viewer-kind">{KIND_LABEL[kind] ?? '구글'}</span>
+        <span className="viewer-meta">{ROLE_LABEL[role] ?? role}</span>
         <span className="viewer-meta hide-sm" title="이 구글 계정으로 열려요">
           {email}
           {owner && role !== 'owner' ? ` · 만든 사람 ${owner}` : ''}
         </span>
-        <span className="viewer-status" role="status">{note || '자동 저장 (구글)'}</span>
+        <span className="viewer-status" role="status">{note || '자동 저장'}</span>
         <div className="viewer-actions">
           {canManage && (
-            <button type="button" className="primary" onClick={() => setSharing(true)} title="구글 공유 창과 같은 내용 (사용자 추가·권한·일반 액세스)">
+            <button type="button" className="share-btn" onClick={() => setSharing(true)} title="구글 공유 창과 같은 내용 (사용자 추가·권한·일반 액세스)">
+              <Glyph name="share" size={18} />
               공유
             </button>
           )}
-          <a className="button-like" href={url} target="_blank" rel="noreferrer" title="구글에서 새 탭으로 열기">새 탭 ↗</a>
-          <button type="button" onClick={download} title="오피스 파일로 내려받기">⬇</button>
+          <a className="icon-btn" href={url} target="_blank" rel="noreferrer" title="구글에서 새 탭으로 열기" aria-label="구글에서 새 탭으로 열기">
+            <Glyph name="openNew" size={20} />
+          </a>
+          <button type="button" className="icon-btn" onClick={download} title="오피스 파일로 내려받기" aria-label="오피스 파일로 내려받기">
+            <Glyph name="download" size={20} />
+          </button>
+          <span
+            className="icon-btn info"
+            tabIndex={0}
+            role="img"
+            aria-label="안내"
+            title={`화면에 "액세스 권한 필요"나 로그인 창이 보이면, 이 브라우저가 다른 구글 계정(${email}이 아닌)으로 로그인돼 있거나 쿠키가 막힌 거예요. 옆의 새 탭 버튼으로 열어 주세요.`}
+          >
+            <Glyph name="info" size={20} />
+          </span>
         </div>
       </header>
-      <p className="gdoc-hint muted">
-        화면에 "액세스 권한 필요"나 로그인 창이 보이면 이 브라우저가 다른 구글 계정({email}이 아닌)으로 로그인돼 있거나 쿠키가 막힌 거예요 →{' '}
-        <a href={url} target="_blank" rel="noreferrer">새 탭에서 열기</a>
-      </p>
       <div className="viewer-body">
         <iframe className="gdoc-frame" src={url} title={file.name} allow="clipboard-read; clipboard-write" />
       </div>
