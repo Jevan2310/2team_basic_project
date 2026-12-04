@@ -60,7 +60,7 @@ export default function DrivePage({ trash = false }) {
   const [sidebarWidth, setSidebarWidth] = useState(() => readJson(`drive.sidebar.${uid}`, 280));
   const [reloadKey, setReloadKey] = useState(0);
   const [notice, setNotice] = useState('');
-  const [newMenu, setNewMenu] = useState(null); // 탐색기 위 ＋ · ⋯ 메뉴 { kind: 'new'|'more', x, y, … }
+  const [newMenu, setNewMenu] = useState(null); // 탐색기 위 ＋ 메뉴 자리 { kind: 'new', x, y, … }
   const openHeaderMenu = (e, kind) => {
     const r = e.currentTarget.getBoundingClientRect();
     setNewMenu({ kind, x: r.right, y: r.bottom + 4, aboveY: r.top - 4, alignRight: true });
@@ -421,9 +421,11 @@ export default function DrivePage({ trash = false }) {
             <button type="button" title="새로 만들기" aria-label="새로 만들기" aria-haspopup="menu" onClick={(e) => openHeaderMenu(e, 'new')}>
               <Glyph name="add" size={20} />
             </button>
-            {/* ⋯ → 새로 고침 · 모두 접기 */}
-            <button type="button" title="더 보기" aria-label="더 보기" aria-haspopup="menu" onClick={(e) => openHeaderMenu(e, 'more')}>
-              <Glyph name="more" size={20} />
+            <button type="button" title="새로 고침" aria-label="새로 고침" onClick={reload}>
+              <Glyph name="refresh" size={19} />
+            </button>
+            <button type="button" title="모두 접기" aria-label="모두 접기" onClick={() => setToggled(new Map((tree ?? []).map((f) => [f.id, false])))}>
+              <Glyph name="collapse" size={19} />
             </button>
           </div>
         </div>
@@ -510,30 +512,6 @@ export default function DrivePage({ trash = false }) {
         }}
       />
 
-      {newMenu?.kind === 'more' && (
-        <ContextMenu anchor={newMenu} onClose={() => setNewMenu(null)} label="더 보기">
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setNewMenu(null);
-              reload();
-            }}
-          >
-            <Glyph name="refresh" size={18} /> 새로 고침
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setNewMenu(null);
-              setToggled(new Map((tree ?? []).map((f) => [f.id, false])));
-            }}
-          >
-            <Glyph name="collapse" size={18} /> 모두 접기
-          </button>
-        </ContextMenu>
-      )}
       {newMenu?.kind === 'new' && (
         <ContextMenu anchor={newMenu} onClose={() => setNewMenu(null)} label="새로 만들기">
           <div className="new-menu-where" role="none">{selectedFolder ? `${selectedFolder.name}에` : '맨 위에'}</div>
