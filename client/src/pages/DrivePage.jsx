@@ -405,7 +405,10 @@ export default function DrivePage({ trash = false }) {
     <div className={`drive-layout ${drawer || !hasTabs ? 'show-explorer' : ''}`}>
       <aside className="drive-sidebar" style={{ width: sidebarWidth }} aria-label="탐색기">
         <div className="explorer-header">
-          <span className="explorer-title">드라이브</span>
+          {/* 제목을 누르면 맨 위로 (폴더 선택 해제 → 관리자는 맨 위에 새 폴더) */}
+          <button type="button" className={`explorer-title ${selectedFolderId === null ? 'active' : ''}`} onClick={() => navigate('/drive')} title="맨 위로 (폴더 선택 해제)">
+            드라이브
+          </button>
           <div className="explorer-actions">
             <button
               type="button"
@@ -458,10 +461,13 @@ export default function DrivePage({ trash = false }) {
         {invalid && <p className="form-error drive-notice">잘못된 주소예요.</p>}
         {lostFolder && <p className="form-error drive-notice">그 폴더를 찾을 수 없어요 (지워졌거나 볼 권한이 없어요).</p>}
 
-        <div className="explorer-scroll">
-          <button type="button" className={`tree-root ${selectedFolderId === null ? 'active' : ''}`} onClick={() => navigate('/drive')}>
-            <Glyph name="home" /> 드라이브
-          </button>
+        {/* 목록의 빈 곳을 눌러도 폴더 선택이 풀림 (맨 위로) */}
+        <div
+          className="explorer-scroll"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && selectedFolderId !== null) navigate('/drive');
+          }}
+        >
           {!tree && <p className="muted tree-note">불러오는 중…</p>}
           {tree && !tree.length && <p className="muted tree-note">볼 수 있는 폴더가 없어요. 관리자에게 권한을 요청하세요.</p>}
           {tree && (
