@@ -60,7 +60,11 @@ export default function DrivePage({ trash = false }) {
   const [sidebarWidth, setSidebarWidth] = useState(() => readJson(`drive.sidebar.${uid}`, 280));
   const [reloadKey, setReloadKey] = useState(0);
   const [notice, setNotice] = useState('');
-  const [newMenu, setNewMenu] = useState(null); // 새로 만들기 메뉴 자리 (anchor)
+  const [newMenu, setNewMenu] = useState(null); // 탐색기 위 ＋ · ⋯ 메뉴 { kind: 'new'|'more', x, y, … }
+  const openHeaderMenu = (e, kind) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setNewMenu({ kind, x: r.right, y: r.bottom + 4, aboveY: r.top - 4, alignRight: true });
+  };
   const [dirtyKeys, setDirtyKeys] = useState(() => new Set()); // 저장 안 한 탭 key ('f12' …)
   const [menu, setMenu] = useState(null); // { anchor, item }
   const [dialog, setDialog] = useState(null);
@@ -411,11 +415,13 @@ export default function DrivePage({ trash = false }) {
             드라이브
           </button>
           <div className="explorer-actions">
-            <button type="button" title="새로 고침" aria-label="새로 고침" onClick={reload}>
-              <Glyph name="refresh" size={18} />
+            {/* ＋ 하나 → 새 폴더 · 새 파일 · 파일 올리기 (지금 고른 폴더에) */}
+            <button type="button" title="새로 만들기" aria-label="새로 만들기" aria-haspopup="menu" onClick={(e) => openHeaderMenu(e, 'new')}>
+              <Glyph name="add" size={20} />
             </button>
-            <button type="button" title="모두 접기" aria-label="모두 접기" onClick={() => setToggled(new Map((tree ?? []).map((f) => [f.id, false])))}>
-              <Glyph name="collapse" size={18} />
+            {/* ⋯ → 새로 고침 · 모두 접기 */}
+            <button type="button" title="더 보기" aria-label="더 보기" aria-haspopup="menu" onClick={(e) => openHeaderMenu(e, 'more')}>
+              <Glyph name="more" size={20} />
             </button>
             {hasTabs && (
               <button type="button" className="only-sm" aria-label="탐색기 닫기" onClick={() => setDrawer(false)}>
@@ -424,21 +430,7 @@ export default function DrivePage({ trash = false }) {
             )}
           </div>
         </div>
-        {/* 새로 만들기: 구글 드라이브의 "신규"처럼 버튼 하나 → 새 폴더 · 새 파일 · 파일 올리기 (지금 고른 폴더에) */}
-        <div className="explorer-new">
-          <button
-            type="button"
-            className="new-button"
-            aria-haspopup="menu"
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              setNewMenu({ x: r.left, y: r.bottom + 6, aboveY: r.top - 6 });
-            }}
-          >
-            <Glyph name="add" size={20} />
-            새로 만들기
-          </button>
-        </div>
+
         {upload && (
           <div className="upload-bar" role="status">
             <span>{upload.count}개 올리는 중… {Math.round(upload.progress * 100)}%</span>
@@ -521,7 +513,31 @@ export default function DrivePage({ trash = false }) {
         }}
       />
 
-      {newMenu && (
+      {newMenu?.kind === 'more' && (
+        <ContextMenu anchor={newMenu} onClose={() => setNewMenu(null)} label="더 보기">
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setNewMenu(null);
+              reload();
+            }}
+          >
+            <Glyph name="refresh" size={18} /> 새로 고침
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setNewMenu(null);
+              setToggled(new Map((tree ?? []).map((f) => [f.id, false])));
+            }}
+          >
+            <Glyph name="collapse" size={18} /> 모두 접기
+          </button>
+        </ContextMenu>
+      )}
+      {newMenu?.kind === 'new' && (
         <ContextMenu anchor={newMenu} onClose={() => setNewMenu(null)} label="새로 만들기">
           <div className="new-menu-where" role="none">{selectedFolder ? `${selectedFolder.name}에` : '맨 위에'}</div>
           <button
