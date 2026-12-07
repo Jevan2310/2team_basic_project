@@ -4,6 +4,7 @@ import { pool, withLock, batch, NOW } from '../../lib/db.js';
 import { getEnv } from '../../env.js';
 import { DriveError } from './errors.js';
 import { GOOGLE_EXTS, isGoogleStored, stripGoogleExt } from './googleKinds.js';
+import { KIND_EXTS, FILE_KINDS } from './fileKinds.js';
 import {
   assertCan,
   assertCanRoot,
@@ -352,6 +353,55 @@ export async function botReadableFiles() {
        FROM files WHERE deleted_at IS NULL`,
   );
   return rows.filter((f) => !isHidden(ctx.folders, f.folderId) && botEnabledIn(ctx.folders, f.folderId));
+}
+
+// ── 파일 찾기 (GET /api/drive/search, 봇 "파일 찾아줘") ──
+// 이름(포함), 날짜(바뀐 날 updated_at, 한국 시간 YYYY-MM-DD), 폴더(하위 폴더 포함), 종류(확장자)로. 내용 검색은 아님
+// 권한: 이 사람이 볼 수 있는 폴더의 파일만 (못 보는 폴더를 고르면 404 — 폴더 내용 보기와 같음)
+// D1 은 쿼리 하나에 값(?) 100개까지라 폴더 거르기는 SQL 이 아니라 메모리에서 (botReadableFiles 와 같은 방식)
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const likeEscape = (t) => t.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+export async function searchFiles(user, { q = '', from = null, to = null, folderId = null, kind = null, limit = 20 } = {}) {
+  const text = String(q ?? '').normalize('NFC').trim();
+  if (text.length > 100) throw new DriveError(400, '찾을 이름은 100자까지예요.');
+  for (const d of [from, to]) if (d && !DATE_RE.test(d)) throw new DriveError(400, '날짜는 YYYY-MM-DD 모양으로 보내 주세요.');
+  if (kind && !KIND_EXTS[kind]) throw new DriveError(400, `종류는 ${FILE_KINDS.join(', ')} 중 하나예요.`);
+  const max = Math.min(Math.max(Number(limit) || 20, 1), 50);
+
+  const ctx = await loadContext();
+  let inside = null;
+  if (folderId !== null) {
+    requireFolder(user, ctx, folderId, 'view');
+    inside = new Set(subtree(ctx.folders, folderId).map((f) => f.id));
+  }
+  const conds = ['fi.deleted_at IS NULL'];
+  const params = [];
+  if (text) {
+    conds.push("fi.original_name LIKE ? ESCAPE '\\'");
+    params.push(`%${likeEscape(text)}%`);
+  }
+  if (from) {
+    conds.push('fi.updated_at >= ?');
+    params.push(`${from} 00:00:00`);
+  }
+  if (to) {
+    conds.push('fi.updated_at <= ?');
+    params.push(`${to} 23:59:59`);
+  }
+  if (kind) {
+    conds.push(`(${KIND_EXTS[kind].map(() => 'lower(fi.original_name) LIKE ?').join(' OR ')})`);
+    params.push(...KIND_EXTS[kind].map((ext) => `%.${ext}`));
+  }
+  const [rows] = await pool.query(
+    `SELECT ${FILE_COLUMNS} FROM files fi LEFT JOIN users u ON u.id = fi.uploaded_by
+      WHERE ${conds.join(' AND ')} ORDER BY fi.updated_at DESC, fi.id DESC LIMIT 1000`,
+    params,
+  );
+  const visible = rows.filter((r) => canSee(user, ctx, r.folderId) && (!inside || inside.has(r.folderId)));
+  return {
+    files: visible.slice(0, max).map((r) => ({ ...toFile(r), folderName: ctx.folders.get(r.folderId)?.name ?? '' })),
+    total: visible.length,
+  };
 }
 
 // 이 사람이 need 등급 이상인 폴더의 파일만 (files: [{ folderId, … }])

@@ -1,10 +1,24 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { checkFiles } from '../../bot/botAttachments.js';
 
 // Enter = 보내기, Shift+Enter 줄바꿈. onAttach: 📎 (파일 공유 창 열기)
 // commands (초안): "/" 로 시작하면 위에 명령 목록 → 고르면 onCommand(id) (휴가 신청·회의실 예약 등 카드 만들기 창)
 //   insert 가 있는 명령은 입력칸에 그 글을 넣어 준다 (예: "@봇 ")
 // onTyping(hasText): 글을 쓸 때마다 불림 (입력 중 표시. 너무 자주 보내지 않는 건 부르는 쪽이 맡음)
-export default function MessageInput({ onSend, onTyping, disabled, onAttach, placeholder = '메시지 입력', commands = [], onCommand }) {
+// 챗봇 확장: onToggleBot 이 있으면 🤖 버튼 (켜면 봇에게 나만 보는 질문, botMode = 켜짐)
+//   allowFiles: ➕ 로 봇에게 줄 파일을 붙임 (봇 방·🤖 켰을 때). onSend(content, files) 로 같이 넘긴다
+export default function MessageInput({ onSend, onTyping, disabled, onAttach, placeholder = '메시지 입력', commands = [], onCommand, botMode = false, onToggleBot, allowFiles = false }) {
+  const [files, setFiles] = useState([]); // 봇에게 줄 파일
+  const fileInput = useRef(null);
+  const pickFiles = (list) => {
+    const next = [...files, ...list];
+    const problem = checkFiles(next);
+    if (problem) setError(problem);
+    else {
+      setError('');
+      setFiles(next);
+    }
+  };
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -32,9 +46,12 @@ export default function MessageInput({ onSend, onTyping, disabled, onAttach, pla
     setSending(true);
     setError('');
     setText('');
-    const result = await onSend(content);
+    const sentFiles = allowFiles ? files : [];
+    if (sentFiles.length) setFiles([]);
+    const result = await onSend(content, sentFiles);
     setSending(false);
     if (!result.ok) {
+      if (sentFiles.length) setFiles((now) => (now.length ? now : sentFiles));
       setError(result.message);
       setText((typed) => (typed ? typed : content)); // 그사이 새로 쓴 게 없으면 보낸 글 복구
     }
@@ -91,8 +108,49 @@ export default function MessageInput({ onSend, onTyping, disabled, onAttach, pla
           ))}
         </ul>
       )}
+      {allowFiles && files.length > 0 && (
+        <ul className="bot-attach-list" aria-label="봇에게 줄 파일">
+          {files.map((f, i) => (
+            <li key={`${f.name}-${i}`}>
+              📎 {f.name}
+              <button type="button" className="link-button" onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))} aria-label={`${f.name} 빼기`}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="msg-input-row">
-        {onAttach && (
+        {onToggleBot && (
+          <button
+            type="button"
+            className={`msg-bot-toggle ${botMode ? 'active' : ''}`}
+            onClick={onToggleBot}
+            aria-pressed={botMode}
+            title={botMode ? '봇에게 묻는 중 (나만 보여요). 누르면 일반 메시지로' : '봇에게 묻기 (답은 나만 보여요)'}
+            aria-label="봇에게 묻기"
+          >
+            🤖
+          </button>
+        )}
+        {allowFiles && (
+          <>
+            <button type="button" className="msg-attach" onClick={() => fileInput.current?.click()} disabled={disabled} title="봇에게 파일 주기 (드라이브에 저장할 때)" aria-label="봇에게 파일 주기">
+              ➕
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                pickFiles([...e.target.files]);
+                e.target.value = '';
+              }}
+            />
+          </>
+        )}
+        {onAttach && !botMode && (
           <button type="button" className="msg-attach" onClick={onAttach} disabled={disabled} title="드라이브 파일 공유" aria-label="파일 공유">
             📎
           </button>

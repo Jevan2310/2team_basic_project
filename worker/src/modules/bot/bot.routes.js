@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { pool } from '../../lib/db.js';
-import { config } from '../../env.js';
 import { toId } from '../../lib/validate.js';
-import { aiEnabled, getOrCreateBotRoom } from './bot.service.js';
+import { realtimeStub } from '../../realtime/io.js';
+import { getOrCreateBotRoom } from './bot.service.js';
+import { aiEnabled, provider, modelName } from './llm.js';
 import { pendingFor, saveIndex } from './indexer.js';
 import { MAX_TEXT_CHARS } from './chunks.js';
 
@@ -11,10 +12,16 @@ import { MAX_TEXT_CHARS } from './chunks.js';
 const router = new Hono();
 router.use(requireAuth);
 
-// GET /api/bot/status → { ai, model, files }
+// GET /api/bot/status → { ai, provider, model, files, usage }
+//   usage: Gemma(Workers AI) 오늘 사용량 { used, limit, exhausted } (뉴런, UTC 0시 초기화). Claude 는 null
 router.get('/status', async (c) => {
   const [[row]] = await pool.query("SELECT COUNT(*) AS files FROM bot_index WHERE status = 'ok'");
-  return c.json({ ai: aiEnabled(), model: aiEnabled() ? config.bot.model : null, files: Number(row.files) });
+  let usage = null;
+  if (provider() === 'gemma') {
+    const u = await realtimeStub().aiUsage().catch(() => null);
+    if (u) usage = { ...u, exhausted: u.used >= u.limit };
+  }
+  return c.json({ ai: aiEnabled() && !usage?.exhausted, provider: provider(), model: modelName(), files: Number(row.files), usage });
 });
 
 // POST /api/bot/room → { room }  내 봇 1:1 방 (없으면 만들고 인사말)
