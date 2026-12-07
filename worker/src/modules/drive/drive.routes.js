@@ -105,6 +105,15 @@ router.use(requireAuth);
 // GET /api/drive/tree → { canCreateRoot, folders }
 router.get('/tree', async (c) => c.json(await drive.getTree(c.get('user'))));
 
+// GET /api/drive/search?q=&from=&to=&folderId=&kind=&limit= → { files, total }  내가 볼 수 있는 파일 중 이름·날짜·폴더·종류로 찾기
+router.get('/search', async (c) => {
+  const qp = (k) => c.req.query(k) || null;
+  const folderId = qp('folderId') === null ? null : idParam(qp('folderId'));
+  return c.json(
+    await drive.searchFiles(c.get('user'), { q: qp('q') ?? '', from: qp('from'), to: qp('to'), folderId, kind: qp('kind'), limit: qp('limit') ?? 20 }),
+  );
+});
+
 // GET /api/drive/folders/:id/contents  (:id = root 면 맨 위)
 router.get('/folders/:id/contents', async (c) => c.json(await drive.getContents(c.get('user'), idParam(c.req.param('id'), { allowRoot: true }))));
 

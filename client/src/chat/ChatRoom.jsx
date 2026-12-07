@@ -8,6 +8,8 @@ import ReadersDialog from '../components/messages/ReadersDialog.jsx';
 import Dialog from '../components/common/Dialog.jsx';
 import PersonRow from '../components/users/PersonRow.jsx';
 import ShareFileDialog from './ShareFileDialog.jsx';
+import BotPanel from './BotPanel.jsx';
+import { useBotAssistant } from './useBotAssistant.js';
 import { roomTitle } from './roomTitle.js';
 import { useRoomMessages } from './useRoomMessages.js';
 import { DRAG_FILE, DRAG_FOLDER, dragKindOf } from '../lib/drag.js';
@@ -45,6 +47,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
     unreadCountOf,
     readersOf: readersFor,
     send: sendMessage,
+    askBot,
     shareFile,
     shareFolder,
     sendCard,
@@ -63,9 +66,16 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
   const isBotRoom = room?.type === 'bot';
   // 나가기는 단체방만 (1:1 방·부서방·봇 방은 서버도 거절함 → 버튼을 아예 안 보여 줌)
   const canLeave = room?.type === 'group';
+
+  // 챗봇 확장: 다른 방에서 🤖 를 켜면 봇에게 나만 보는 질문 (답은 아래 BotPanel, 방 사람들에게는 안 보임)
+  const assistant = useBotAssistant(id);
+  const [botMode, setBotMode] = useState(false);
+  const [showBotPanel, setShowBotPanel] = useState(() => assistant.entries.length > 0);
+  const botActive = isBotRoom || botMode;
+
   const [botStatus, setBotStatus] = useState(null);
   useEffect(() => {
-    if (!isBotRoom) return;
+    if (!botActive) return;
     let cancelled = false;
     syncPending(token); // 봇이 아직 못 읽은 문서가 있으면 내 브라우저가 읽어 보냄 (내가 편집 권한 있는 것만)
     api('/bot/status', { token })
@@ -74,7 +84,17 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
     return () => {
       cancelled = true;
     };
-  }, [isBotRoom, token]);
+  }, [botActive, token]);
+
+  // 보내기: 봇 방 → 봇 질문(메시지로 남음) / 🤖 켜짐 → 나만 보는 질문 / 아니면 일반 메시지
+  const onSend = (content, files = []) => {
+    if (isBotRoom) return askBot(content, files);
+    if (botMode) {
+      setShowBotPanel(true);
+      return assistant.ask(content, files);
+    }
+    return sendMessage(content);
+  };
 
   // 메시지 메뉴(수정·삭제·반응)가 쓰는 것들. 결과는 서버가 message:updated 로도 보내지만, 내 화면은 ack 로 바로 반영
   const messageCtx = useMemo(() => {
@@ -253,10 +273,24 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
           {notice} <button type="button" className="link-button" onClick={() => setNotice('')}>닫기</button>
         </p>
       )}
-      {isBotRoom && botStatus && !botStatus.ai && (
-        <p className="bot-status-note">AI 키가 아직 없어 찾은 문서만 보여 줘요. (서버 .env 의 ANTHROPIC_API_KEY)</p>
+      {!isBotRoom && showBotPanel && (
+        <BotPanel
+          entries={assistant.entries}
+          onClear={assistant.clear}
+          onClose={() => {
+            setShowBotPanel(false);
+            setBotMode(false);
+          }}
+        />
       )}
-      {botTyping && <p className="bot-typing" role="status">봇이 문서를 찾아 답을 만드는 중 <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span></p>}
+      {botActive && botStatus && !botStatus.ai && (
+        <p className="bot-status-note">
+          {botStatus.usage?.exhausted
+            ? '오늘 AI 사용량을 다 써서 AI 기능을 쉬어요. 문서 찾기만 돼요. (내일 오전 9시 이후 다시 켜져요)'
+            : 'AI 가 아직 설정되지 않아 찾은 문서만 보여 줘요. (Workers AI 바인딩 또는 ANTHROPIC_API_KEY)'}
+        </p>
+      )}
+      {botTyping && <p className="bot-typing" role="status">봇이 답을 만드는 중 <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span></p>}
       {typingNames.length > 0 && (
         <p className="user-typing" role="status" aria-live="polite">
           {typingText(typingNames)}
@@ -264,13 +298,23 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         </p>
       )}
       <MessageInput
-        onSend={sendMessage}
-        onTyping={isBotRoom ? undefined : notifyTyping} // 봇 방은 볼 사람이 나뿐이라 안 보냄
+        onSend={onSend}
+        onTyping={botActive ? undefined : notifyTyping} // 봇 방·나만 보는 질문은 남에게 "입력 중"을 안 보냄
         disabled={!connected}
         onAttach={() => setSharing({ mode: 'pick', files: [] })}
-        placeholder={isBotRoom ? '봇에게 질문하기' : '메시지 입력 ( /기안명 · @봇 질문)'}
-        commands={isBotRoom ? [] : SLASH_COMMANDS}
+        placeholder={isBotRoom ? '봇에게 질문하기 (클립으로 파일을 붙여 "드라이브에 저장해줘")' : botMode ? '봇에게 묻기 — 답은 나만 보여요' : '메시지 입력 ( /기안명 · @봇 질문 · 나만 보는 질문)'}
+        commands={botActive ? [] : SLASH_COMMANDS}
         onCommand={setComposer}
+        botMode={botMode}
+        onToggleBot={
+          isBotRoom
+            ? undefined
+            : () => {
+                setBotMode((on) => !on);
+                setShowBotPanel(true);
+              }
+        }
+        allowFiles={botActive}
       />
       {composer && <CardComposer kind={composer} onSubmit={submitCard} onClose={() => setComposer(null)} />}
       {sharing && <ShareFileDialog initialMode={sharing.mode} initialFiles={sharing.files} onShare={shareFile} onClose={() => setSharing(null)} />}

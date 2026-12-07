@@ -22,7 +22,7 @@
 | POST | `/api/rooms/:roomId/join` | ✅ | — | `{ joined: true, isNew }` + 처음이면 소켓 `room:members` | 404 |
 | POST | `/api/rooms/:roomId/leave` | ✅ | — | `{ left }` + 소켓 `room:members` | 400 봇 방·1:1 방·부서방 (나갈 수 없음), 404 |
 | POST | `/api/bot/room` | ✅ | — | `{ room }` 내 봇 1:1 방 (없으면 만들고 봇 인사말) — 12단계 | — |
-| GET | `/api/bot/status` | ✅ | — | `{ ai, model, files }` AI 키가 있는지, 봇이 읽어 둔 파일 수 | — |
+| GET | `/api/bot/status` | ✅ | — | `{ ai, provider, model, files, usage }` — `ai`: 지금 AI 답을 쓸 수 있는지 (설정됨 + 오늘 사용량 남음), `provider`: `gemma`·`claude`·`null`, `files`: 봇이 읽어 둔 파일 수, `usage`: Gemma 일 때 오늘 사용량 `{ used, limit, exhausted }` (뉴런, UTC 0시 초기화) | — |
 | GET | `/api/bot/pending` | ✅ | — | `{ files: [{ id, name, size, version }] }` 봇이 아직 못 읽은 파일 중 **내가 편집 권한** 있는 것 (최대 5개) → 화면이 글을 뽑아 아래로 | — |
 | PUT | `/api/bot/index/:fileId` | ✅ | `{ version, text \| null, status? }` 브라우저가 뽑은 글 (30만 자까지) | `{ status: 'ok'\|'empty'\|'unsupported'\|'error'\|'skipped', chunks }` | 403 편집 권한 없음, 404, 409 그사이 파일이 바뀜 |
 | GET | `/api/rooms/:roomId/messages?before=&after=&limit=` | ✅ 참여자만 | `before`: 이 id보다 이전 (이전 대화 불러오기) / `after`: 이 id보다 뒤 (다시 연결됐을 때 빈틈 채우기) / 둘 다 없으면 최근. `limit` 1~100 (기본 50). 정수가 아닌 값은 무시 | `{ messages, hasMore }` (오래된 것 → 최근 순) | 403 참여 안 함, 404 |
@@ -51,6 +51,7 @@
 | PATCH | `/api/drive/folders/:id` | `{ name?, parentId? }` (`parentId: null` = 맨 위로) | `{ folder }` | 400 자기 안으로 옮기기, 404, 409 이름 겹침 |
 | DELETE | `/api/drive/folders/:id` | — | `{ ok }` → 휴지통 (아래 폴더·파일도 같이 숨겨짐) | 404 |
 | POST | `/api/drive/folders/:id/files` | 본문 = **파일 하나 그대로**, 머리글 `X-File-Name`(encodeURIComponent 한 이름)·`Content-Type`. 여러 개는 화면이 하나씩 차례로 (하나 50MB) | `201 { files: [{ id, name, size, version }] }` (`version` = 봇 글 보낼 때 쓰는 판) | 400 실행 파일, 404 폴더 없음, 411 크기 모름, 413 너무 큼 |
+| GET | `/api/drive/search?q=&from=&to=&folderId=&kind=&limit=` | 모두 선택. `q` 이름에 든 글자(100자), `from`·`to` 바뀐 날 `YYYY-MM-DD`(한국 시간, 둘 다 포함), `folderId` 이 폴더와 하위 폴더, `kind` `doc`·`sheet`·`slides`·`pdf`·`image`·`video`·`audio`·`archive`·`code`·`text`, `limit` 1~50 (기본 20) | `{ files: [file + folderName], total }` 최근에 바뀐 순, **내가 볼 수 있는 폴더의 파일만** (챗봇 확장 — 봇 "파일 찾아줘"도 이걸 씀). 내용 검색은 아님 | 400 값 모양, 404 못 보는 폴더 |
 | GET | `/api/drive/files/:id` | — | `{ file: { id, name, size, updatedAt, folderId, folderName } }` (보기) — 채팅 파일 카드 (11단계). **보는 사람 권한**으로 확인 | 404 (못 보거나 지워짐 → 화면은 🔒) |
 | POST | `/api/drive/files/:id/link` | `{ inline? }` | `{ url: '/api/drive/download/<표>', expiresIn: 60 }` (보기) | 404 |
 | PUT | `/api/drive/files/:id/content` 🧪 | 본문 = 새 내용 그대로, 머리글 `X-Base-Version` | `{ file: { id, size, updatedAt, version } }` (편집) — 편집기 시험판 A. `X-Base-Version` 은 내려받기 응답 머리글 `X-File-Version` | 400·403·404·409(누가 먼저 저장)·413 |
@@ -115,7 +116,7 @@
 - **읽은 사람 창** = 보낸 사람을 뺀 참여자 중 책갈피가 그 메시지 이상인 사람. 메시지가 온 뒤 들어온 사람(`joinedAt`이 더 늦음)은 뺀다 (서버 요청 없이 화면의 `members`로 계산)
 
 ## AI 봇 규칙 (12단계)
-- 질문: 봇 1:1 방의 모든 글, 단체방에서 `@봇 …` 으로 시작하는 글 (`message:send` 그대로). 답은 봇이 `type: 'bot'` 메시지로 방에 보냄
+- 질문: 봇 1:1 방의 모든 글, 다른 방에서 `@봇 …` 으로 시작하는 글 (`message:send` 그대로). 답은 봇이 `type: 'bot'` 메시지로 방에 보냄. 다른 방의 `@봇` 은 지금처럼 **문서 질문만**, 전체 공개 문서로
 - 읽는 문서: **봇 허용 폴더**(폴더 권한 창의 스위치, 하위 폴더도 포함·🔒 상속 끊은 폴더는 따로) 중
   - 봇 1:1 방 → **묻는 사람이 볼 수 있는** 폴더
   - 단체방 → **모든 직원이 볼 수 있는**(전체 보기 권한) 폴더만 (단체방은 누구나 들어와 지난 대화를 볼 수 있어서)
@@ -124,7 +125,22 @@
 - 찾기: 800자 조각으로 `file_chunks` 에 저장 → 3글자 이상 낱말은 FTS5 trigram 색인, 2글자 낱말(연차·휴가)은 글자 포함(LIKE)으로 찾고 낱말 빈도로 점수. 드라이브가 바뀔 때마다 봇 허용을 끄거나 휴지통에 넣은 파일의 조각을 지움
 - 답: 찾은 조각 최대 6개 + 질문을 Claude 에게 (Worker 비밀 값 `ANTHROPIC_API_KEY`, 설정 `BOT_MODEL`, `BOT_EFFORT` — 로컬은 `worker/.dev.vars`). 문서에 없는 내용은 "찾지 못했어요". 출처는 Claude 인용(citations)으로 실제 쓴 문서만
 - 키가 없으면 AI 없이 찾은 문서 앞부분만 보여 줌
-- 사람마다 10분에 20번, 한 번에 하나씩. 외부 전송: 질문과 찾은 조각만 Anthropic 으로 감
+- 사람마다 10분에 20번, 한 번에 하나씩 (업무 도우미·문서 질문 합쳐서). 외부 전송: Claude 면 질문과 찾은 조각만 Anthropic 으로, Gemma 면 Cloudflare Workers AI 로
+
+## 챗봇 확장: 업무 도우미 (DB 변경 없음)
+- **AI 두 가지**: Gemma(Workers AI `@cf/google/gemma-4-26b-a4b-it`, 바인딩 `AI`) / Claude(`ANTHROPIC_API_KEY`). `BOT_PROVIDER`(`gemma`·`claude`)로 고르고, 안 고르면 AI 바인딩이 있으면 Gemma, 없고 키가 있으면 Claude (`worker/src/env.js`, 바꿀 때는 `.dev.vars`·`wrangler secret put`). 둘 다 없으면 AI 없이 문서 찾기만
+  - 문서 답 출처: Claude 는 인용(citations), Gemma 는 문서 번호를 답 끝 줄 "출처: 1, 3" 으로 받아 출처 카드
+  - 로컬 `wrangler dev` 에서도 AI 호출은 실제 Cloudflare 로 가서 사용량이 깎임 (`wrangler login` 필요)
+- **하루 상한 (Gemma)**: 무료 1만 뉴런/일. `AI_DAILY_NEURONS`(기본 9500)만큼 쓰면 그날(UTC 0시 = 한국 오전 9시까지)은 AI 기능을 끄고 문서 찾기만. Cloudflare 가 4006(무료 한도 다 씀)으로 거절해도 같은 처리. 기록은 실시간 Durable Object 의 내장 저장소 (`modules/bot/budget.js`, 토큰 수 → 뉴런 환산)
+- **어디서**: 봇 1:1 방 (질문·답이 메시지로 남음) / 1:1·단체·부서방에서 입력칸의 🤖 를 켜고 보내면 **나만 보는 질문** (소켓 `bot:ask` → `bot:reply`, DB 에 안 남고 이 탭 sessionStorage 에만). 나만 보는 답은 [📢 방에 공유]로 봇 메시지로 남길 수 있음 (`bot:share`, 서명된 내용 그대로)
+- **도구**: `worker/src/modules/bot/tools/` 에 기능마다 `registerTool({ name, description, params, write, final, confirm, run })`. 새 기능은 도구 하나 등록 + `tools/index.js` 에 import 한 줄. 지금 45개 (드라이브 찾기·폴더·파일·휴지통·영구 삭제·권한·구글 문서/공유, 캘린더·휴가·구글 캘린더, 방·메시지·카드·반응·대화 요약, 사람·부서·프로필, 문서 질문)
+- **권한**: 도구는 새 로직 없이 **기존 REST API·소켓 처리 코드를 요청한 사람으로** 부름 (`modules/bot/internal.js` 의 `apiAs` = 서버 안에서 `/api` 호출, `socketAs` = `chat.handlers.js` 그대로). 그래서 로그인 확인·권한·활동 기록·실시간 알림·입력 규칙이 화면과 똑같음
+- **확인**: 데이터가 바뀌는 도구(`write`)는 AI 가 불러도 바로 실행하지 않고 확인 카드 → [실행]을 눌러야 실행 (`bot:confirm`). 카드의 표는 서명(누가·어느 방·도구·값, 10분, 한 번만)이고, 실행할 때 권한을 다시 확인
+- **파일 저장**: 봇에게 ➕ 로 파일을 붙이고 "드라이브에 저장해줘" → 봇에게는 이름·크기만 감 → 확인 → **파일을 가진 브라우저가 기존 `POST /api/drive/folders/:id/files` 로** 올림 (파일 하나 50MB, 실행 파일은 올리기 규칙대로 거절). 새로 고침하면 붙인 파일은 사라짐
+- **파일 찾기**: `GET /api/drive/search` (이름·바뀐 날·폴더·종류). 파일 **내용** 검색은 지금처럼 봇 허용 폴더 문서만 (넓히기는 2단계)
+- **휴가**: 휴가 신청·결재 저장소가 아직 없어서 "휴가 올려줘" 는 **캘린더 종일 일정**(🌴 이름 종류, 초록, 기본 공개 = 내 팀)으로 등록. 반차는 오전 09~13시·오후 14~18시. 종류·날짜가 빠지면 되물음. 결재는 전자결재에서 따로
+- **대화 요약**: 기존 메시지 API 로 읽음 (참여한 방만). 범위 `unread` 안 읽은 것(기본, 없으면 최근 100개)·`today`·`date`·`recent`(최대 300개). 1만2천 자씩 나눠 요약 후 합침 (최대 4조각, 넘으면 최근 것만 — 답에 범위 표시)
+- 대화 기억: 봇 방은 DB 의 최근 메시지, 나만 보는 질문은 실시간 객체 메모리 30분 (재시작되면 잊음)
 
 ## 구글 캘린더 연동 API (`/api/google`, 콜백 말고는 모두 로그인 필요)
 사람마다 **자기 구글 캘린더**를 연결해요. 연결 방법 두 가지:

@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { runWith } from './env.js';
+import { runWith, getStore } from './env.js';
 import { serveAvatar } from './modules/users/users.service.js';
 import healthRoutes from './modules/health/health.routes.js';
 import authRoutes from './modules/auth/auth.routes.js';
@@ -19,7 +19,9 @@ export { Realtime } from './realtime/Realtime.js';
 const app = new Hono();
 
 // 요청마다 env·ctx 를 서비스 코드가 꺼내 쓸 수 있게 (env.js)
-app.use('*', (c, next) => runWith({ env: c.env, ctx: c.executionCtx }, next));
+// realtime: 봇 도구가 실시간 객체(Durable Object) 안에서 API 를 부를 때(bot/internal.js) 그 객체를 이어받아 알림을 바로 보냄.
+//           보통 요청에서는 비어 있어서 지금과 같음
+app.use('*', (c, next) => runWith({ env: c.env, ctx: c.executionCtx, realtime: getStore()?.realtime }, next));
 
 // 기능(모듈)마다 주소 앞부분을 하나씩 (Express 판 app.js 와 같은 주소)
 app.route('/api/health', healthRoutes);

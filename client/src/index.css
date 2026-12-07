@@ -429,7 +429,29 @@ a { color: var(--primary); text-decoration: none; }
 .bot-sources { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--border); }
 .bot-sources-label { font-size: 12px; color: var(--muted); }
 .bot-typing, .bot-status-note { margin: 0; padding: 6px 12px; font-size: 13px; color: var(--muted); }
-.bot-typing { display: flex; align-items: center; gap: 6px; } /* 깜빡임 대신 점 3개 물결 (점검 mo10) */
+/* 깜빡임 대신 점 3개 물결 (점검 mo10) */
+.bot-typing { display: flex; align-items: center; gap: 6px; }
+/* 챗봇 확장: 확인 카드·공유·나만 보는 봇 대화·🤖 버튼·붙인 파일 */
+.bot-confirm { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--border); }
+.bot-confirm-buttons { display: flex; gap: 8px; justify-content: flex-end; }
+.bot-confirm-buttons button { padding: 6px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font: inherit; cursor: pointer; }
+.bot-confirm-buttons button.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+.bot-confirm-buttons button:disabled { opacity: 0.6; cursor: default; }
+.bot-confirm-state { margin: 0; font-size: 13px; color: var(--muted); }
+.bot-share { display: flex; gap: 8px; align-items: center; justify-content: flex-end; font-size: 13px; }
+.bot-shared-by { font-size: 12px; color: var(--muted); }
+.bot-panel { display: flex; flex-direction: column; max-height: 45%; min-height: 0; margin: 0 8px 6px; border: 1px solid #c7d2fe; border-radius: 10px; background: #f5f7ff; }
+.bot-panel-head { display: flex; align-items: center; gap: 12px; padding: 6px 10px; font-size: 13px; font-weight: 600; border-bottom: 1px solid #e0e7ff; }
+.bot-panel-head span { flex: 1; }
+.bot-panel-body { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; overflow-y: auto; }
+.bot-panel-empty { margin: 0; font-size: 13px; line-height: 1.6; }
+.bot-panel-q { align-self: flex-end; max-width: 85%; padding: 6px 10px; border-radius: 10px; background: var(--primary); color: #fff; white-space: pre-wrap; }
+.bot-panel-files { display: block; font-size: 12px; opacity: 0.85; }
+.bot-panel-a { align-self: flex-start; max-width: 92%; padding: 8px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+.msg-bot-toggle { flex: none; display: grid; place-items: center; width: 36px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); cursor: pointer; }
+.msg-bot-toggle.active { background: #e0e7ff; border-color: var(--primary); }
+.bot-attach-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; font-size: 12px; }
+.bot-attach-list li { display: flex; gap: 4px; align-items: center; padding: 2px 8px; border-radius: 12px; background: #eef2ff; }
 /* 사람 입력 중 표시: "가나님이 입력 중" + 통통 튀는 점 세 개
    배경을 메시지 목록(.msg-list)과 같은 색으로 → 따로 떨어진 흰 줄이 아니라 대화 아래쪽에 이어져 보이게 */
 .user-typing { margin: 0; padding: 2px 16px 6px; background: #f0f3f7; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }

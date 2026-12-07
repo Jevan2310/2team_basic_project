@@ -3,6 +3,7 @@ import Avatar from '../users/Avatar.jsx';
 import FileCard from './FileCard.jsx';
 import FolderCard from './FolderCard.jsx';
 import WorkCard from './WorkCard.jsx';
+import BotReplyBody from './BotReplyBody.jsx';
 
 // 메시지 종류(type)마다 그리는 컴포넌트를 고른다.
 // 새 종류(예: 챗봇 bot, 휴가 vacation)를 추가하려면 컴포넌트를 만들고 아래 표에 한 줄 추가한다.
@@ -177,24 +178,10 @@ function CardMessage(props) {
   return <TextMessage {...props} body={<WorkCard card={props.message.metadata} />} />;
 }
 
-// 봇 답 (12단계): 답 글 + 출처 파일 카드. 카드는 보는 사람 권한으로 다시 확인 (못 보면 🔒)
+// 봇 답 (12단계 + 챗봇 확장): 답 글 + 출처·파일 카드 + 확인 카드 등 (BotReplyBody). 카드는 보는 사람 권한으로 다시 확인 (못 보면 🔒)
 function BotMessage(props) {
   const { content, metadata } = props.message;
-  const sources = Array.isArray(metadata?.sources) ? metadata.sources.filter(Number.isInteger) : [];
-  const body = (
-    <div className="bot-answer">
-      <div className="bot-text">{content}</div>
-      {sources.length > 0 && (
-        <div className="bot-sources">
-          <span className="bot-sources-label">출처</span>
-          {sources.map((id) => (
-            <FileCard key={id} fileId={id} />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-  return <TextMessage {...props} body={body} />;
+  return <TextMessage {...props} body={<BotReplyBody reply={{ ...(metadata ?? {}), content }} />} />;
 }
 
 const RENDERERS = {
