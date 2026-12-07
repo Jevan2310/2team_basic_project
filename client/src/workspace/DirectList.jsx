@@ -4,6 +4,7 @@ import { useAuth } from '../auth/useAuth.js';
 import { useUnread } from '../notifications/useUnread.js';
 import { api } from '../lib/api.js';
 import Avatar from '../components/users/Avatar.jsx';
+import GroupHead, { Collapse } from './GroupHead.jsx';
 
 // 왼쪽 메뉴의 "1:1 대화" 칸: 대화 중인 사람 목록 + ＋ 를 누르면 사람을 찾아 새 대화 시작
 export default function DirectList({ roomsApi }) {
@@ -15,6 +16,7 @@ export default function DirectList({ roomsApi }) {
   const [people, setPeople] = useState([]);
   const [keyword, setKeyword] = useState('');
   const [error, setError] = useState('');
+  const [open, setOpen] = useState(true); // 묶음 접기 (▾)
 
   const directs = rooms.filter((r) => r.type === 'direct');
 
@@ -48,10 +50,21 @@ export default function DirectList({ roomsApi }) {
 
   return (
     <section>
-      <h3>
-        1:1 대화
-        <button type="button" className="tt-icon-btn small" onClick={() => setPicking((v) => !v)} title="새 1:1 대화" aria-expanded={picking}>＋</button>
-      </h3>
+      <GroupHead title="1:1 대화" count={`${directs.length}명`} open={open} onToggle={() => setOpen((v) => !v)}>
+        <button
+          type="button"
+          className="tt-icon-btn small"
+          onClick={() => {
+            setPicking((v) => !v);
+            setOpen(true);
+          }}
+          title="새 1:1 대화"
+          aria-label="새 1:1 대화"
+          aria-expanded={picking}
+        >
+          ＋
+        </button>
+      </GroupHead>
       {error && <p className="form-error tt-side-error">{error}</p>}
       {picking && (
         <>
@@ -69,12 +82,14 @@ export default function DirectList({ roomsApi }) {
         </>
       )}
       {!loading && !picking && directs.length === 0 && <p className="muted tt-side-note">＋ 를 눌러 대화를 시작해 보세요.</p>}
+      <Collapse open={open}>
       {directs.map((r) => (
         <NavLink key={r.id} to={`/rooms/${r.id}`} className={({ isActive }) => `tt-nav ${isActive ? 'active' : ''}`}>
           <Person user={r.partner ?? { nickname: r.name }} strong={counts[r.id] > 0} />
           {counts[r.id] > 0 && <span className="badge-unread">{counts[r.id] > 99 ? '99+' : counts[r.id]}</span>}
         </NavLink>
       ))}
+      </Collapse>
     </section>
   );
 }
@@ -82,7 +97,7 @@ export default function DirectList({ roomsApi }) {
 function Person({ user, strong }) {
   return (
     <span className={`tt-person ${strong ? 'tt-strong' : ''}`}>
-      <Avatar user={user} size={20} /> {user.nickname}
+      <Avatar user={user} size={24} /> {user.nickname}
       {user.department && <small>{user.department}</small>}
     </span>
   );

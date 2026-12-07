@@ -82,15 +82,15 @@ export default function MessageMenu({ message, mine, anchor, onClose, ctx }) {
               </button>
             ))}
           </div>
-          <button type="button" role="menuitem" onClick={() => run(() => ctx.onShowReaders(message))}>👀 읽음 확인</button>
+          <button type="button" role="menuitem" onClick={() => run(() => ctx.onShowReaders(message))}>읽음 확인</button>
           {(message.type === 'text' || message.type === 'bot') && (
-            <button type="button" role="menuitem" onClick={() => run(() => copyText(message.content))}>📋 복사</button>
+            <button type="button" role="menuitem" onClick={() => run(() => copyText(message.content))}>복사</button>
           )}
           {mine && message.type === 'text' && (
-            <button type="button" role="menuitem" onClick={() => run(() => ctx.onStartEdit(message.id))}>✏️ 수정</button>
+            <button type="button" role="menuitem" onClick={() => run(() => ctx.onStartEdit(message.id))}>수정</button>
           )}
           {mine && (
-            <button type="button" role="menuitem" className="danger" onClick={() => setConfirming(true)}>🗑️ 삭제</button>
+            <button type="button" role="menuitem" className="danger" onClick={() => setConfirming(true)}>삭제</button>
           )}
         </>
       )}

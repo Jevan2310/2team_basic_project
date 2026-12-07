@@ -54,7 +54,7 @@ export default function Home({ rooms }) {
             안 읽은 대화 <span className="tt-real">실제</span>
           </h2>
           {unreadRooms.length === 0 ? (
-            <p className="muted tt-empty">모두 읽었어요 👍</p>
+            <p className="muted tt-empty">모두 읽었어요</p>
           ) : (
             <ul className="tt-list">
               {unreadRooms.map((r) => (
@@ -134,10 +134,10 @@ export default function Home({ rooms }) {
         <h2>이 초안에서 해 볼 수 있는 것</h2>
         <ul>
           <li>
-            <span className="tt-real">실제</span> 왼쪽 <strong>채널</strong>에서 실시간 대화 · 읽음 숫자 · 반응 · 수정/삭제, <strong>🤖 AI 봇</strong> 질문
+            <span className="tt-real">실제</span> 왼쪽 <strong>채널</strong>에서 실시간 대화 · 읽음 숫자 · 반응 · 수정/삭제, <strong>AI 봇</strong> 질문
           </li>
           <li>
-            <span className="tt-real">실제</span> 대화 중 오른쪽 <strong>📁 물풍선</strong> → 드라이브 패널에서 파일·폴더를 채팅창으로 <strong>끌어다 놓기</strong> (폴더 카드도 보는 사람 권한으로 확인)
+            <span className="tt-real">실제</span> 대화 중 오른쪽 <strong>물풍선</strong> → 드라이브 패널에서 파일·폴더를 채팅창으로 <strong>끌어다 놓기</strong> (폴더 카드도 보는 사람 권한으로 확인)
           </li>
           <li>
             <span className="tt-real">실제</span> 입력칸에 <strong>/</strong> → 휴가 신청 · 회의실 예약 · 주간보고 · 공지를 <strong>카드 메시지</strong>로 보내기
@@ -146,7 +146,7 @@ export default function Home({ rooms }) {
             <span className="tt-proto">시연</span> 업무 메뉴(공지 · 결재 · 회의실 · 캘린더 · 주간보고 · 요청)는 예시 데이터 — 새로고침하면 처음으로
           </li>
           <li>
-            <span className="tt-real">실제</span> 위쪽 <strong>📁 드라이브 · 편집기</strong> 페이지로 가면 폴더 관리·편집, 채팅은 오른쪽 아래 💬
+            <span className="tt-real">실제</span> 위쪽 <strong>드라이브 · 편집기</strong> 페이지로 가면 폴더 관리·편집, 채팅은 오른쪽 아래 말풍선 버튼
           </li>
         </ul>
       </section>

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import Icon from '../common/Icon.jsx';
 import { checkFiles } from '../../bot/botAttachments.js';
 
 // Enter = 보내기, Shift+Enter 줄바꿈. onAttach: 📎 (파일 공유 창 열기)
@@ -100,7 +101,6 @@ export default function MessageInput({ onSend, onTyping, disabled, onAttach, pla
                 onMouseDown={(e) => e.preventDefault()} // 입력칸 포커스 유지
                 onClick={() => pick(c)}
               >
-                <span className="slash-icon" aria-hidden="true">{c.icon}</span>
                 <span className="slash-cmd">{c.cmd}</span>
                 <span className="slash-desc">{c.desc}</span>
               </button>
@@ -112,7 +112,7 @@ export default function MessageInput({ onSend, onTyping, disabled, onAttach, pla
         <ul className="bot-attach-list" aria-label="봇에게 줄 파일">
           {files.map((f, i) => (
             <li key={`${f.name}-${i}`}>
-              📎 {f.name}
+              {f.name}
               <button type="button" className="link-button" onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))} aria-label={`${f.name} 빼기`}>
                 ×
               </button>
@@ -130,13 +130,13 @@ export default function MessageInput({ onSend, onTyping, disabled, onAttach, pla
             title={botMode ? '봇에게 묻는 중 (나만 보여요). 누르면 일반 메시지로' : '봇에게 묻기 (답은 나만 보여요)'}
             aria-label="봇에게 묻기"
           >
-            🤖
+            <Icon name="cpu-bot" size={20} />
           </button>
         )}
         {allowFiles && (
           <>
             <button type="button" className="msg-attach" onClick={() => fileInput.current?.click()} disabled={disabled} title="봇에게 파일 주기 (드라이브에 저장할 때)" aria-label="봇에게 파일 주기">
-              ➕
+              <Icon name="paperclip" />
             </button>
             <input
               ref={fileInput}
@@ -152,7 +152,7 @@ export default function MessageInput({ onSend, onTyping, disabled, onAttach, pla
         )}
         {onAttach && !botMode && (
           <button type="button" className="msg-attach" onClick={onAttach} disabled={disabled} title="드라이브 파일 공유" aria-label="파일 공유">
-            📎
+            <Icon name="paperclip" />
           </button>
         )}
         <textarea
@@ -166,14 +166,14 @@ export default function MessageInput({ onSend, onTyping, disabled, onAttach, pla
           }}
           onKeyDown={onKeyDown}
           placeholder={disabled ? '연결 중…' : placeholder}
-          title="Enter 보내기, Shift+Enter 줄바꿈, / 명령"
+          title="Enter 보내기, Shift+Enter 줄바꿈, /기안명"
           rows={1}
           maxLength={2000}
           disabled={disabled}
           aria-label="메시지 입력"
         />
-        <button type="button" onClick={send} disabled={disabled || sending || !text.trim()}>
-          보내기
+        <button type="button" className="msg-send" onClick={send} disabled={disabled || sending || !text.trim()} title="보내기 (Enter)" aria-label="보내기">
+          <Icon name="arrow-up" />
         </button>
       </div>
     </div>

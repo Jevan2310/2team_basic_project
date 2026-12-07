@@ -43,9 +43,9 @@ export const personLabel = (name) => {
 // note: 양식 위쪽 안내 / sample: 양식 출력 예시에 넣을 값 (오늘 기준 날짜는 함수로)
 export const FORM_CATEGORIES = ['인사', '총무', '회계', '영업', '관리'];
 export const FORMS = {
-  vacation: { category: '인사', label: '휴가신청서', icon: '🌴' },
+  vacation: { category: '인사', label: '휴가신청서', icon: '' },
   attendance: {
-    category: '인사', label: '근태정정신청서', icon: '🕘',
+    category: '인사', label: '근태정정신청서', icon: '',
     fields: [
       { key: 'date', label: '정정 대상일', type: 'date' },
       { key: 'correction', label: '정정 내용', maxLength: 100 },
@@ -53,9 +53,9 @@ export const FORMS = {
     ],
     sample: (t) => ({ date: shiftDay(t, -1), correction: '출근 09:00 → 08:40 (지문 인식 오류)', reason: '출입 기록 누락' }),
   },
-  purchase: { category: '총무', label: '구매요청서', icon: '🛒' },
+  purchase: { category: '총무', label: '구매요청서', icon: '' },
   equipment: {
-    category: '총무', label: '비품대여신청서', icon: '📦',
+    category: '총무', label: '비품대여신청서', icon: '',
     fields: [
       { key: 'item', label: '대여 비품', maxLength: 60 },
       { key: 'start', label: '대여일', type: 'date' },
@@ -65,9 +65,9 @@ export const FORMS = {
     ranges: [['start', 'end', '반납 예정일은 대여일 이후로 골라 주세요.']],
     sample: (t) => ({ item: '노트북 (대여용 3번)', start: t, end: shiftDay(t, 5), reason: '외부 교육 발표' }),
   },
-  expense: { category: '회계', label: '지출결의서', icon: '🧾' },
+  expense: { category: '회계', label: '지출결의서', icon: '' },
   payment: {
-    category: '회계', label: '대금지급요청서', icon: '💳',
+    category: '회계', label: '대금지급요청서', icon: '',
     fields: [
       { key: 'payee', label: '지급처', maxLength: 60 },
       { key: 'amount', label: '지급 금액', type: 'number' },
@@ -77,7 +77,7 @@ export const FORMS = {
     sample: (t) => ({ payee: '한별시스템(주)', amount: 1650000, date: shiftDay(t, 3), reason: '12월 유지보수 대금' }),
   },
   quote: {
-    category: '영업', label: '견적승인요청서', icon: '🧮',
+    category: '영업', label: '견적승인요청서', icon: '',
     fields: [
       { key: 'client', label: '거래처', maxLength: 60 },
       { key: 'item', label: '품목 · 서비스', maxLength: 80 },
@@ -88,7 +88,7 @@ export const FORMS = {
     sample: (t) => ({ client: '새솔상사', item: '사내 메신저 구축 1식', amount: 12000000, validUntil: shiftDay(t, 30) }),
   },
   discount: {
-    category: '영업', label: '할인승인요청서', icon: '💸',
+    category: '영업', label: '할인승인요청서', icon: '',
     fields: [
       { key: 'client', label: '거래처', maxLength: 60 },
       { key: 'baseAmount', label: '기준 금액', type: 'number' },
@@ -101,7 +101,7 @@ export const FORMS = {
     sample: (t) => ({ client: '새솔상사', baseAmount: 12000000, rate: 8, start: t, end: shiftDay(t, 30), reason: '연간 계약 조건' }),
   },
   partner: {
-    category: '영업', label: '거래처등록요청서', icon: '🤝',
+    category: '영업', label: '거래처등록요청서', icon: '',
     fields: [
       { key: 'name', label: '거래처명', maxLength: 60 },
       { key: 'dept', label: '담당 부서', maxLength: 30 },
@@ -110,7 +110,7 @@ export const FORMS = {
     sample: () => ({ name: '다온테크', dept: '영업팀', purpose: '유지보수 협력사 등록' }),
   },
   plan: {
-    category: '관리', label: '업무계획승인요청서', icon: '🗂️',
+    category: '관리', label: '업무계획승인요청서', icon: '',
     fields: [
       { key: 'task', label: '업무명', maxLength: 60 },
       { key: 'start', label: '시작일', type: 'date' },
@@ -123,7 +123,7 @@ export const FORMS = {
     sample: (t) => ({ task: '메신저 2차 개발', start: t, end: shiftDay(t, 60), owner: '김하늘', goal: '전자결재 · 알림 연동', cost: 3000000 }),
   },
   policy: {
-    category: '관리', label: '사내규정변경요청서', icon: '📜',
+    category: '관리', label: '사내규정변경요청서', icon: '',
     fields: [
       { key: 'rule', label: '대상 규정', maxLength: 60 },
       { key: 'change', label: '변경 내용', maxLength: 200, multiline: true },
@@ -134,7 +134,7 @@ export const FORMS = {
     sample: (t) => ({ rule: '재택근무 규정 제5조', change: '재택근무 가능 일수: 주 2회 → 주 3회', effective: shiftDay(t, 14), reason: '근무 만족도 조사 결과 반영' }),
   },
   access: {
-    category: '관리', label: '계정·접근권한신청서', icon: '🔑',
+    category: '관리', label: '계정·접근권한신청서', icon: '',
     note: '승인되면 결과만 기록돼요. 실제 계정·권한은 담당자(정보보안 담당)가 확인 후 처리해요.',
     fields: [
       { key: 'system', label: '대상 시스템', maxLength: 60 },
@@ -329,7 +329,9 @@ export const BOXES = [
   { key: 'mine', label: '내 기안', test: (d, v) => d.drafter === v && d.status !== '임시' },
   { key: 'draft', label: '임시저장', test: (d, v) => d.drafter === v && d.status === '임시' },
   { key: 'progress', label: '진행 중', test: (d, v) => d.status === '진행' && involved(d, v) },
-  { key: 'done', label: '완료 · 반려', test: (d, v) => (d.status === '승인' || d.status === '반려') && involved(d, v) },
+  // 완료와 반려를 나눠서 본다 (2026-12-07 점검)
+  { key: 'done', label: '완료', test: (d, v) => d.status === '승인' && involved(d, v) },
+  { key: 'rejected', label: '반려', test: (d, v) => d.status === '반려' && involved(d, v) },
 ];
 export const boxList = (docs, key, viewer) => docs.filter((d) => BOXES.find((b) => b.key === key).test(d, viewer));
 export const todoFor = (state) => boxList(state.approvals, 'todo', state.approvalAs ?? '나');

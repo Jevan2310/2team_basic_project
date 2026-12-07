@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { socket, emitAck } from '../lib/socket.js';
-import { driveApi, groupByParent, fileIcon } from '../lib/drive.js';
+import { driveApi, groupByParent } from '../lib/drive.js';
 import { DRAG_FILE, DRAG_FOLDER } from '../lib/drag.js';
 
 // 메인 화면 오른쪽 📁 드라이브 패널 (초안): 대화 옆에 붙어서 메시지를 가리지 않는다.
@@ -70,7 +70,7 @@ export default function DrivePanel({ roomId, roomName }) {
     if (!roomId) return;
     setNote('');
     const result = await emitAck(event, { roomId, ...data });
-    setNote(result.ok ? `✔ ${label}을(를) ${roomName}에 공유했어요` : result.message);
+    setNote(result.ok ? `${label}을(를) ${roomName}에 공유했어요` : result.message);
   };
 
   const renderFolder = (f, depth) => {
@@ -93,10 +93,10 @@ export default function DrivePanel({ roomId, roomName }) {
             {isOpen ? '▾' : '▸'}
           </button>
           <span className="dp-name" onDoubleClick={() => toggle(f.id)}>
-            {f.locked ? '🗂️' : '📁'} {f.name}
+            {f.name}
           </span>
           {roomId && (
-            <button type="button" className="dp-share" onClick={() => share('message:share-folder', { folderId: f.id }, `📁 ${f.name}`)}>
+            <button type="button" className="dp-share" onClick={() => share('message:share-folder', { folderId: f.id }, `${f.name}`)}>
               공유
             </button>
           )}
@@ -119,7 +119,7 @@ export default function DrivePanel({ roomId, roomName }) {
                     title="채팅창으로 끌어다 놓으면 파일 카드로 공유"
                   >
                     <span className="dp-name">
-                      {fileIcon(file.name)} {file.name}
+                      {file.name}
                     </span>
                     {roomId && (
                       <button type="button" className="dp-share" onClick={() => share('message:share-file', { fileId: file.id }, file.name)}>
@@ -152,7 +152,7 @@ export default function DrivePanel({ roomId, roomName }) {
           {note}
         </p>
       )}
-      <Link to="/drive" className="dp-open">📁 드라이브 · 편집기 페이지로 →</Link>
+      <Link to="/drive" className="dp-open">드라이브 · 편집기 페이지로 →</Link>
     </div>
   );
 }

@@ -3,11 +3,11 @@ import { DEFAULT_LINE, DOC_FIELD, newDocId, saveDoc } from './approval.js';
 
 // 채팅 입력칸의 "/" 명령 (초안). id 가 카드 종류, insert 가 있으면 입력칸에 글만 넣는다
 export const SLASH_COMMANDS = [
-  { id: 'vacation', cmd: '/휴가', label: '휴가 신청', icon: '🌴', desc: '휴가 신청서 → 결재 + 이 방에 카드' },
-  { id: 'meeting', cmd: '/회의실', label: '회의실 예약', icon: '🏢', desc: '빈 회의실 예약 → 이 방에 알림 카드' },
-  { id: 'report', cmd: '/주간보고', label: '주간보고', icon: '📝', desc: '이번 주 보고 쓰고 이 방에 공유' },
-  { id: 'notice', cmd: '/공지', label: '공지', icon: '📢', desc: '공지 등록 + 이 방에 카드' },
-  { id: 'bot', cmd: '/봇', label: '봇에게 묻기', icon: '🤖', desc: '"@봇 질문" — 드라이브 문서에서 찾아 답해요', insert: '@봇 ' },
+  { id: 'vacation', cmd: '/휴가', label: '휴가 신청', icon: '', desc: '휴가 신청서 → 결재 + 이 방에 카드' },
+  { id: 'meeting', cmd: '/회의실', label: '회의실 예약', icon: '', desc: '빈 회의실 예약 → 이 방에 알림 카드' },
+  { id: 'report', cmd: '/주간보고', label: '주간보고', icon: '', desc: '이번 주 보고 쓰고 이 방에 공유' },
+  { id: 'notice', cmd: '/공지', label: '공지', icon: '', desc: '공지 등록 + 이 방에 카드' },
+  { id: 'bot', cmd: '/봇', label: '봇에게 묻기', icon: '', desc: '"@봇 질문" — 드라이브 문서에서 찾아 답해요', insert: '@봇 ' },
 ];
 
 const md = (key) => {
@@ -104,7 +104,7 @@ export function googleEventFrom(kind, v) {
     return { title: v.title, date: v.date, allDay: false, start: hh(v.start), end: hh(v.end), location: `${room.name} (${room.where})`, description: v.people ? `참석: ${v.people}` : '' };
   }
   if (kind === 'vacation') {
-    return { title: `🌴 ${v.type}`, date: v.from, endDate: v.to, allDay: true, description: [v.reason && `사유: ${v.reason}`, v.proxy && `업무 대행: ${v.proxy}`].filter(Boolean).join('\n') };
+    return { title: `${v.type}`, date: v.from, endDate: v.to, allDay: true, description: [v.reason && `사유: ${v.reason}`, v.proxy && `업무 대행: ${v.proxy}`].filter(Boolean).join('\n') };
   }
   return null;
 }

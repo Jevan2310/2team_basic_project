@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
+import Logo from '../components/common/Logo.jsx';
 
 export default function LoginPage() {
   const { user, login } = useAuth();
@@ -31,7 +32,10 @@ export default function LoginPage() {
 
   return (
     <main className="page auth-page">
-      <h1>로그인</h1>
+      {/* 로그인 화면은 "로그인" 글자 없이 TAVO 로고(아이콘 + 이름)만 (2026-12-07). 화면 읽기 프로그램에는 "TAVO 로그인" */}
+      <h1 className="auth-brand" aria-label="TAVO 로그인">
+        <Logo size={44} className="auth-logo" />
+      </h1>
       <form className="auth-form" onSubmit={onSubmit}>
         <label>
           아이디

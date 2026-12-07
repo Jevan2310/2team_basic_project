@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth.js';
 import { socket } from '../../lib/socket.js';
 import { driveApi } from '../../lib/drive.js';
+import Icon from '../common/Icon.jsx';
 
 // 채팅 폴더 카드 (초안): 파일 카드와 같은 원칙 — 메시지에는 폴더 id 만 있고,
 // 이름·하위 개수는 "보는 사람" 권한으로 서버에 다시 묻는다 → 못 보는 폴더면 🔒 (공유한 사람 권한으로 보여 주지 않음)
@@ -38,7 +39,7 @@ export default function FolderCard({ folderId }) {
   if (!folderId || value?.locked) {
     return (
       <span className="file-card locked">
-        <span className="file-card-icon" aria-hidden="true">🔒</span>
+        <span className="file-card-icon" aria-hidden="true"><Icon name="lock" size={22} /></span>
         <span className="file-card-text">
           <strong>볼 수 없는 폴더</strong>
           <small>권한이 없거나 지워진 폴더예요</small>
@@ -46,8 +47,8 @@ export default function FolderCard({ folderId }) {
       </span>
     );
   }
-  if (!value) return <span className="file-card muted">📁 폴더 정보를 불러오는 중…</span>;
-  if (value.error) return <span className="file-card muted">📁 폴더 정보를 불러오지 못했어요</span>;
+  if (!value) return <span className="file-card muted">폴더 정보를 불러오는 중…</span>;
+  if (value.error) return <span className="file-card muted">폴더 정보를 불러오지 못했어요</span>;
 
   const { folder, path, folders, files } = value.data;
   const where = path.slice(0, -1).map((p) => p.name).join(' / ');
@@ -57,7 +58,7 @@ export default function FolderCard({ folderId }) {
   };
   return (
     <span className="file-card folder-card">
-      <span className="file-card-icon" aria-hidden="true">{folder.locked ? '🗂️' : '📁'}</span>
+      <span className="file-card-icon" aria-hidden="true"><Icon name="folder" size={22} /></span>
       <span className="file-card-text">
         <strong title={folder.name}>{folder.name}</strong>
         <small>

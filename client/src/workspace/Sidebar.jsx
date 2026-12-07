@@ -3,16 +3,22 @@ import { NavLink, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { useUnread } from '../notifications/useUnread.js';
 import Avatar from '../components/users/Avatar.jsx';
+import Logo from '../components/common/Logo.jsx';
+import GroupHead, { Collapse } from './GroupHead.jsx';
 import DepartmentList from './DepartmentList.jsx';
 import DirectList from './DirectList.jsx';
 import { STATUSES, useDemo } from './demoData.js';
 import { MENUS } from './menus.js';
 import { todoFor } from './approval.js';
+import { cleanName } from '../chat/roomTitle.js';
 
-// 메인 화면 왼쪽 (TeamTalk 시안 구조): 워크스페이스 · 검색 · 바로가기 · 채널 · 1:1 대화 · 내 프로필
+// 메인 화면 왼쪽 사이드바 (240px, 아이콘 없이 글자만): 이름 · 맨 위 고정(공지 · AI 봇) · 업무 · 채널(＋ 만들기) · 부서 · 1:1 대화 · 내 프로필
+// 오늘·캘린더·조직도·드라이브는 왼쪽 아이콘 줄에서. 전체 검색(시연)은 2026-12-04 점검 때 바로가기와 함께 뺐다
+// "전체 공지" 채널은 맨 위 공지와 겹쳐서 채널 목록에서만 숨긴다 (2026-12-07 점검. DB 의 방은 그대로)
+const NOTICE_CHANNEL = '전체 공지';
 // ✅ 진짜로 동작: 채널 목록·만들기·안 읽은 수, 부서방(DepartmentList), 1:1 대화(DirectList), AI 봇, 드라이브·편집기
 // 시연: 업무 메뉴(공지·결재·회의실·캘린더·주간보고·요청)는 예시 데이터, 검색·상태는 화면만
-export default function Sidebar({ roomsApi, onProto, open, onClose }) {
+export default function Sidebar({ roomsApi, open, onClose }) {
   const { user } = useAuth();
   const { counts } = useUnread();
   const demo = useDemo();
@@ -22,16 +28,16 @@ export default function Sidebar({ roomsApi, onProto, open, onClose }) {
   const [newName, setNewName] = useState('');
   const [error, setError] = useState('');
   const [showOthers, setShowOthers] = useState(false);
+  const [showWork, setShowWork] = useState(true); // 묶음 접기 (▾)
+  const [showChannels, setShowChannels] = useState(true);
 
-  const channels = rooms.filter((r) => r.type === 'group');
+  const channels = rooms.filter((r) => r.type === 'group' && cleanName(r.name) !== NOTICE_CHANNEL);
   const joined = channels.filter((r) => r.joined);
   const others = channels.filter((r) => !r.joined);
   const botRoom = rooms.find((r) => r.type === 'bot');
 
-  const badge = {
-    notice: demo.state.notices.filter((n) => !n.mine).length,
-    approval: todoFor(demo.state).length,
-  };
+  const noticeCount = demo.state.notices.filter((n) => !n.mine).length;
+  const badge = { approval: todoFor(demo.state).length };
 
   const onCreate = async (e) => {
     e.preventDefault();
@@ -62,49 +68,50 @@ export default function Sidebar({ roomsApi, onProto, open, onClose }) {
   return (
     <aside className={`tt-sidebar ${open ? 'open' : ''}`} onClick={(e) => e.target.closest('a,button.tt-nav') && onClose()}>
       <div className="tt-ws">
-        <span className="tt-ws-logo">T</span>
-        <span className="tt-ws-name">
-          TeamTalk
-          <small>사내 협업 메신저</small>
-        </span>
-        <button type="button" className="tt-icon-btn" onClick={() => onProto('알림 센터')} title="알림 센터">🔔</button>
+        <Logo size={30} icon={false} />
       </div>
-      <button type="button" className="tt-search" onClick={() => onProto('전체 검색 (메시지 · 사람 · 파일)')}>
-        🔍 메시지, 사람, 파일 검색
-      </button>
 
       <nav className="tt-nav-scroll">
-        <section>
-          <NavLink to="/" end className={link}>
-            <span>🏠 오늘</span>
+        {/* 맨 위 고정: 공지 · AI 봇 (2026-12-07 점검) */}
+        <section className="tt-pinned">
+          <NavLink to="/w/notice" className={link}>
+            <span>공지</span>
+            {noticeCount > 0 && <span className="tt-count">{noticeCount}</span>}
           </NavLink>
           <button type="button" className="tt-nav" onClick={goBot}>
-            <span>🤖 AI 봇</span>
+            <span>AI 봇</span>
             {botRoom && counts[botRoom.id] > 0 && <span className="badge-unread">{counts[botRoom.id]}</span>}
           </button>
-          <Link to="/drive" className="tt-nav">
-            <span>📁 드라이브 · 편집기</span>
-            <span className="tt-nav-go">↗</span>
-          </Link>
         </section>
 
         <section>
-          <h3>업무</h3>
-          {MENUS.map((m) => (
-            <NavLink key={m.key} to={`/w/${m.key}`} className={link}>
-              <span>
-                {m.icon} {m.label}
-              </span>
-              {badge[m.key] > 0 && <span className="tt-count">{badge[m.key]}</span>}
-            </NavLink>
-          ))}
+          <GroupHead title="업무" open={showWork} onToggle={() => setShowWork((v) => !v)} />
+          <Collapse open={showWork}>
+            {MENUS.map((m) => (
+              <NavLink key={m.key} to={`/w/${m.key}`} className={link}>
+                <span>{m.label}</span>
+                {badge[m.key] > 0 && <span className="tt-count">{badge[m.key]}</span>}
+              </NavLink>
+            ))}
+          </Collapse>
         </section>
 
         <section>
-          <h3>
-            채널
-            <button type="button" className="tt-icon-btn small" onClick={() => setAdding((v) => !v)} title="채널 만들기" aria-expanded={adding}>＋</button>
-          </h3>
+          <GroupHead title="채널" count={`${joined.length}개`} open={showChannels} onToggle={() => setShowChannels((v) => !v)}>
+            <button
+              type="button"
+              className="tt-icon-btn small"
+              onClick={() => {
+                setAdding((v) => !v);
+                setShowChannels(true);
+              }}
+              title="채널 만들기"
+              aria-label="채널 만들기"
+              aria-expanded={adding}
+            >
+              ＋
+            </button>
+          </GroupHead>
           {adding && (
             <form className="tt-add" onSubmit={onCreate}>
               <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="새 채널 이름" maxLength={30} autoFocus aria-label="새 채널 이름" />
@@ -113,26 +120,28 @@ export default function Sidebar({ roomsApi, onProto, open, onClose }) {
           )}
           {error && <p className="form-error tt-side-error">{error}</p>}
           {loading && <p className="muted tt-side-note">불러오는 중…</p>}
-          {joined.map((r) => (
-            <NavLink key={r.id} to={`/rooms/${r.id}`} className={link}>
-              <span className={counts[r.id] > 0 ? 'tt-strong' : ''}># {r.name}</span>
-              {counts[r.id] > 0 && <span className="badge-unread">{counts[r.id] > 99 ? '99+' : counts[r.id]}</span>}
-            </NavLink>
-          ))}
-          {others.length > 0 && (
-            <>
-              <button type="button" className="tt-nav tt-more" onClick={() => setShowOthers((v) => !v)} aria-expanded={showOthers}>
-                <span>{showOthers ? '▾' : '▸'} 참여할 수 있는 채널 {others.length}</span>
-              </button>
-              {showOthers &&
-                others.map((r) => (
-                  <NavLink key={r.id} to={`/rooms/${r.id}`} className={link}>
-                    <span className="muted"># {r.name}</span>
-                    <span className="tt-nav-go">👥 {r.memberCount}</span>
-                  </NavLink>
-                ))}
-            </>
-          )}
+          <Collapse open={showChannels}>
+              {joined.map((r) => (
+                <NavLink key={r.id} to={`/rooms/${r.id}`} className={link}>
+                  <span className={counts[r.id] > 0 ? 'tt-strong' : ''}># {cleanName(r.name)}</span>
+                  {counts[r.id] > 0 && <span className="badge-unread">{counts[r.id] > 99 ? '99+' : counts[r.id]}</span>}
+                </NavLink>
+              ))}
+              {others.length > 0 && (
+                <>
+                  <button type="button" className="tt-nav tt-more" onClick={(e) => { e.stopPropagation(); setShowOthers((v) => !v); }} aria-expanded={showOthers}>
+                    <span>{showOthers ? '▾' : '▸'} 참여할 수 있는 채널 {others.length}</span>
+                  </button>
+                  {showOthers &&
+                    others.map((r) => (
+                      <NavLink key={r.id} to={`/rooms/${r.id}`} className={link}>
+                        <span className="muted"># {cleanName(r.name)}</span>
+                        <span className="tt-nav-go">{r.memberCount}명</span>
+                      </NavLink>
+                    ))}
+                </>
+              )}
+          </Collapse>
         </section>
 
         <DepartmentList rooms={rooms} loading={loading} />
@@ -140,9 +149,10 @@ export default function Sidebar({ roomsApi, onProto, open, onClose }) {
         <DirectList roomsApi={roomsApi} />
       </nav>
 
+      {/* 피그마 시안의 "Upgrade Plan" 자리: 내 프로필 · 상태 */}
       <div className="tt-me">
         <Link to="/profile" title="내 프로필">
-          <Avatar user={user} size={32} />
+          <Avatar user={user} size={36} />
         </Link>
         <span className="tt-me-text">
           <strong>{user.nickname}</strong>

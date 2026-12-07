@@ -12,7 +12,7 @@ const ids = (list) => (Array.isArray(list) ? list.filter(Number.isInteger) : [])
 function ConfirmButtons({ confirm }) {
   const [state, setState] = useState('idle'); // idle | busy | done | cancelled
   const [error, setError] = useState('');
-  if (state === 'done') return <p className="bot-confirm-state">✅ 실행했어요.</p>;
+  if (state === 'done') return <p className="bot-confirm-state">실행했어요.</p>;
   if (state === 'cancelled') return <p className="bot-confirm-state">취소했어요.</p>;
   const run = async () => {
     setState('busy');
@@ -58,7 +58,7 @@ function UploadRun({ action }) {
   if (result.error) return <p className="form-error">{result.error}</p>;
   return (
     <div className="bot-sources">
-      <span className="bot-sources-label">✅ 저장한 파일 {result.files.length}개</span>
+      <span className="bot-sources-label">저장한 파일 {result.files.length}개</span>
       {result.files.map((f) => (
         <FileCard key={f.id} fileId={f.id} />
       ))}
@@ -83,7 +83,7 @@ function ShareButton({ token }) {
     <div className="bot-share">
       {error && <span className="form-error">{error}</span>}
       <button type="button" className="link-button" onClick={share} disabled={state === 'busy'} title="이 답을 방 사람들도 보게 봇 메시지로 남겨요">
-        📢 방에 공유
+        방에 공유
       </button>
     </div>
   );

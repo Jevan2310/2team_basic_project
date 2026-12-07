@@ -7,12 +7,12 @@ import { docIdOf, statusLabel } from '../../workspace/approval.js';
 // 결재 카드·휴가 카드는 fields 의 "문서번호"로 결재 화면에 가고, 상태는 시연 데이터에서 지금 값을 찾아 보여 준다
 // (시연 데이터는 이 브라우저에만 있어서, 없으면 보낼 때의 상태 그대로).
 const CARD_STYLE = {
-  vacation: { icon: '🌴', label: '휴가 신청', tone: 'green' },
-  meeting: { icon: '🏢', label: '회의실 예약', tone: 'blue' },
-  report: { icon: '📝', label: '주간보고', tone: 'violet' },
-  notice: { icon: '📢', label: '공지', tone: 'amber' },
-  approval: { icon: '✍️', label: '결재 요청', tone: 'rose' },
-  request: { icon: '📨', label: '요청 공문', tone: 'slate' },
+  vacation: { icon: '', label: '휴가 신청', tone: 'green' },
+  meeting: { icon: '', label: '회의실 예약', tone: 'blue' },
+  report: { icon: '', label: '주간보고', tone: 'violet' },
+  notice: { icon: '', label: '공지', tone: 'amber' },
+  approval: { icon: '', label: '결재 요청', tone: 'rose' },
+  request: { icon: '', label: '요청 공문', tone: 'slate' },
 };
 
 export default function WorkCard({ card }) {
@@ -26,7 +26,6 @@ export default function WorkCard({ card }) {
   return (
     <span className={`work-card tone-${style.tone}`}>
       <span className="work-card-head">
-        <span aria-hidden="true">{style.icon}</span>
         <span className="work-card-kind">{style.label}</span>
       </span>
       <strong className="work-card-title">{card.title}</strong>

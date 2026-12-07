@@ -83,7 +83,7 @@ export function NoticePage({ rooms, toast }) {
 
   return (
     <div className="tt-page">
-      <PageHead icon="📢" title="공지" sub="전사·팀 공지와 읽음 확인. 필독 공지는 누가 아직 안 읽었는지 보여요.">
+      <PageHead title="공지" sub="전사·팀 공지와 읽음 확인. 필독 공지는 누가 아직 안 읽었는지 보여요.">
         <button type="button" className="primary" onClick={() => openComposer('notice')}>＋ 공지 쓰기</button>
       </PageHead>
       <div className="tt-tabs">
@@ -130,7 +130,7 @@ export function NoticePage({ rooms, toast }) {
               {sel.unread.length > 0 && <p className="muted">안 읽은 사람: {sel.unread.join(', ')}</p>}
               {sel.unread.length > 0 && (
                 <button type="button" className="tt-ghost" onClick={() => toast('안 읽은 사람에게 다시 알림 (다음 단계 기능)')}>
-                  🔔 안 읽은 사람에게 다시 알리기
+                  안 읽은 사람에게 다시 알리기
                 </button>
               )}
             </div>
@@ -161,7 +161,7 @@ export function MeetingPage({ rooms, toast }) {
 
   return (
     <div className="tt-page">
-      <PageHead icon="🏢" title="회의실 예약" sub="빈 칸을 누르면 예약해요. 예약하면서 채팅방에 알림 카드를 보낼 수 있어요. (채팅에서 /회의실 도 같아요)">
+      <PageHead title="회의실 예약" sub="빈 칸을 누르면 예약해요. 예약하면서 채팅방에 알림 카드를 보낼 수 있어요. (채팅에서 /회의실 도 같아요)">
         <button type="button" onClick={() => setDate(shiftDay(date, -1))} aria-label="전날">‹</button>
         <button type="button" onClick={() => setDate(todayKey())}>오늘</button>
         <button type="button" onClick={() => setDate(shiftDay(date, 1))} aria-label="다음날">›</button>
@@ -592,13 +592,13 @@ export function ReportPage({ rooms, toast }) {
 
   return (
     <div className="tt-page">
-      <PageHead icon="📝" title="주간보고" sub="쓰고 나서 팀 채널에 카드로 공유해요. (채팅에서 /주간보고 도 같아요)">
+      <PageHead title="주간보고" sub="쓰고 나서 팀 채널에 카드로 공유해요. (채팅에서 /주간보고 도 같아요)">
         <button type="button" className="primary" onClick={() => openComposer('report')}>{me?.submitted ? '다시 쓰기' : '＋ 이번 주 보고 쓰기'}</button>
       </PageHead>
       <section className="tt-card">
         <h2>
           팀원 제출 현황 {done}/{state.reports.length}명
-          <button type="button" className="tt-ghost tt-right" onClick={() => toast('안 낸 사람에게 알림 (다음 단계 기능)')}>🔔 안 낸 사람에게 알림</button>
+          <button type="button" className="tt-ghost tt-right" onClick={() => toast('안 낸 사람에게 알림 (다음 단계 기능)')}>안 낸 사람에게 알림</button>
         </h2>
         <div className="tt-bar">
           <span style={{ width: `${(done / state.reports.length) * 100}%` }} />
@@ -624,7 +624,7 @@ export function ReportPage({ rooms, toast }) {
           ))}
         </ul>
       </section>
-      <p className="muted tt-note">💡 나중에: 보고서를 드라이브 "주간보고" 폴더에 모으고, 🤖 봇이 팀 보고를 요약하게 할 수 있어요.</p>
+      <p className="muted tt-note">나중에: 보고서를 드라이브 "주간보고" 폴더에 모으고, 봇이 팀 보고를 요약하게 할 수 있어요.</p>
       {composer}
     </div>
   );
@@ -650,7 +650,7 @@ export function RequestPage({ rooms, toast }) {
 
   return (
     <div className="tt-page">
-      <PageHead icon="📨" title="요청 (공문)" sub="외부 기관·협력사와 주고받는 공문. 채팅으로 공유해 함께 검토해요.">
+      <PageHead title="요청 (공문)" sub="외부 기관·협력사와 주고받는 공문. 채팅으로 공유해 함께 검토해요.">
         <button type="button" onClick={() => toast('공문 등록 (다음 단계 기능)')}>＋ 등록</button>
       </PageHead>
       <div className="tt-tabs">
@@ -689,7 +689,7 @@ export function RequestPage({ rooms, toast }) {
             <p className="tt-body">{sel.body}</p>
             {sel.files.length > 0 && (
               <p className="muted">
-                첨부: {sel.files.map((f) => `📎 ${f}`).join('  ')}
+                첨부: {sel.files.join(' · ')}
               </p>
             )}
             <div className="tt-tabs small">
@@ -708,7 +708,7 @@ export function RequestPage({ rooms, toast }) {
                   </option>
                 ))}
               </select>
-              <button type="button" className="primary" onClick={shareToChat}>💬 채팅으로 공유</button>
+              <button type="button" className="primary" onClick={shareToChat}>채팅으로 공유</button>
             </div>
           </article>
         )}

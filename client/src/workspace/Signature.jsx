@@ -98,7 +98,7 @@ export function SignatureDialog({ name, current, onSave, onClose }) {
   };
 
   return (
-    <Dialog title={`✒️ ${name} 서명`} onClose={onClose} wide>
+    <Dialog title={`${name} 서명`} onClose={onClose} wide>
       <div className="dialog-form sig-dialog">
         <p className="muted composer-hint">
           결재할 때 이 서명을 쓰면, 그 순간의 이미지가 문서에 함께 남아요. 나중에 서명을 바꾸거나 지워도 이미 결재한 문서의 서명은 그대로예요. <span className="tt-proto">시연</span>

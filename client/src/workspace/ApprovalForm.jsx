@@ -55,7 +55,7 @@ export default function ApprovalForm({ doc, viewer, rooms, onSave, onClose, onSa
 
   if (showSample) {
     return (
-      <Dialog title={`🧾 양식 출력 예시 — ${def.label} (샘플)`} onClose={onClose} wide>
+      <Dialog title={`양식 출력 예시 — ${def.label} (샘플)`} onClose={onClose} wide>
         <p className="ap-sample-note">
           <strong>샘플</strong> 예시 값으로 출력 모양만 보여 줘요. 실제 문서는 만들어지지 않아요.
         </p>
@@ -65,7 +65,7 @@ export default function ApprovalForm({ doc, viewer, rooms, onSave, onClose, onSa
   }
 
   return (
-    <Dialog title={doc ? '✍️ 임시 문서 편집' : '✍️ 기안 작성'} onClose={onClose} wide>
+    <Dialog title={doc ? '임시 문서 편집' : '기안 작성'} onClose={onClose} wide>
       <form className="dialog-form composer" onSubmit={(e) => { e.preventDefault(); save(true); }}>
         <div className="composer-row">
           <label>
@@ -79,13 +79,13 @@ export default function ApprovalForm({ doc, viewer, rooms, onSave, onClose, onSa
             <select value={form} onChange={(e) => changeForm(e.target.value)} disabled={Boolean(doc)}>
               {formsOf(def.category).map((k) => (
                 <option key={k} value={k}>
-                  {FORMS[k].icon} {FORMS[k].label}
+                  {FORMS[k].label}
                 </option>
               ))}
             </select>
           </label>
           <div className="ap-sample-btn">
-            <button type="button" onClick={() => setShowSample(true)}>🧾 양식 출력 예시</button>
+            <button type="button" onClick={() => setShowSample(true)}>양식 출력 예시</button>
           </div>
         </div>
         <label>

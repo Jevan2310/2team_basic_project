@@ -46,7 +46,7 @@ export default function RoomInfo({ roomId }) {
         ))}
       </div>
       <h3>공유된 자료 {shared.length}</h3>
-      {shared.length === 0 && <p className="muted ri-empty">아직 공유된 파일·폴더·카드가 없어요. 📁 드라이브 탭에서 끌어다 놓아 보세요.</p>}
+      {shared.length === 0 && <p className="muted ri-empty">아직 공유된 파일·폴더·카드가 없어요. 드라이브 탭에서 끌어다 놓아 보세요.</p>}
       <div className="ri-shared">
         {shared.map((m) =>
           m.type === 'file' ? (

@@ -49,7 +49,7 @@ export function PdfPreview({ doc, extra, onSaved }) {
 
 export default function PdfPreviewDialog({ doc, onClose, onSaved }) {
   return (
-    <Dialog title={`📄 PDF 미리보기 — ${doc.id}`} onClose={onClose} wide>
+    <Dialog title={`PDF 미리보기 — ${doc.id}`} onClose={onClose} wide>
       <PdfPreview doc={doc} onSaved={onSaved} />
     </Dialog>
   );

@@ -8,14 +8,15 @@ import SignupPage from './pages/SignupPage.jsx';
 import ChatWidget from './chat/ChatWidget.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
 import DrivePage from './pages/DrivePage.jsx';
-import Avatar from './components/users/Avatar.jsx';
 import { confirmLeave } from './editors/unsaved.js';
 import MainPage from './workspace/MainPage.jsx';
+import AppRail from './workspace/AppRail.jsx';
+import Logo from './components/common/Logo.jsx';
 import DemoProvider from './workspace/DemoProvider.jsx';
 import { isMessengerPath } from './workspace/paths.js';
 
 export default function App() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const { pathname } = useLocation();
   const messenger = isMessengerPath(pathname);
 
@@ -31,45 +32,38 @@ export default function App() {
 
   return (
     <DemoProvider>
-      <nav className="topnav" onClickCapture={guardLeave}>
-        <NavLink to="/" end className="brand">💬 TeamTalk</NavLink>
-        <NavLink to="/" end className="topnav-tab">메신저</NavLink>
-        <NavLink to="/drive" className="topnav-tab">📁 드라이브 · 편집기</NavLink>
-        <NavLink to="/status" className="topnav-tab">상태</NavLink>
-        <span className="topnav-right">
-          {user ? (
-            <>
-              <Link to="/profile" className="me" title="내 프로필">
-                <Avatar user={user} size={26} />
-                <span>
-                  {user.nickname}
-                  {user.department && <span className="me-dept"> · {user.department}</span>}
-                </span>
-              </Link>
-              <button type="button" className="link-button" onClick={logout}>로그아웃</button>
-            </>
-          ) : (
-            <>
+      {/* 로그인하면 왼쪽 아이콘 줄(피그마 시안) + 오른쪽 화면, 로그인 전에는 위쪽에 얇은 메뉴 */}
+      <div className={`app-shell ${user ? 'with-rail' : ''}`}>
+        {user ? (
+          <AppRail onClickCapture={guardLeave} />
+        ) : (
+          <nav className="topnav">
+            <NavLink to="/" end className="brand" aria-label="TAVO 처음으로"><Logo size={28} /></NavLink>
+            <NavLink to="/status" className="topnav-tab">상태</NavLink>
+            <span className="topnav-right">
               <Link to="/login">로그인</Link>
               <Link to="/signup">회원가입</Link>
-            </>
-          )}
-        </span>
-      </nav>
-      <Routes>
-        {/* 메인 = 메신저 (초안): 오늘 · 채널 대화 · 업무 메뉴. 드라이브·편집기는 /drive (채팅은 오른쪽 아래 팝업) */}
-        <Route path="/" element={<RequireAuth><MainPage /></RequireAuth>} />
-        <Route path="/rooms/:roomId" element={<RequireAuth><MainPage /></RequireAuth>} />
-        <Route path="/w/:menu" element={<RequireAuth><MainPage /></RequireAuth>} />
-        <Route path="/status" element={<StatusPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/signup" element={<SignupPage />} />
-        <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
-        <Route path="/drive" element={<RequireAuth><DrivePage /></RequireAuth>} />
-        <Route path="/drive/trash" element={<RequireAuth><DrivePage key="trash" trash /></RequireAuth>} />
-        <Route path="/drive/:folderId" element={<RequireAuth><DrivePage /></RequireAuth>} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+            </span>
+          </nav>
+        )}
+        <div className="app-content">
+          <Routes>
+            {/* 메인 = 메신저 (초안): 오늘 · 채널 대화 · 업무 메뉴. 드라이브·편집기는 /drive (채팅은 오른쪽 아래 팝업) */}
+            <Route path="/" element={<RequireAuth><MainPage /></RequireAuth>} />
+            <Route path="/chat" element={<RequireAuth><MainPage /></RequireAuth>} />
+            <Route path="/rooms/:roomId" element={<RequireAuth><MainPage /></RequireAuth>} />
+            <Route path="/w/:menu" element={<RequireAuth><MainPage /></RequireAuth>} />
+            <Route path="/status" element={<StatusPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/signup" element={<SignupPage />} />
+            <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
+            <Route path="/drive" element={<RequireAuth><DrivePage /></RequireAuth>} />
+            <Route path="/drive/trash" element={<RequireAuth><DrivePage key="trash" trash /></RequireAuth>} />
+            <Route path="/drive/:folderId" element={<RequireAuth><DrivePage /></RequireAuth>} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </div>
+      </div>
       {user && <Toasts />}
       {/* 메인(메신저)에서는 채팅이 가운데에 있으니 팝업을 띄우지 않는다 */}
       {!messenger && <ChatWidget />}

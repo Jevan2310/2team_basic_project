@@ -43,7 +43,7 @@ async function googleRow(fileId) {
 // 만든 사람의 구글 연결로 부르다가 연결이 끊겼으면 알아들을 수 있는 말로
 // 만든 사람이 그 문서를 만든 구글 계정 그대로 연결돼 있어야 함 (다른 계정으로 바꿔 연결하면 그 계정에는 이 문서 권한이 없음)
 async function asOwner(g, work) {
-  if (!g.ownerId) throw googleError(409, '이 문서를 만든 사람이 TeamTalk 에 없어서 공유를 확인할 수 없어요.', 'google_owner_gone');
+  if (!g.ownerId) throw googleError(409, '이 문서를 만든 사람이 TAVO 에 없어서 공유를 확인할 수 없어요.', 'google_owner_gone');
   if (g.ownerEmail) {
     const now = await getAccount(g.ownerId);
     if (now?.email && lower(now.email) !== lower(g.ownerEmail)) {

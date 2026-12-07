@@ -71,7 +71,7 @@ function ConnectedDialog({ status, token, toast, onClose }) {
       </p>
       {confirming && (
         <p className="gconn-warn" role="alert">
-          내가 만든 구글 문서가 {ownedDocs}개 있어요. 끊으면 팀원들이 그 문서를 열 수 없고, TeamTalk 에서 지우거나 이름을 바꿔도 구글에 반영되지 않아요.
+          내가 만든 구글 문서가 {ownedDocs}개 있어요. 끊으면 팀원들이 그 문서를 열 수 없고, TAVO 에서 지우거나 이름을 바꿔도 구글에 반영되지 않아요.
         </p>
       )}
       <div className="gconn-footer">
@@ -120,13 +120,13 @@ function ConnectDialog({ configured, token, toast, onClose }) {
 
   return (
     <Dialog title="Google 캘린더 연결" onClose={onClose} className="gconn-dialog">
-      <p className="gconn-sub">내 구글 일정을 TeamTalk 캘린더에서 같이 볼 수 있어요. 두 방법 중 하나를 고르세요.</p>
+      <p className="gconn-sub">내 구글 일정을 TAVO 캘린더에서 같이 볼 수 있어요. 두 방법 중 하나를 고르세요.</p>
 
       <section className="gconn-option">
         <h3>
           Google 계정으로 연결 <small>보기 + 바로 추가</small>
         </h3>
-        <p className="gconn-desc">구글 로그인 한 번이면 끝나요. TeamTalk 에서 만든 일정을 내 구글 캘린더에도 바로 넣을 수 있어요.</p>
+        <p className="gconn-desc">구글 로그인 한 번이면 끝나요. TAVO 에서 만든 일정을 내 구글 캘린더에도 바로 넣을 수 있어요.</p>
         {configured ? (
           <button type="button" className="gconn-google" disabled={busy} onClick={oauth}>
             <GoogleG size={18} />
