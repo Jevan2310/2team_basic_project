@@ -17,6 +17,8 @@ const KINDS = [
   { kind: 'csv', label: 'CSV', exts: ['csv'], canSave: false, Component: lazy(() => import('./SheetEditor.jsx')) },
   { kind: 'docx', label: '워드', exts: ['docx'], canSave: false, Component: lazy(() => import('./DocxViewer.jsx')) },
   { kind: 'pptx', label: 'PPT', exts: ['pptx'], canSave: false, Component: lazy(() => import('./PptxViewer.jsx')) },
+  // 구글 문서·시트·슬라이드: 내용은 구글에 있고, 탭 안에 구글 편집 화면을 띄운다 (저장은 구글이 자동으로)
+  { kind: 'google', label: '구글', exts: ['gdoc', 'gsheet', 'gslides'], canSave: false, google: true, Component: lazy(() => import('./GoogleDocFrame.jsx')) },
 ];
 
 const extOf = (name) => (/\.([^.]+)$/.exec(name)?.[1] ?? '').toLowerCase();

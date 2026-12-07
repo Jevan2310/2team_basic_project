@@ -41,6 +41,7 @@ export const EVENT_KINDS = {
   vacation: { label: '휴가', color: '#16a34a' },
   personal: { label: '개인', color: '#9333ea' },
   google: { label: 'Google', color: '#0891b2' }, // 연결한 내 구글 캘린더 (실제)
+  holiday: { label: '공휴일', color: '#e5484d' }, // 대한민국 공휴일 (실제, 구글 공개 공휴일 캘린더)
 };
 
 // 처음 시연 데이터 (오늘을 기준으로 날짜를 만든다)

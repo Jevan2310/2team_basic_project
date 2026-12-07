@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { useDepartments } from '../lib/useDepartments.js';
+import ContactFields from '../components/users/ContactFields.jsx';
+import { EMPTY_CONTACT, trimContact } from '../lib/contact.js';
 
 export default function SignupPage() {
   const { user, signup } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ username: '', password: '', passwordCheck: '', nickname: '', department: '' });
+  const [form, setForm] = useState({ username: '', password: '', passwordCheck: '', nickname: '', department: '', ...EMPTY_CONTACT });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const departments = useDepartments();
@@ -25,7 +27,7 @@ export default function SignupPage() {
     setSubmitting(true);
     try {
       const { passwordCheck: _, ...body } = form;
-      await signup({ ...body, username: body.username.trim(), department: body.department || null });
+      await signup({ ...body, ...trimContact(body), username: body.username.trim(), department: body.department || null });
       navigate('/', { replace: true });
     } catch (err) {
       setError(err.message);
@@ -63,6 +65,7 @@ export default function SignupPage() {
             ))}
           </select>
         </label>
+        <ContactFields form={form} onChange={onChange} />
         {error && <p className="form-error">{error}</p>}
         <button type="submit" disabled={submitting}>{submitting ? '가입 중…' : '가입하기'}</button>
       </form>

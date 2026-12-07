@@ -3,21 +3,24 @@ import { SignJWT, jwtVerify } from 'jose';
 import { config } from '../../env.js';
 import { randomHex } from '../../lib/crypto.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
-import { isConfigured, buildAuthUrl, exchangeCode, revokeToken, googleError, CALENDAR_SCOPE } from './google.oauth.js';
+import { isConfigured, buildAuthUrl, exchangeCode, revokeToken, googleError, hasScope, CALENDAR_SCOPE, DRIVE_SCOPE } from './google.oauth.js';
 import { saveAccount, getAccount, removeAccount } from './google.store.js';
+import { pool } from '../../lib/db.js';
 import { listEvents, createEvent } from './google.calendar.js';
-import { getFeed, saveFeed, removeFeed, feedResponse } from './google.ical.js';
+import { getFeed, saveFeed, removeFeed, feedResponse, HOLIDAY_FEED } from './google.ical.js';
 
 // /api/google — 구글 캘린더 연동 (사람마다 자기 캘린더). 연결 방법 두 가지:
 //   ① 주소로 연결 (ical): 구글 캘린더의 "iCal 비공개 주소"를 붙여 넣기. 콘솔 설정 없이 바로, 보기만
 //   ② 구글 계정으로 연결 (oauth): 비밀 값 GOOGLE_CLIENT_ID·SECRET 이 있을 때만. 보기 + 일정 추가
 //   둘 다 연결돼 있으면 ② 를 쓴다.
 //
-//   GET    /status       { configured, connected, mode: 'oauth'|'ical'|null, canAdd, email, connectedAt }
+//   GET    /status       { configured, connected, mode: 'oauth'|'ical'|null, canAdd, email, connectedAt,
+//                           account: { email, calendar, drive } | null }  ← account: 구글 계정 연결 (드라이브 구글 문서도 이것을 씀)
 //   PUT    /ical         { url } 주소로 연결 (한 번 받아 보고 저장)
 //   GET    /ical-feed    (주소 연결) .ics 파일 그대로 → 브라우저가 해석
-//   GET    /auth-url     구글 허락 화면 주소 { url } (② 설정 없으면 503)
-//   GET    /callback     구글이 돌려보내는 곳 (state 로 누구인지 확인) → /w/calendar 로 이동
+//   GET    /holidays     대한민국 공휴일 .ics 그대로 (구글 연결 없어도 됨, 브라우저가 하루 동안 다시 받지 않음)
+//   GET    /auth-url?back=/drive/3?file=9   구글 허락 화면 주소 { url } (② 설정 없으면 503). back: 끝나고 돌아갈 화면 (없으면 캘린더)
+//   GET    /callback     구글이 돌려보내는 곳 (state 로 누구인지 확인) → back 화면으로 이동
 //   DELETE /             연결 끊기 (두 방법 모두)
 //   GET    /events?from&to   ② 이면 { mode: 'oauth', events }, ① 이면 { mode: 'ical', feed: '/api/google/ical-feed' }
 //   POST   /events       일정 추가 (② 만)
@@ -34,24 +37,38 @@ const needConfig = () => {
   if (!isConfigured()) throw googleError(503, '구글 계정으로 연결은 현재 이용할 수 없어요 (관리자 설정 필요). 주소로 연결을 이용해 주세요.', 'google_not_configured');
 };
 
-// 지금 쓸 연결: 구글 계정(oauth) > 주소(ical) > 없음
+// 끝나고 돌아갈 화면: 캘린더 또는 드라이브(폴더·파일)만. 다른 주소는 받지 않음 (아무 주소로나 보내는 데 쓰이지 않게)
+const BACK_RE = /^\/(w\/calendar|drive(\/\d{1,9})?(\?file=\d{1,9})?)$/;
+const backPath = (value) => (typeof value === 'string' && BACK_RE.test(value) ? value : '/w/calendar');
+
+// 지금 쓸 캘린더 연결: 구글 계정(oauth, 캘린더 권한까지 받았을 때) > 주소(ical) > 없음
 async function connectionOf(userId) {
   const account = isConfigured() ? await getAccount(userId) : null;
-  if (account) return { mode: 'oauth', account };
+  if (account && hasScope(account.scope, CALENDAR_SCOPE)) return { mode: 'oauth', account };
   const feed = await getFeed(userId);
-  if (feed) return { mode: 'ical', feed };
-  return { mode: null };
+  if (feed) return { mode: 'ical', feed, account };
+  return { mode: null, account };
 }
+
+// 공휴일: 구글 연결과 상관없이 누구나 (캘린더 빨간 날)
+router.get('/holidays', requireAuth, () => feedResponse(HOLIDAY_FEED, 86400));
 
 router.get('/status', requireAuth, async (c) => {
   const conn = await connectionOf(c.get('user').id);
+  // 내가 만든 구글 문서 수 (연결을 끊으면 팀원이 그 문서를 못 열게 되니 화면에서 경고)
+  const [[owned]] = conn.account
+    ? await pool.query('SELECT COUNT(*) AS n FROM google_files g JOIN files f ON f.id = g.file_id WHERE g.owner_id = ? AND f.deleted_at IS NULL', [c.get('user').id])
+    : [[{ n: 0 }]];
   return c.json({
     configured: isConfigured(),
     connected: Boolean(conn.mode),
     mode: conn.mode,
     canAdd: conn.mode === 'oauth',
-    email: conn.account?.email ?? null,
-    connectedAt: conn.account?.connectedAt ?? conn.feed?.connectedAt ?? null,
+    email: conn.mode === 'oauth' ? conn.account.email : null,
+    connectedAt: (conn.mode === 'oauth' ? conn.account?.connectedAt : conn.feed?.connectedAt) ?? null,
+    account: conn.account
+      ? { email: conn.account.email, calendar: hasScope(conn.account.scope, CALENDAR_SCOPE), drive: hasScope(conn.account.scope, DRIVE_SCOPE), ownedDocs: Number(owned.n) }
+      : null,
   });
 });
 
@@ -69,7 +86,7 @@ router.get('/ical-feed', requireAuth, async (c) => {
 
 router.get('/auth-url', requireAuth, async (c) => {
   needConfig();
-  const state = await new SignJWT({ n: randomHex(8) })
+  const state = await new SignJWT({ n: randomHex(8), b: backPath(c.req.query('back')) })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(String(c.get('user').id))
     .setExpirationTime('10m')
@@ -77,25 +94,27 @@ router.get('/auth-url', requireAuth, async (c) => {
   return c.json({ url: buildAuthUrl(state, redirectUriOf(c)) });
 });
 
-// 구글 → 여기 → 화면(캘린더)으로. 결과는 ?google=connected | denied | scope | expired | error
+// 구글 → 여기 → 시작한 화면(캘린더·드라이브)으로. 결과는 ?google=connected | denied | scope | expired | error
 router.get('/callback', async (c) => {
   const redirectUri = redirectUriOf(c);
-  const back = (result) => c.redirect(`${new URL(redirectUri).origin}/w/calendar?google=${result}`);
+  let path = '/w/calendar';
+  const back = (result) => c.redirect(`${new URL(redirectUri).origin}${path}${path.includes('?') ? '&' : '?'}google=${result}`);
   const { code, state, error } = c.req.query();
-  if (error) return back('denied'); // 사용자가 "취소"를 누름
-  if (!isConfigured() || typeof code !== 'string' || typeof state !== 'string') return back('error');
 
   let userId;
   try {
-    const { payload } = await jwtVerify(state, await stateKey(), { algorithms: ['HS256'] });
+    const { payload } = await jwtVerify(String(state ?? ''), await stateKey(), { algorithms: ['HS256'] });
     userId = Number(payload.sub);
+    path = backPath(payload.b);
   } catch {
-    return back('expired'); // 10분이 지났거나 위조된 state
+    return back(error ? 'denied' : 'expired'); // 10분이 지났거나 위조된 state
   }
+  if (error) return back('denied'); // 사용자가 "취소"를 누름
+  if (!isConfigured() || typeof code !== 'string') return back('error');
   try {
     const got = await exchangeCode(code, redirectUri);
-    if (!got.scope.split(' ').includes(CALENDAR_SCOPE)) {
-      await revokeToken(got.accessToken); // 허락 화면에서 캘린더 권한 체크를 뺀 경우
+    if (!hasScope(got.scope, CALENDAR_SCOPE) && !hasScope(got.scope, DRIVE_SCOPE)) {
+      await revokeToken(got.accessToken); // 허락 화면에서 캘린더·드라이브 체크를 둘 다 뺀 경우
       return back('scope');
     }
     if (!got.refreshToken) return back('error');

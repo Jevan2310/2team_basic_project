@@ -8,6 +8,8 @@ import { headerName, checkUploadName, streamToR2 } from './upload.js';
 import { signDownload, verifyDownload, LINK_SECONDS } from './downloadLink.js';
 import contentRoutes from './content.routes.js'; // [편집기 시험판 A]
 import { scheduleIndexSync } from '../bot/indexer.js';
+import { isGoogleStored } from './googleKinds.js';
+import { createGoogleFile, openGoogleFile, renameInGoogle, exportGoogleFile, convertToGoogle, listShares, addShare, updateShare, removeShare, setLinkAccess, trashInGoogle, deleteInGoogle, googleRowsOf, pullGoogleChanges } from './googleFiles.js';
 
 // 공유 드라이브 API. 권한 확인은 모두 drive.service → permissions.assertCan 에서 (S1)
 // DriveError(상태 코드 + 문구)는 index.js 의 공통 오류 처리가 그 코드로 답한다
@@ -62,6 +64,13 @@ router.get('/download/:token', async (c) => {
   const user = await findUserById(userId);
   if (!user) throw new drive.DriveError(410, '잘못된 내려받기 주소예요.');
   let file = await drive.findFile(user, fileId, 'view'); // 받는 순간 권한을 다시 확인
+  if (isGoogleStored(file.storedName)) {
+    // 구글 문서: 화면 안에서 보기는 구글 편집 화면으로 (여기서는 내용을 주지 않음), 내려받기는 오피스 파일로 바꿔서
+    if (inline) return c.json({ message: '구글 문서는 편집기 탭에서 열어 주세요.' }, 400);
+    const res = await exportGoogleFile(user, file);
+    waitUntil(drive.logActivity(user.id, 'download', { folderId: file.folderId, fileId: file.id, detail: { name: file.name } }));
+    return res;
+  }
   let obj = await drive.storage().get(file.storedName);
   if (!obj) {
     // [편집기 시험판 A] 그 사이 편집기가 새 내용으로 바꿔 끼워 예전 파일이 지워졌으면 → 한 번만 다시 찾아 새 내용을 보냄
@@ -127,6 +136,7 @@ router.delete('/folders/:id', async (c) => {
   const id = idParam(c.req.param('id'));
   const folder = await drive.trashFolder(user, id);
   await drive.logActivity(user.id, 'delete', { folderId: id, detail: { name: folder.name } });
+  waitUntil(drive.googleFilesUnder(id).then((rows) => trashInGoogle(rows, true))); // 안에 든 구글 문서도 구글 휴지통으로
   changed();
   return c.json({ ok: true });
 });
@@ -169,6 +179,77 @@ router.post('/folders/:id/files', async (c) => {
   return c.json({ files: files.map((f) => ({ ...f, version: versionOf(saved.filename) })) }, 201);
 });
 
+// POST /api/drive/folders/:id/google { kind: document|spreadsheet|presentation, name } → 201 { file }
+// 만든 사람의 구글 드라이브에 빈 문서를 만들고, 이 폴더에 "구글 문서 파일"로 넣는다 (googleFiles.js)
+router.post('/folders/:id/google', async (c) => {
+  const user = c.get('user');
+  const folderId = idParam(c.req.param('id'));
+  const file = await createGoogleFile(user, folderId, await body(c));
+  await drive.logActivity(user.id, 'upload', { folderId, fileId: file.id, detail: { name: file.name, size: 0 } });
+  changed();
+  waitUntil(notifyFileAdded(user, folderId, [file]));
+  return c.json({ file }, 201);
+});
+
+// POST /api/drive/files/:id/google → { url, kind, email, role, owner, canManage }  구글 편집 화면 주소 (구글 권한 그대로, 관리자는 편집자로 넣어 줌)
+router.post('/files/:id/google', async (c) => c.json(await openGoogleFile(c.get('user'), idParam(c.req.param('id')))));
+
+// 구글 문서 공유 (만든 사람만, 구글 공유 창과 같은 내용 — 구글 권한을 그대로 바꿈)
+//   GET    /files/:id/google/shares                → { people, link, members }
+//   POST   /files/:id/google/shares { userId, role: reader|commenter|writer, notify } → 201 { id, nickname }  (TeamTalk 사람을 이름으로)
+//   PATCH  /files/:id/google/shares/:pid { role }  DELETE /files/:id/google/shares/:pid   (관리자는 편집자 아래로 못 내림)
+//   PUT    /files/:id/google/link { role: null|reader|commenter|writer }  일반 액세스 (제한됨 / 링크가 있는 모든 사용자)
+const permParam = (c) => {
+  const pid = c.req.param('pid');
+  if (!/^[\w-]{1,100}$/.test(pid)) throw new drive.DriveError(404, '그 공유를 찾을 수 없어요.');
+  return pid;
+};
+const logShare = (c, id, detail) => drive.logActivity(c.get('user').id, 'permission', { fileId: id, detail: { google: detail } });
+router.get('/files/:id/google/shares', async (c) => c.json(await listShares(c.get('user'), idParam(c.req.param('id')))));
+router.post('/files/:id/google/shares', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const b = await body(c);
+  const result = await addShare(c.get('user'), id, b);
+  await logShare(c, id, { addUser: Number(b.userId), role: b.role });
+  return c.json(result, 201);
+});
+router.patch('/files/:id/google/shares/:pid', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const role = (await body(c)).role;
+  const result = await updateShare(c.get('user'), id, permParam(c), { role });
+  await logShare(c, id, { role });
+  return c.json(result);
+});
+router.delete('/files/:id/google/shares/:pid', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const result = await removeShare(c.get('user'), id, permParam(c));
+  await logShare(c, id, { remove: true });
+  return c.json(result);
+});
+router.put('/files/:id/google/link', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const role = (await body(c)).role ?? null;
+  const result = await setLinkAccess(c.get('user'), id, role);
+  await logShare(c, id, { link: role });
+  return c.json(result);
+});
+
+// POST /api/drive/google-sync → { checked, trashed, restored, skipped }  구글에서 지운·되살린 문서를 지금 바로 맞춤 (관리자만, 평소엔 2시간마다 자동)
+router.post('/google-sync', async (c) => {
+  if (c.get('user').role !== 'admin') return c.json({ message: '관리자만 할 수 있어요.' }, 403);
+  return c.json(await pullGoogleChanges());
+});
+
+// POST /api/drive/files/:id/to-google → 201 { file }  워드·엑셀·PPT·CSV 를 구글 문서 사본으로 (같은 폴더, 원본은 그대로)
+router.post('/files/:id/to-google', async (c) => {
+  const user = c.get('user');
+  const file = await convertToGoogle(user, idParam(c.req.param('id')));
+  await drive.logActivity(user.id, 'upload', { folderId: file.folderId, fileId: file.id, detail: { name: file.name, size: 0 } });
+  changed();
+  waitUntil(notifyFileAdded(user, file.folderId, [file]));
+  return c.json({ file }, 201);
+});
+
 // GET /api/drive/files/:id → { file }  (채팅 파일 카드, 보는 사람 권한)
 router.get('/files/:id', async (c) => c.json({ file: await drive.fileCard(c.get('user'), idParam(c.req.param('id'))) }));
 
@@ -186,7 +267,8 @@ router.patch('/files/:id', async (c) => {
   const id = idParam(c.req.param('id'));
   const b = await body(c);
   const folderId = b.folderId === undefined ? undefined : idParam(b.folderId);
-  const { before, after } = await drive.updateFile(user, id, { name: b.name, folderId });
+  const { before, after, storedName } = await drive.updateFile(user, id, { name: b.name, folderId });
+  if (before.name !== after.name && isGoogleStored(storedName)) waitUntil(renameInGoogle(id, after.name));
   if (before.name !== after.name) await drive.logActivity(user.id, 'rename', { fileId: id, folderId: after.folderId, detail: { from: before.name, to: after.name } });
   if (before.folderId !== after.folderId) await drive.logActivity(user.id, 'move', { fileId: id, folderId: after.folderId, detail: { from: before.folderId, to: after.folderId } });
   changed();
@@ -199,6 +281,7 @@ router.delete('/files/:id', async (c) => {
   const id = idParam(c.req.param('id'));
   const file = await drive.trashFile(user, id);
   await drive.logActivity(user.id, 'delete', { fileId: id, folderId: file.folderId, detail: { name: file.name } });
+  if (isGoogleStored(file.storedName)) waitUntil(googleRowsOf(id).then((rows) => trashInGoogle(rows, true))); // 구글 문서면 구글 휴지통으로
   changed();
   return c.json({ ok: true });
 });
@@ -214,9 +297,11 @@ router.post('/trash/:kind/:id/restore', async (c) => {
   if (kind === 'folders') {
     const folder = await drive.restoreFolder(user, id);
     await drive.logActivity(user.id, 'restore', { folderId: id, detail: { name: folder.name } });
+    waitUntil(drive.googleFilesUnder(id, { activeOnly: true }).then((rows) => trashInGoogle(rows, false))); // 구글 휴지통에서도 꺼냄
   } else if (kind === 'files') {
     const file = await drive.restoreFile(user, id);
     await drive.logActivity(user.id, 'restore', { fileId: id, folderId: file.folderId, detail: { name: file.name } });
+    waitUntil(googleRowsOf(id).then((rows) => trashInGoogle(rows, false)));
   } else return c.json({ message: '없는 API 주소예요.' }, 404);
   changed();
   return c.json({ ok: true });
@@ -228,11 +313,13 @@ router.delete('/trash/:kind/:id', async (c) => {
   const id = idParam(c.req.param('id'));
   const kind = c.req.param('kind');
   if (kind === 'folders') {
-    const { folder, fileCount } = await drive.purgeFolder(user, id);
+    const { folder, fileCount, google } = await drive.purgeFolder(user, id);
     await drive.logActivity(user.id, 'purge', { folderId: id, detail: { name: folder.name, fileCount } });
+    waitUntil(deleteInGoogle(google)); // 구글에서도 영구 삭제
   } else if (kind === 'files') {
     const file = await drive.purgeFile(user, id);
     await drive.logActivity(user.id, 'purge', { fileId: id, folderId: file.folderId, detail: { name: file.name } });
+    waitUntil(deleteInGoogle(file.google));
   } else return c.json({ message: '없는 API 주소예요.' }, 404);
   changed();
   return c.json({ ok: true });

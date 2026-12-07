@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Glyph } from '../components/drive/DriveIcon.jsx';
 import ContextMenu from '../components/common/ContextMenu.jsx';
 import Dialog from '../components/common/Dialog.jsx';
 import { SPLIT_DOWN, SPLIT_RIGHT, isSaveKey, isSplitKey } from './shortcuts.js';
@@ -261,8 +262,10 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
                           requestClose(g.id, t.key);
                         }}
                       >
-                        <span className="dot">●</span>
-                        <span className="x">✕</span>
+                        <span className="dot" />
+                        <span className="x">
+                          <Glyph name="close" size={16} />
+                        </span>
                       </button>
                     </div>
                   );
@@ -271,10 +274,10 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
                 {g.active && canSplit && (
                   <>
                     <button type="button" className="tab-bar-button hide-sm" title={`오른쪽으로 나누기 (${SPLIT_RIGHT})`} aria-label="오른쪽으로 나누기" onClick={() => dispatch({ type: 'split', groupId: g.id, side: 'right' })}>
-                      ▥
+                      <Glyph name="splitRight" size={18} />
                     </button>
                     <button type="button" className="tab-bar-button hide-sm" title={`아래로 나누기 (${SPLIT_DOWN})`} aria-label="아래로 나누기" onClick={() => dispatch({ type: 'split', groupId: g.id, side: 'down' })}>
-                      ▤
+                      <Glyph name="splitDown" size={18} />
                     </button>
                   </>
                 )}
@@ -339,7 +342,7 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
               requestClose(menu.groupId, menu.key);
             }}
           >
-            ✕ 닫기
+            <Glyph name="close" size={18} /> 닫기
           </button>
           <button
             type="button"
@@ -352,13 +355,13 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
               dispatch({ type: 'closeOthers', groupId: menu.groupId, key: menu.key });
             }}
           >
-            ✕ 다른 탭 모두 닫기
+            <Glyph name="tabClose" size={18} /> 다른 탭 모두 닫기
           </button>
           {canSplit &&
             [
-              ['right', '▥ 오른쪽에 나란히 열기'],
-              ['down', '▤ 아래에 열기'],
-            ].map(([side, label]) => (
+              ['right', 'splitRight', '오른쪽에 나란히 열기'],
+              ['down', 'splitDown', '아래에 열기'],
+            ].map(([side, icon, label]) => (
               <button
                 key={side}
                 type="button"
@@ -371,7 +374,7 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
                   if (tab) dispatch({ type: 'openToSide', tab, fromGroupId: menu.groupId, side });
                 }}
               >
-                {label}
+                <Glyph name={icon} size={18} /> {label}
               </button>
             ))}
         </ContextMenu>

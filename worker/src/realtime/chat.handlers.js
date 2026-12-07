@@ -60,13 +60,22 @@ export function registerChatHandlers(io, socket) {
     reply(ack, { ok: true, message });
   }
 
+  // 내가 이 방을 messageId 까지 읽음 → 책갈피 이동 후 두 곳에 알린다
+  //   방 사람들: read:update (메시지 옆 "안 읽은 사람 수" 갱신)
+  //   내 모든 탭: room:read (방 목록의 안 읽은 개수 0)
+  // 메시지를 보낼 때도 이걸 부른다. 예전엔 보낼 때 room:read 를 빼먹어서,
+  // 다른 탭에서 답장해도 이 탭의 안 읽은 숫자가 그대로 남았다.
+  async function markMineRead(roomId, messageId) {
+    if (!(await markRead(roomId, user.id, messageId))) return;
+    io.to(roomKey(roomId)).emit('read:update', { roomId, userId: user.id, lastReadMessageId: messageId });
+    io.to(`user:${user.id}`).emit('room:read', { roomId, lastReadMessageId: messageId });
+  }
+
   // 새 메시지를 방에 알리기: 방 전체에 message:new, 보낸 사람 읽음, 다른 참여자에게 알림
   async function announce(roomId, message, ack) {
     io.to(roomKey(roomId)).emit('message:new', message);
     reply(ack, { ok: true, message });
-    if (await markRead(roomId, user.id, message.id)) {
-      io.to(roomKey(roomId)).emit('read:update', { roomId, userId: user.id, lastReadMessageId: message.id });
-    }
+    await markMineRead(roomId, message.id);
     const room = await findRoom(roomId);
     const others = (await listMemberIds(roomId)).filter((uid) => uid !== user.id).map((uid) => `user:${uid}`);
     if (others.length) io.to(others).emit('notify:message', { roomId, roomName: room.name, message });
@@ -96,13 +105,25 @@ export function registerChatHandlers(io, socket) {
       const id = toId(roomId);
       const msgId = toId(messageId);
       if (!id || !msgId) return;
-      if (await markRead(id, user.id, msgId)) {
-        io.to(roomKey(id)).emit('read:update', { roomId: id, userId: user.id, lastReadMessageId: msgId });
-        io.to(`user:${user.id}`).emit('room:read', { roomId: id, lastReadMessageId: msgId });
-      }
+      await markMineRead(id, msgId);
     } catch (err) {
       console.error(err);
     }
+  });
+
+  // 입력 중 표시: 화면이 글을 쓰는 동안 최대 2초에 한 번 typing:true, 다 지우거나 보내면 typing:false 를 보낸다.
+  // DB 에 남기지 않고 지금 그 방을 열어 둔 사람들에게만 흘려보낸다 (자주 오는 이벤트라 DB 조회도 하지 않음).
+  // 대신 room:join 으로 들어간 방(= 참여 확인을 마친 방)에서만 받는다 → 참여하지 않은 방에 "입력 중"을 띄울 수 없음.
+  // 받는 쪽은 4초 동안 다음 신호가 없으면 스스로 지운다 (typing:false 를 못 받고 탭이 닫혀도 남지 않게).
+  // 나 자신(내 다른 탭 포함)에게도 가지만 화면이 내 id 는 거른다.
+  socket.on('typing', ({ roomId, typing } = {}) => {
+    const id = toId(roomId);
+    if (!id || !socket.inRoom(roomKey(id))) return;
+    io.to(roomKey(id)).emit('typing:update', {
+      roomId: id,
+      user: { id: user.id, nickname: user.nickname },
+      typing: Boolean(typing),
+    });
   });
 
   // 방 화면을 닫을 때 (참여는 유지, 실시간 수신만 멈춤)
@@ -125,10 +146,8 @@ export function registerChatHandlers(io, socket) {
       io.to(roomKey(id)).emit('message:new', message);
       reply(ack, { ok: true, message });
 
-      // 보낸 사람은 자기 메시지를 읽은 것
-      if (await markRead(id, user.id, message.id)) {
-        io.to(roomKey(id)).emit('read:update', { roomId: id, userId: user.id, lastReadMessageId: message.id });
-      }
+      // 보낸 사람은 자기 메시지를 읽은 것 (내 다른 탭의 안 읽은 숫자도 0으로)
+      await markMineRead(id, message.id);
       // 다른 참여자들에게 알림 (방 화면을 안 보고 있어도 받도록 user:N 그룹으로)
       const room = await findRoom(id);
       const others = (await listMemberIds(id)).filter((uid) => uid !== user.id).map((uid) => `user:${uid}`);

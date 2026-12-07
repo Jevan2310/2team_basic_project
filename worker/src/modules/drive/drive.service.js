@@ -3,6 +3,7 @@ import path from 'node:path';
 import { pool, withLock, batch, NOW } from '../../lib/db.js';
 import { getEnv } from '../../env.js';
 import { DriveError } from './errors.js';
+import { GOOGLE_EXTS, isGoogleStored, stripGoogleExt } from './googleKinds.js';
 import {
   assertCan,
   assertCanRoot,
@@ -52,7 +53,10 @@ export function cleanFileName(name) {
 // 올린 파일의 원래 이름 정리: 경로 문자(/ \)·제어 문자는 _ 로 바꾸고, 비면 "이름 없음" (맥에서는 \ 가 든 이름도 있어서 거절 대신 바꿈)
 export function uploadName(original) {
   const replaced = path.basename(String(original ?? '')).replace(/[/\\\u0000-\u001f]/g, '_').trim().slice(0, 255);
-  return cleanFileName(replaced.replace(/[. ]+$/, '') ? replaced : '이름 없음');
+  const name = cleanFileName(replaced.replace(/[. ]+$/, '') ? replaced : '이름 없음');
+  // .gdoc·.gsheet·.gslides 는 "구글 문서 파일" 표시라서 올린 파일에는 못 씀 (열 때 구글 편집기로 가려고 하므로)
+  if (GOOGLE_EXTS.has(path.extname(name).slice(1).toLowerCase())) throw new DriveError(400, '.gdoc·.gsheet·.gslides 이름으로는 올릴 수 없어요. 구글 문서는 "새 파일"에서 만들어 주세요.');
+  return name;
 }
 
 const cleanFolderName = (name) => cleanName(String(name ?? '').normalize('NFC'), 100);
@@ -69,7 +73,7 @@ async function loadFolders(db = pool) {
 }
 
 // 폴더 + 권한을 한 번에 (요청 하나에 쿼리 2번)
-async function loadContext(db = pool) {
+export async function loadContext(db = pool) {
   const [folders, perms] = await Promise.all([loadFolders(db), loadPermissions(db)]);
   return { folders, perms };
 }
@@ -107,6 +111,9 @@ function subtree(map, rootId) {
 
 const byName = (a, b) => a.name.localeCompare(b.name, 'ko');
 
+// 이 폴더가 (위 폴더째) 휴지통에 들어가 있는지 (구글 → TeamTalk 맞추기 googleFiles.js 에서 씀)
+export const folderHidden = (ctx, folderId) => isHidden(ctx.folders, folderId);
+
 // 이 사람에게 보이는 폴더인가: 휴지통 아님 + 보기 이상 권한
 const canSee = (user, ctx, id) => !isHidden(ctx.folders, id) && rankIn(user, id, ctx.folders, ctx.perms) > 0;
 
@@ -121,13 +128,16 @@ function shownParent(user, ctx, folder) {
   return folder.parentId !== null && canSee(user, ctx, folder.parentId) ? folder.parentId : null;
 }
 
+// 🔒 = 위 폴더 권한을 끊은 폴더. 맨 위 폴더는 이어받을 위 폴더가 없어서 끊어도 차이가 없으니 표시하지 않음
+const isLocked = (f) => !f.inherit && f.parentId !== null;
+
 function folderView(user, ctx, f) {
   return {
     id: f.id,
     parentId: shownParent(user, ctx, f),
     name: f.name,
     updatedAt: f.updatedAt,
-    locked: !f.inherit, // 🔒 위 폴더 권한을 이어받지 않음
+    locked: isLocked(f), // 🔒 위 폴더 권한을 이어받지 않음
     level: levelName(rankIn(user, f.id, ctx.folders, ctx.perms)), // view / edit / manage
   };
 }
@@ -200,7 +210,7 @@ export async function getContents(user, folderId) {
     [folderId],
   );
   return {
-    folder: { id: folderId, name: folder.name, parentId: shownParent(user, ctx, folder), locked: !folder.inherit },
+    folder: { id: folderId, name: folder.name, parentId: shownParent(user, ctx, folder), locked: isLocked(folder) },
     path,
     folders,
     files: rows.map(toFile),
@@ -249,6 +259,21 @@ export async function updateFolder(user, id, { name, parentId }) {
     await conn.query('UPDATE folders SET name = ?, parent_id = ? WHERE id = ?', [nextName, nextParent, id]);
     return { before: { name: folder.name, parentId: folder.parentId }, after: { id, name: nextName, parentId: nextParent } };
   });
+}
+
+// 이 폴더(아래 폴더 포함)에 든 구글 문서 파일 → [{ fileId, googleId, ownerId }] (휴지통·복원을 구글에도 맞추려고)
+// activeOnly: 파일 자체를 따로 휴지통에 넣은 것은 뺌 (폴더 복원 때 그 파일은 휴지통에 그대로 있어야 해서)
+export async function googleFilesUnder(folderId, { activeOnly = false } = {}) {
+  const ctx = await loadContext();
+  const ids = subtree(ctx.folders, folderId).map((t) => t.id);
+  const [rows] = await pool.query(
+    `SELECT g.file_id AS fileId, g.google_id AS googleId, g.owner_id AS ownerId, fi.folder_id AS folderId
+       FROM google_files g JOIN files fi ON fi.id = g.file_id
+      WHERE fi.folder_id IN (?) ${activeOnly ? 'AND fi.deleted_at IS NULL' : ''}`,
+    [ids],
+  );
+  // 복원 때: 따로 휴지통에 넣은 하위 폴더 안의 문서는 빼야 함 (그 폴더는 여전히 휴지통이라 구글에서도 휴지통에 있어야)
+  return activeOnly ? rows.filter((r) => !isHidden(ctx.folders, r.folderId)) : rows;
 }
 
 // 휴지통으로 (이 폴더만 표시 → 아래 폴더·파일은 같이 숨겨지고, 복원하면 같이 돌아옴): 편집 권한
@@ -375,11 +400,21 @@ export async function saveUploadedFiles(user, folderId, uploaded) {
 // 이름 바꾸기·옮기기: 지금 폴더에 편집 권한, 옮길 폴더에도 편집 권한
 export async function updateFile(user, id, { name, folderId }) {
   const file = await findFile(user, id, 'edit');
-  const nextName = name === undefined ? file.name : cleanFileName(name);
+  let nextName = name === undefined ? file.name : cleanFileName(name);
+  // 구글 문서는 끝(.gdoc 등)을 그대로 두고 앞 이름만 바꿈 / 보통 파일은 구글 문서 끝으로 바꿀 수 없음
+  const extOf = (n) => path.extname(n).slice(1).toLowerCase();
+  if (isGoogleStored(file.storedName)) {
+    const ext = extOf(file.name);
+    const base = stripGoogleExt(nextName).trim();
+    if (!base) throw new DriveError(400, '이름을 입력해 주세요.');
+    nextName = cleanFileName(`${base}.${ext}`);
+  } else if (GOOGLE_EXTS.has(extOf(nextName))) {
+    throw new DriveError(400, '.gdoc·.gsheet·.gslides 이름은 구글 문서에만 쓸 수 있어요.');
+  }
   const nextFolder = folderId === undefined ? file.folderId : folderId;
   if (nextFolder !== file.folderId) await assertCanUpload(user, nextFolder);
   await pool.query('UPDATE files SET original_name = ?, folder_id = ? WHERE id = ?', [nextName, nextFolder, id]);
-  return { before: { name: file.name, folderId: file.folderId }, after: { id, name: nextName, folderId: nextFolder } };
+  return { before: { name: file.name, folderId: file.folderId }, after: { id, name: nextName, folderId: nextFolder }, storedName: file.storedName };
 }
 
 export async function trashFile(user, id) {
@@ -469,27 +504,32 @@ export async function purgeFolder(user, id) {
     const maxDepth = Math.max(...tree.map((t) => t.depth));
     const steps = [
       ['SELECT stored_name AS storedName FROM files WHERE folder_id IN (?)', [ids]],
+      [
+        'SELECT g.file_id AS fileId, g.google_id AS googleId, g.owner_id AS ownerId FROM google_files g JOIN files fi ON fi.id = g.file_id WHERE fi.folder_id IN (?)',
+        [ids],
+      ],
       ['DELETE FROM files WHERE folder_id IN (?)', [ids]],
     ];
     for (let depth = maxDepth; depth >= 0; depth--) {
       steps.push(['DELETE FROM folders WHERE id IN (?)', [tree.filter((t) => t.depth === depth).map((t) => t.id)]]);
     }
-    const [files] = await batch(steps);
-    return { folder, storedNames: files.results.map((f) => f.storedName) };
+    const [files, google] = await batch(steps);
+    return { folder, storedNames: files.results.map((f) => f.storedName), google: google.results };
   });
-  await removeStored(result.storedNames); // DB 반영이 끝난 뒤에 R2 파일 삭제
-  return { folder: result.folder, fileCount: result.storedNames.length };
+  await removeStored(result.storedNames.filter((n) => !isGoogleStored(n))); // DB 반영이 끝난 뒤에 R2 파일 삭제 (구글 문서는 R2 에 없음)
+  return { folder: result.folder, fileCount: result.storedNames.length, google: result.google };
 }
 
 export async function purgeFile(user, id) {
   const row = await findFileRow(id);
   if (!row?.deletedAt) throw new DriveError(404, '휴지통에 없는 파일이에요.');
   requireInTrash(user, await loadContext(), row.folderId, 'manage');
+  const [[google]] = await pool.query('SELECT google_id AS googleId, owner_id AS ownerId FROM google_files WHERE file_id = ?', [id]); // 지우면 같이 사라져서 먼저
   // 지우면서 그 순간의 저장 이름을 돌려받음 (그 사이 편집기가 저장했어도 새 이름으로 지움)
   const [gone] = await pool.query('DELETE FROM files WHERE id = ? AND deleted_at IS NOT NULL RETURNING stored_name AS storedName', [id]);
   if (!gone.length) throw new DriveError(404, '휴지통에 없는 파일이에요.');
-  await removeStored([gone[0].storedName]); // DB 반영이 끝난 뒤에 R2 파일 삭제
-  return toFile(row);
+  if (!isGoogleStored(gone[0].storedName)) await removeStored([gone[0].storedName]); // DB 반영이 끝난 뒤에 R2 파일 삭제 (구글 문서는 R2 에 없음)
+  return { ...toFile(row), google: google ? [{ fileId: id, ...google }] : [] };
 }
 
 // ── 권한 설정 (관리 권한) ──

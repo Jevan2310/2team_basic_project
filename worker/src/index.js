@@ -12,6 +12,7 @@ import calendarRoutes from './modules/calendar/calendar.routes.js';
 import googleRoutes from './modules/google/google.routes.js';
 import botRoutes from './modules/bot/bot.routes.js';
 import { REALTIME_NAME } from './realtime/io.js';
+import { pullGoogleChanges } from './modules/drive/googleFiles.js';
 export { Realtime } from './realtime/Realtime.js';
 
 // TeamTalk Worker 입구: /api/* 는 Hono 라우터, /ws 는 실시간(Durable Object), /uploads/* 는 R2 의 사진, 나머지는 화면(정적 파일)
@@ -56,4 +57,15 @@ app.onError((err, c) => {
   return c.json({ message: '서버 오류가 났어요.' }, 500);
 });
 
-export default app;
+// 예약 실행 (wrangler.jsonc triggers.crons, 2시간마다): 구글에서 지우거나 되살린 구글 문서를 TeamTalk 드라이브에 맞춤
+export default {
+  fetch: app.fetch,
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(
+      runWith({ env, ctx }, async () => {
+        const result = await pullGoogleChanges();
+        if (result.trashed || result.restored || result.skipped) console.log('[google pull]', JSON.stringify(result));
+      }),
+    );
+  },
+};

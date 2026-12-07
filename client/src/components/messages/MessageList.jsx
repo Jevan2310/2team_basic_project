@@ -88,6 +88,33 @@ export default function MessageList({ messages, newAfterId, hasMore, loadingOlde
     prev.current = { ...p, firstId: first.id, lastId: last.id, scrollHeight: box.scrollHeight };
   }, [messages, myId]);
 
+  // 늦게 커지는 메시지·작아지는 목록 칸 대비: 파일·폴더·업무 카드는 내용을 따로 불러와서, 위에서 맨 아래로 내린 "뒤에" 높이가 늘어난다.
+  // 그러면 맨 아래 카드가 잘린 채로 멈춰 있었다 → 메시지 높이가 바뀌는 걸 지켜보다가,
+  // 맨 아래를 보고 있던 중이면 늘어난 만큼 다시 맨 아래로 맞춘다 (위쪽 대화를 읽는 중이면 건드리지 않음).
+  const resizeRef = useRef(null);
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (prev.current.nearBottom) box.scrollTop = box.scrollHeight;
+      prev.current.scrollHeight = box.scrollHeight;
+    });
+    // 목록 칸 자체가 작아질 때도 같다 (아래에 "입력 중"·안내 줄이 생기거나 창 크기가 바뀜)
+    observer.observe(box);
+    resizeRef.current = observer;
+    return () => {
+      observer.disconnect();
+      resizeRef.current = null;
+    };
+  }, []);
+  // 메시지가 늘 때마다 새로 생긴 줄도 지켜보게 (이미 보고 있는 줄을 다시 넣어도 괜찮음)
+  useEffect(() => {
+    const box = boxRef.current;
+    const observer = resizeRef.current;
+    if (!box || !observer) return;
+    for (const row of box.children) observer.observe(row);
+  }, [messages]);
+
   const onScroll = () => {
     const box = boxRef.current;
     prev.current.nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;

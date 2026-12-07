@@ -5,6 +5,8 @@ import GoogleConnect from '../google/GoogleConnect.jsx';
 import { useGoogleEvents, CONNECT_RESULT } from '../google/googleCalendar.js';
 import EventDialog from '../calendar/EventDialog.jsx';
 import DayDialog from '../calendar/DayDialog.jsx';
+import { useHolidays } from '../calendar/holidays.js';
+import KindFilter from '../calendar/KindFilter.jsx';
 import EventDetail from '../calendar/EventDetail.jsx';
 import Icon from '../calendar/Icon.jsx';
 import { useMyEvents, spreadByDay } from '../calendar/useCalendar.js';
@@ -249,6 +251,24 @@ const toMineItem = (e) => ({
   event: e,
 });
 const itemColor = (e) => e.color ?? EVENT_KINDS[e.kind].color;
+const toHolidayItem = ([date, name]) => ({ id: `h${date}`, date, time: '종일', title: name, kind: 'holiday' });
+
+// 일정 추가(+) 왼쪽 버튼의 말풍선에서 종류별로 보이기·숨기기 (이 브라우저에 기억, 저장소가 막혀 있으면 이번만)
+const HIDDEN_KEY = 'teamtalk.calHidden';
+const readHidden = () => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]'));
+  } catch {
+    return new Set();
+  }
+};
+const saveHidden = (set) => {
+  try {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify([...set]));
+  } catch {
+    // 저장 못 해도 이번에는 적용됨
+  }
+};
 
 export function CalendarPage({ toast }) {
   const { state } = useDemo();
@@ -277,6 +297,19 @@ export function CalendarPage({ toast }) {
   const mineMonth = useMyEvents(monthFrom, monthTo);
   const mineSoon = useMyEvents(t, soonTo);
   const loadError = month.error ? `Google 일정: ${month.error}` : (mineMonth.error ?? soon.error);
+  const holidays = useHolidays();
+  const [hidden, setHidden] = useState(readHidden);
+  const shown = (e) => !hidden.has(e.kind);
+  const toggleKind = (k) =>
+    setHidden((prev) => {
+      const next = new Set(prev);
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+      saveHidden(next);
+      return next;
+    });
+  const holidayOf = (key) => (hidden.has('holiday') ? null : holidays.get(key));
+  const holidayItems = [...holidays].map(toHolidayItem);
 
   const [dayOpen, setDayOpen] = useState(null); // 'YYYY-MM-DD'
   const [editor, setEditor] = useState(null); // { event } 수정 | { date } 추가
@@ -292,7 +325,12 @@ export function CalendarPage({ toast }) {
     ],
     [state.events, state.bookings],
   );
-  const all = [...spreadByDay(mineMonth.events, monthFrom, monthTo).map(toMineItem), ...demoItems, ...month.events.map(toGoogleItem)];
+  const all = [
+    ...spreadByDay(mineMonth.events, monthFrom, monthTo).map(toMineItem),
+    ...demoItems,
+    ...month.events.map(toGoogleItem),
+    ...holidayItems.filter((e) => e.date >= monthFrom && e.date <= monthTo),
+  ].filter(shown);
   // 같은 날 안에서: 종일 먼저, 그다음 시각 순
   const order = (a, b) => (a.time === '종일' ? -1 : 0) - (b.time === '종일' ? -1 : 0) || a.time.localeCompare(b.time);
   const byDay = (key) => all.filter((e) => e.date === key).sort(order);
@@ -307,7 +345,10 @@ export function CalendarPage({ toast }) {
     // 여러 날 휴가는 시작하는 날(이미 시작했으면 오늘)에만 한 번
     ...demoItems.filter((e) => e.date >= t && e.date <= soonTo && (e.first !== false || e.date === t)),
     ...soon.events.map(toGoogleItem),
-  ].sort((a, b) => a.date.localeCompare(b.date) || order(a, b));
+    ...holidayItems.filter((e) => e.date >= t && e.date <= soonTo),
+  ]
+    .filter(shown)
+    .sort((a, b) => a.date.localeCompare(b.date) || order(a, b));
 
   // 내 일정 → 수정 창, 남이 공유한 일정 → 보기 창
   const openEvent = (e, ev) => {
@@ -363,15 +404,16 @@ export function CalendarPage({ toast }) {
             ))}
             {Array.from({ length: days }, (_, i) => {
               const key = keyOf(i + 1);
-              const evs = byDay(key);
+              const evs = byDay(key).filter((e) => e.kind !== 'holiday'); // 공휴일은 날짜 옆 빨간 글씨로
               const dow = (first + i) % 7;
+              const holiday = holidayOf(key);
               return (
                 <div
                   key={key}
                   role="button"
                   tabIndex={0}
-                  aria-label={`${dateLabel(key)} 열기`}
-                  className={`tt-cal-cell clickable ${key === t ? 'today' : ''} ${dow === 0 ? 'sun' : dow === 6 ? 'sat' : ''} ${first + i >= lastRowStart ? 'last' : ''}`}
+                  aria-label={`${dateLabel(key)}${holiday ? ` ${holiday}` : ''} 열기`}
+                  className={`tt-cal-cell clickable ${key === t ? 'today' : ''} ${dow === 0 || holiday ? 'sun' : dow === 6 ? 'sat' : ''} ${first + i >= lastRowStart ? 'last' : ''}`}
                   onClick={() => setDayOpen(key)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
@@ -380,7 +422,14 @@ export function CalendarPage({ toast }) {
                     }
                   }}
                 >
-                  <span className="tt-cal-day">{i + 1}</span>
+                  <span className="tt-cal-dayline">
+                    <span className="tt-cal-day">{i + 1}</span>
+                    {holiday && (
+                      <span className="tt-cal-holiday" title={holiday}>
+                        {holiday}
+                      </span>
+                    )}
+                  </span>
                   {evs.slice(0, 4).map((e) => (
                     <EventChip key={e.id} e={e} className="tt-cal-ev" onOpen={openEvent} />
                   ))}
@@ -393,13 +442,16 @@ export function CalendarPage({ toast }) {
             ))}
           </div>
         <div className="tt-cal-bottom">
-          <div className="tt-cal-legend">
-            {Object.entries(EVENT_KINDS).map(([k, v]) => (
-              <span key={k}>
-                <i style={{ background: v.color }} /> {v.label}
-              </span>
-            ))}
-          </div>
+          <KindFilter
+            kinds={Object.entries(EVENT_KINDS)}
+            hidden={hidden}
+            onToggle={toggleKind}
+            onShowAll={() => {
+              const none = new Set();
+              saveHidden(none);
+              setHidden(none);
+            }}
+          />
           {/* 일정 추가: 달력 바로 아래 줄 오른쪽 동그란 버튼 (날짜 칸을 가리지 않게) */}
           <button type="button" className="tt-fab" onClick={() => setEditor({ date: t })} aria-label="일정 추가" title="일정 추가">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
@@ -497,7 +549,7 @@ function shareSummary(ev) {
 function dayLabel(e) {
   if (e.kind === 'mine') return shareSummary(e.event);
   if (e.kind === 'shared') return `${sharedLabel(e.event.visibility)}${e.event.owner.department ? ` · ${e.event.owner.department}` : ''}`;
-  return `${EVENT_KINDS[e.kind].label}${e.kind === 'google' ? '' : ' (시연)'}`;
+  return `${EVENT_KINDS[e.kind].label}${e.kind === 'google' || e.kind === 'holiday' ? '' : ' (시연)'}`;
 }
 
 // 달력 칸 안의 일정 한 줄. 내 일정은 누르면 수정 창, 구글 일정은 구글 캘린더에서 열림

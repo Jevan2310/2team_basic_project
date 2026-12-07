@@ -10,10 +10,14 @@ const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 
-// 허락받을 범위: 내 구글 이메일(누구 계정인지 보여 주기) + 캘린더 일정 보기·추가
+// 허락받을 범위: 내 구글 이메일(누구 계정인지 보여 주기) + 캘린더 일정 보기·추가 + TeamTalk 이 만든 구글 문서만
 // (calendar.events 는 일정만. 캘린더 자체를 지우거나 공유 설정을 바꾸는 권한은 받지 않는다)
+// (drive.file 은 "이 앱이 만든 파일만". 사용자의 다른 구글 드라이브 파일은 보지도 못한다)
+// 허락 화면에서 사용자가 둘 중 하나만 체크할 수 있다 → 받은 범위(scope)를 저장해 두고 기능마다 확인
 export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
-const SCOPES = ['openid', 'email', CALENDAR_SCOPE];
+export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const SCOPES = ['openid', 'email', CALENDAR_SCOPE, DRIVE_SCOPE];
+export const hasScope = (scopeText, scope) => String(scopeText ?? '').split(' ').includes(scope);
 
 export const isConfigured = () => Boolean(config.google.clientId && config.google.clientSecret);
 
@@ -21,7 +25,7 @@ export const isConfigured = () => Boolean(config.google.clientId && config.googl
 export function googleError(status, message, code) {
   return Object.assign(new Error(message), { status, code });
 }
-export const reconnectError = () => googleError(409, '구글 연결이 끊겼어요. 캘린더 화면에서 다시 연결해 주세요.', 'google_reconnect');
+export const reconnectError = () => googleError(409, '구글 연결이 끊겼거나 권한이 모자라요. 구글 계정을 다시 연결해 주세요.', 'google_reconnect');
 
 // 허락 화면 주소. state: 누가 시작했는지 (돌아왔을 때 그 사람에게 저장하려고, 서버가 서명한 값)
 // redirectUri: 구글이 돌려보낼 주소 (google.routes.js 가 정함). 콘솔의 "승인된 리디렉션 URI"와 글자 하나까지 같아야 함

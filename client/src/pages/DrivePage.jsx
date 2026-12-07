@@ -3,20 +3,24 @@ import { syncPending } from '../bot/botIndex.js';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { socket } from '../lib/socket.js';
-import { driveApi, downloadFile, fileIcon, rankOf, uploadToFolder } from '../lib/drive.js';
+import { driveApi, downloadFile, rankOf, uploadToFolder } from '../lib/drive.js';
 import Explorer from '../components/drive/Explorer.jsx';
 import TrashView from '../components/drive/TrashView.jsx';
 import NameDialog from '../components/drive/NameDialog.jsx';
 import NewFileDialog from '../components/drive/NewFileDialog.jsx';
-import { makeBlankFile } from '../lib/newFile.js';
+import { makeBlankFile, NEW_FILE_KINDS } from '../lib/newFile.js';
+import { api } from '../lib/api.js';
+import { DRIVE_CONNECT_RESULT, refreshGoogleStatus } from '../google/googleCalendar.js';
 import MoveDialog from '../components/drive/MoveDialog.jsx';
 import ContextMenu from '../components/common/ContextMenu.jsx';
 import Dialog from '../components/common/Dialog.jsx';
 import PermissionDialog from '../components/drive/PermissionDialog.jsx';
 import EditorArea, { DRAG_FILE } from '../editors/EditorArea.jsx';
+import { FileIcon, Glyph } from '../components/drive/DriveIcon.jsx';
+import { displayName } from '../lib/fileKind.js';
 import FileViewer from '../editors/FileViewer.jsx';
 import { TRASH_TAB, fileTab, useEditorLayout } from '../editors/useEditorLayout.js';
-import { ALT, MOD, SAVE, SPLIT_DOWN, SPLIT_RIGHT } from '../editors/shortcuts.js';
+import { MOD, SAVE, SPLIT_DOWN, SPLIT_RIGHT } from '../editors/shortcuts.js';
 
 // 공유 드라이브 (VS Code 처럼): 왼쪽 = 폴더·파일 탐색기, 가운데 = 연 파일 (탭, 나란히 나누기)
 // 주소: /drive (맨 위) · /drive/:folderId (고른 폴더) · ?file=ID (그 파일 열기) · /drive/trash (휴지통 탭 열기)
@@ -56,6 +60,11 @@ export default function DrivePage({ trash = false }) {
   const [sidebarWidth, setSidebarWidth] = useState(() => readJson(`drive.sidebar.${uid}`, 280));
   const [reloadKey, setReloadKey] = useState(0);
   const [notice, setNotice] = useState('');
+  const [newMenu, setNewMenu] = useState(null); // 탐색기 위 ＋ 메뉴 자리 { kind: 'new', x, y, … }
+  const openHeaderMenu = (e, kind) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setNewMenu({ kind, x: r.right, y: r.bottom + 4, aboveY: r.top - 4, alignRight: true });
+  };
   const [dirtyKeys, setDirtyKeys] = useState(() => new Set()); // 저장 안 한 탭 key ('f12' …)
   const [menu, setMenu] = useState(null); // { anchor, item }
   const [dialog, setDialog] = useState(null);
@@ -115,6 +124,22 @@ export default function DrivePage({ trash = false }) {
   const tabFolderIds = layout.groups.flatMap((g) => g.tabs.filter((t) => t.kind === 'file').map((t) => t.folderId));
   // ?file=ID 로 왔으면 그 폴더가 접혀 있어도 내용을 받아야 파일을 찾을 수 있음
   const wantFile = Number(searchParams.get('file')) || null;
+
+  // 구글 허락 화면에서 돌아왔을 때 (?google=connected 등): 결과를 알리고 연결 상태를 새로 받음 (?file= 은 남겨 파일이 열리게)
+  const googleResult = searchParams.get('google');
+  useEffect(() => {
+    if (!googleResult) return;
+    queueMicrotask(() => setNotice(DRIVE_CONNECT_RESULT[googleResult] ?? DRIVE_CONNECT_RESULT.error));
+    refreshGoogleStatus(token);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('google');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [googleResult, token, setSearchParams]);
   const wantFolder = wantFile && selectedFolderId ? [selectedFolderId] : [];
   const neededKey = [...new Set([...(tree ?? []).filter((f) => isOpen(f.id)).map((f) => f.id), ...tabFolderIds, ...wantFolder])]
     .sort((a, b) => a - b)
@@ -237,9 +262,11 @@ export default function DrivePage({ trash = false }) {
   const createFile = async (folderId, kind, name) => {
     if (!canUploadTo(folderId)) return '이 폴더에 파일을 만들 권한이 없어요 (편집 권한 필요).';
     try {
-      const blank = await makeBlankFile(kind, name);
-      const result = await uploadToFolder(folderId, [blank], token);
-      const made = result.files?.[0];
+      const googleKind = NEW_FILE_KINDS.find((k) => k.key === kind)?.google;
+      // 구글 문서는 서버가 구글에 만들고 폴더에 넣음 / 나머지는 빈 파일을 브라우저에서 만들어 올리기
+      const made = googleKind
+        ? (await api(`/drive/folders/${folderId}/google`, { method: 'POST', token, body: { kind: googleKind, name } })).file
+        : (await uploadToFolder(folderId, [await makeBlankFile(kind, name)], token)).files?.[0];
       if (!made) return '파일을 만들지 못했어요.';
       setOpen(folderId, true);
       reload();
@@ -302,11 +329,11 @@ export default function DrivePage({ trash = false }) {
 
   // ── 탭 내용 ──
   const tabInfo = (tab) => {
-    if (tab.kind === 'trash') return { label: '휴지통', icon: '🗑️' };
+    if (tab.kind === 'trash') return { label: '휴지통', icon: <Glyph name="trash" size={14} /> };
     const data = folderData.get(tab.folderId);
     const file = data?.files?.find((f) => f.id === tab.fileId);
     const name = file?.name ?? tab.name;
-    return { label: name, icon: fileIcon(name), title: `${pathName(tab.folderId)} › ${name}`, missing: Boolean(data && !file) };
+    return { label: displayName(name), icon: <FileIcon name={name} size={14} />, title: `${pathName(tab.folderId)} › ${name}`, missing: Boolean(data && !file) };
   };
   const renderTab = (tab, { focused, visible, onDirtyChange }) => {
     if (tab.kind === 'trash') {
@@ -335,7 +362,12 @@ export default function DrivePage({ trash = false }) {
       );
     }
     const canEdit = found ? rankOf(data.myLevel) >= 2 : dirtyTab; // 모를 때: 고치던 중이면 편집 상태 유지
-    return <FileViewer key={file.id} file={file} canEdit={canEdit} token={token} focused={focused} visible={visible} onDirtyChange={onDirtyChange} gone={Boolean(data && !found)} />;
+    // onOpenFile: 편집기에서 새 파일을 만들었을 때 (예: 워드 → 구글 문서 사본) 목록을 새로 받고 그 파일을 탭으로
+    const onOpenFile = (made) => {
+      reload();
+      openFile(made);
+    };
+    return <FileViewer key={file.id} file={file} canEdit={canEdit} token={token} focused={focused} visible={visible} onDirtyChange={onDirtyChange} gone={Boolean(data && !found)} onOpenFile={onOpenFile} />;
   };
 
   // ── 왼쪽 칸 너비 조절 ──
@@ -359,59 +391,54 @@ export default function DrivePage({ trash = false }) {
   const canNewFolder = selectedFolderId === null ? canCreateRoot : folderRank(selectedFolderId) >= 2;
   const lostFolder = Boolean(tree && selectedFolderId && !selectedFolder); // 주소의 폴더가 없거나 볼 수 없음
 
+  // 연 파일이 없을 때: 회색 바탕에 흐린 아이콘 + 단축키 몇 개 (VS Code 빈 편집기처럼, Keys 는 파일 맨 아래)
   const emptyHint = (
     <div className="welcome">
-      <div className="welcome-icon" aria-hidden="true">📂</div>
-      <p><strong>왼쪽에서 파일을 고르면 여기에서 열려요</strong></p>
-      <ul className="muted">
-        <li>{MOD} 또는 {ALT} 누른 채 파일 클릭 → 오른쪽에 나란히</li>
-        <li>탭 바의 ▥ 또는 {SPLIT_RIGHT} 으로 오른쪽 나누기, ▤ 또는 {SPLIT_DOWN} 으로 아래로 나누기 (최대 6칸)</li>
-        <li>탭이나 파일을 칸의 위·아래·왼쪽·오른쪽 끝으로 끌면 그쪽에 새 칸</li>
-        <li>칸 사이 경계선을 끌면 크기 조절</li>
-        <li>컴퓨터의 파일을 왼쪽 폴더에 끌어다 놓으면 올리기</li>
-        <li>{SAVE} → 저장</li>
-      </ul>
+      <FileIcon name="빈 파일" size={56} />
+      <p className="welcome-title">파일을 고르면 여기에서 열려요</p>
+      <dl className="welcome-shortcuts">
+        <dt>오른쪽에 나란히 열기</dt>
+        <dd>
+          <Keys k={`${MOD} + 클릭`} />
+        </dd>
+        <dt>오른쪽으로 나누기</dt>
+        <dd>
+          <Keys k={SPLIT_RIGHT} />
+        </dd>
+        <dt>아래로 나누기</dt>
+        <dd>
+          <Keys k={SPLIT_DOWN} />
+        </dd>
+        <dt>저장</dt>
+        <dd>
+          <Keys k={SAVE} />
+        </dd>
+      </dl>
+      <p className="welcome-tip">탭이나 파일을 칸 끝으로 끌면 새 칸 · 컴퓨터 파일을 폴더에 끌어 놓으면 올리기</p>
     </div>
   );
 
   return (
-    <div className={`drive-layout ${drawer || !hasTabs ? 'show-explorer' : ''}`}>
+    // 좁은 화면: 연 파일이 없으면 탐색기가 화면 전체(show-explorer), 파일을 연 채 ☰ 로 열면 왼쪽 서랍(drawer-open, 바깥을 누르면 닫힘)
+    <div className={`drive-layout ${!hasTabs ? 'show-explorer' : ''} ${drawer && hasTabs ? 'drawer-open' : ''}`}>
+      {drawer && hasTabs && <div className="drive-drawer-backdrop" onClick={() => setDrawer(false)} aria-hidden="true" />}
       <aside className="drive-sidebar" style={{ width: sidebarWidth }} aria-label="탐색기">
         <div className="explorer-header">
-          <span className="explorer-title">드라이브</span>
+          {/* 제목을 누르면 맨 위로 (폴더 선택 해제 → 관리자는 맨 위에 새 폴더) */}
+          <button type="button" className={`explorer-title ${selectedFolderId === null ? 'active' : ''}`} onClick={() => navigate('/drive')} title="맨 위로 (폴더 선택 해제)">
+            드라이브
+          </button>
           <div className="explorer-actions">
-            <button
-              type="button"
-              disabled={!canNewFolder}
-              title={canNewFolder ? `새 폴더 (${selectedFolder?.name ?? '맨 위'})` : '여기에 폴더를 만들 권한이 없어요'}
-              aria-label="새 폴더"
-              onClick={() => setDialog({ type: 'newFolder', parentId: selectedFolderId })}
-            >
-              ＋📁
+            {/* ＋ 하나 → 새 폴더 · 새 파일 · 파일 올리기 (지금 고른 폴더에) */}
+            <button type="button" title="새로 만들기" aria-label="새로 만들기" aria-haspopup="menu" onClick={(e) => openHeaderMenu(e, 'new')}>
+              <Glyph name="add" size={20} />
             </button>
-            <button
-              type="button"
-              disabled={!canUploadTo(selectedFolderId)}
-              title={canUploadTo(selectedFolderId) ? `새 파일 (${selectedFolder.name})` : '파일을 만들 폴더를 고르세요 (편집 권한 필요)'}
-              aria-label="새 파일"
-              onClick={() => setDialog({ type: 'newFile', folderId: selectedFolderId })}
-            >
-              ＋📄
+            <button type="button" title="새로 고침" aria-label="새로 고침" onClick={reload}>
+              <Glyph name="refresh" size={19} />
             </button>
-            <button
-              type="button"
-              disabled={!canUploadTo(selectedFolderId) || Boolean(upload)}
-              title={canUploadTo(selectedFolderId) ? `올리기 (${selectedFolder.name})` : '올릴 폴더를 고르세요 (편집 권한 필요)'}
-              aria-label="파일 올리기"
-              onClick={() => pickUpload(selectedFolderId)}
-            >
-              ⬆
+            <button type="button" title="모두 접기" aria-label="모두 접기" onClick={() => setToggled(new Map((tree ?? []).map((f) => [f.id, false])))}>
+              <Glyph name="collapse" size={19} />
             </button>
-            <button type="button" title="새로 고침" aria-label="새로 고침" onClick={reload}>⟳</button>
-            <button type="button" title="모두 접기" aria-label="모두 접기" onClick={() => setToggled(new Map((tree ?? []).map((f) => [f.id, false])))}>⊟</button>
-            {hasTabs && (
-              <button type="button" className="only-sm" aria-label="탐색기 닫기" onClick={() => setDrawer(false)}>✕</button>
-            )}
           </div>
         </div>
 
@@ -431,10 +458,13 @@ export default function DrivePage({ trash = false }) {
         {invalid && <p className="form-error drive-notice">잘못된 주소예요.</p>}
         {lostFolder && <p className="form-error drive-notice">그 폴더를 찾을 수 없어요 (지워졌거나 볼 권한이 없어요).</p>}
 
-        <div className="explorer-scroll">
-          <button type="button" className={`tree-root ${selectedFolderId === null ? 'active' : ''}`} onClick={() => navigate('/drive')}>
-            🏠 드라이브
-          </button>
+        {/* 목록의 빈 곳을 눌러도 폴더 선택이 풀림 (맨 위로) */}
+        <div
+          className="explorer-scroll"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && selectedFolderId !== null) navigate('/drive');
+          }}
+        >
           {!tree && <p className="muted tree-note">불러오는 중…</p>}
           {tree && !tree.length && <p className="muted tree-note">볼 수 있는 폴더가 없어요. 관리자에게 권한을 요청하세요.</p>}
           {tree && (
@@ -458,7 +488,7 @@ export default function DrivePage({ trash = false }) {
           )}
         </div>
         <button type="button" className={`tree-root trash-link ${activeTab?.kind === 'trash' ? 'active' : ''}`} onClick={openTrash}>
-          🗑️ 휴지통
+          <Glyph name="trash" /> 휴지통
         </button>
       </aside>
       <div className="sidebar-splitter" role="separator" aria-orientation="vertical" aria-label="탐색기 너비 조절" onPointerDown={startSidebarResize} />
@@ -473,7 +503,7 @@ export default function DrivePage({ trash = false }) {
           onDirtyKeysChange={setDirtyKeys}
           emptyHint={emptyHint}
           leftSlot={
-            <button type="button" className="tab-bar-button only-sm" aria-label="탐색기 열기" onClick={() => setDrawer(true)}>☰</button>
+            <button type="button" className="tab-bar-button only-sm" aria-label="탐색기 열기" onClick={() => setDrawer(true)}><Glyph name="menu" size={20} /></button>
           }
         />
         {notice && (
@@ -494,13 +524,54 @@ export default function DrivePage({ trash = false }) {
         }}
       />
 
+      {newMenu?.kind === 'new' && (
+        <ContextMenu anchor={newMenu} onClose={() => setNewMenu(null)} label="새로 만들기">
+          <div className="new-menu-where" role="none">{selectedFolder ? `${selectedFolder.name}에` : '맨 위에'}</div>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!canNewFolder}
+            title={canNewFolder ? '' : '여기에 폴더를 만들 권한이 없어요'}
+            onClick={() => {
+              setNewMenu(null);
+              setDialog({ type: 'newFolder', parentId: selectedFolderId });
+            }}
+          >
+            <Glyph name="newFolder" size={18} /> 새 폴더
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!canUploadTo(selectedFolderId)}
+            title={canUploadTo(selectedFolderId) ? '' : '파일을 만들 폴더를 고르세요 (편집 권한 필요)'}
+            onClick={() => {
+              setNewMenu(null);
+              setDialog({ type: 'newFile', folderId: selectedFolderId });
+            }}
+          >
+            <Glyph name="newFile" size={18} /> 새 파일
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!canUploadTo(selectedFolderId) || Boolean(upload)}
+            title={canUploadTo(selectedFolderId) ? '' : '올릴 폴더를 고르세요 (편집 권한 필요)'}
+            onClick={() => {
+              setNewMenu(null);
+              pickUpload(selectedFolderId);
+            }}
+          >
+            <Glyph name="upload" size={18} /> 파일 올리기
+          </button>
+        </ContextMenu>
+      )}
       {menu && (
         <ContextMenu anchor={menu.anchor} onClose={closeMenu} label={`${menu.item.name} 메뉴`}>
           {menu.item.kind === 'folder'
             ? itemRank(menu.item) >= 2 && (
                 <>
-                  <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'newFolder', parentId: menu.item.id }))}>＋ 새 폴더</button>
-                  <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'newFile', folderId: menu.item.id }))}>＋ 새 파일</button>
+                  <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'newFolder', parentId: menu.item.id }))}><Glyph name="newFolder" size={18} /> 새 폴더</button>
+                  <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'newFile', folderId: menu.item.id }))}><Glyph name="newFile" size={18} /> 새 파일</button>
                   <button
                     type="button"
                     role="menuitem"
@@ -509,25 +580,25 @@ export default function DrivePage({ trash = false }) {
                       pickUpload(menu.item.id);
                     }}
                   >
-                    ⬆ 파일 올리기
+                    <Glyph name="upload" size={18} /> 파일 올리기
                   </button>
                 </>
               )
             : (
                 <>
-                  <button type="button" role="menuitem" onClick={menuAction(() => openFile(menu.item))}>👁️ 열기</button>
-                  <button type="button" role="menuitem" className="hide-sm" onClick={menuAction(() => openFile(menu.item, { toSide: true }))}>⫿ 오른쪽에 나란히 열기</button>
-                  <button type="button" role="menuitem" onClick={menuAction(() => download(menu.item))}>⬇️ 내려받기</button>
+                  <button type="button" role="menuitem" onClick={menuAction(() => openFile(menu.item))}><Glyph name="open" size={18} /> 열기</button>
+                  <button type="button" role="menuitem" className="hide-sm" onClick={menuAction(() => openFile(menu.item, { toSide: true }))}><Glyph name="splitRight" size={18} /> 오른쪽에 나란히 열기</button>
+                  <button type="button" role="menuitem" onClick={menuAction(() => download(menu.item))}><Glyph name="download" size={18} /> 내려받기</button>
                 </>
               )}
           {itemRank(menu.item) >= 2 && (
             <>
-              <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'rename', item: menu.item }))}>✏️ 이름 바꾸기</button>
-              <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'move', item: menu.item }))}>📦 옮기기</button>
+              <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'rename', item: menu.item }))}><Glyph name="rename" size={18} /> 이름 바꾸기</button>
+              <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'move', item: menu.item }))}><Glyph name="move" size={18} /> 옮기기</button>
             </>
           )}
           {menu.item.kind === 'folder' && itemRank(menu.item) >= 3 && (
-            <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'permissions', folderId: menu.item.id }))}>🔐 권한 설정</button>
+            <button type="button" role="menuitem" onClick={menuAction(() => setDialog({ type: 'permissions', folderId: menu.item.id }))}><Glyph name="permission" size={18} /> 권한 설정</button>
           )}
           {itemRank(menu.item) >= 2 && (
             <button
@@ -536,7 +607,7 @@ export default function DrivePage({ trash = false }) {
               className="danger"
               onClick={menuAction(() => (menu.item.kind === 'folder' ? trashFolder(menu.item) : trashFile(menu.item)))}
             >
-              🗑️ 휴지통으로
+              <Glyph name="trash" size={18} /> 휴지통으로
             </button>
           )}
           {menu.item.kind === 'folder' && itemRank(menu.item) < 2 && <p className="menu-note muted">보기 권한만 있어요</p>}
@@ -561,6 +632,7 @@ export default function DrivePage({ trash = false }) {
       )}
       {dialog?.type === 'newFile' && (
         <NewFileDialog
+          folderId={dialog.folderId}
           folderName={folderById.get(dialog.folderId)?.name ?? ''}
           takenNames={(folderData.get(dialog.folderId)?.files ?? []).map((f) => f.name)}
           onClose={() => setDialog(null)}
@@ -648,5 +720,16 @@ export default function DrivePage({ trash = false }) {
         </Dialog>
       )}
     </div>
+  );
+}
+
+// 단축키 "⌘ + Shift + \\" → 키 모양 상자들 (빈 편집 칸 안내용)
+function Keys({ k }) {
+  return (
+    <span className="welcome-keys">
+      {k.split(' + ').map((part) => (
+        <kbd key={part}>{part}</kbd>
+      ))}
+    </span>
   );
 }

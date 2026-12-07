@@ -6,6 +6,10 @@ export const NEW_FILE_KINDS = [
   { key: 'md', label: '문서', ext: '.md', desc: '제목·목록·표를 쓰는 글 (마크다운)', defaultName: '제목 없는 문서' },
   { key: 'txt', label: '텍스트', ext: '.txt', desc: '꾸밈 없는 메모', defaultName: '새 메모' },
   { key: 'xlsx', label: '엑셀', ext: '.xlsx', desc: '표·수식 (여러 시트)', defaultName: '제목 없는 시트' },
+  // 구글: 만든 사람의 구글 드라이브에 생기고, 팀원과 실시간으로 같이 편집 (구글 계정 연결 필요, 서버 googleFiles.js)
+  { key: 'gdoc', google: 'document', label: '구글 문서', ext: '.gdoc', desc: '구글 문서 — 여러 명이 동시에 편집 (내 구글 드라이브에 저장)', defaultName: '제목 없는 문서' },
+  { key: 'gsheet', google: 'spreadsheet', label: '구글 시트', ext: '.gsheet', desc: '구글 시트 — 여러 명이 동시에 편집 (내 구글 드라이브에 저장)', defaultName: '제목 없는 스프레드시트' },
+  { key: 'gslides', google: 'presentation', label: '구글 슬라이드', ext: '.gslides', desc: '구글 슬라이드 — 여러 명이 동시에 편집 (내 구글 드라이브에 저장)', defaultName: '제목 없는 프레젠테이션' },
 ];
 
 // 시트 하나짜리 빈 엑셀 (.xlsx 는 XML 파일 몇 개를 zip 으로 묶은 것)

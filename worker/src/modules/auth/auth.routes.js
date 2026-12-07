@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { createUser, checkLogin, signToken } from './auth.service.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
-import { checkProfile, isUnknownDepartment, UNKNOWN_DEPARTMENT } from '../users/users.rules.js';
+import { checkProfile, cleanContact, isUnknownDepartment, UNKNOWN_DEPARTMENT } from '../users/users.rules.js';
 import { createLimiter, tooMany, clientIp } from '../../lib/rateLimit.js';
 
 // 로그인 시도 제한: 같은 곳+같은 아이디 15분에 10번, 같은 곳 전체 15분에 50번 틀리면 막음 / 회원가입 1시간에 20번
@@ -12,15 +12,15 @@ const signupPerIp = createLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
 const router = new Hono();
 const USERNAME_RULE = /^[a-z0-9_]{4,20}$/;
 
-function validateSignup({ username, password, nickname, department }) {
+function validateSignup({ username, password, nickname, department, workEmail, googleEmail, officePhone, mobilePhone }) {
   if (!USERNAME_RULE.test(username ?? '')) return '아이디는 영어 소문자·숫자·_ 4~20자예요.';
   if (typeof password !== 'string' || password.length < 6) return '비밀번호는 6자 이상이에요.';
-  return checkProfile({ nickname, department });
+  return checkProfile({ nickname, department, workEmail, googleEmail, officePhone, mobilePhone });
 }
 
 const body = (c) => c.req.json().catch(() => ({}));
 
-// POST /api/auth/signup  { username, password, nickname, department? } → 201 { token, user }
+// POST /api/auth/signup  { username, password, nickname, department?, workEmail, officePhone, googleEmail?, mobilePhone? } → 201 { token, user }
 router.post('/signup', async (c) => {
   const ip = clientIp(c);
   const wait = signupPerIp.blockedFor(ip);
@@ -31,7 +31,13 @@ router.post('/signup', async (c) => {
   const error = validateSignup(b ?? {});
   if (error) return c.json({ message: error }, 400);
   try {
-    const user = await createUser({ username: b.username, password: b.password, nickname: b.nickname.trim(), department: b.department?.trim() });
+    const user = await createUser({
+      username: b.username,
+      password: b.password,
+      nickname: b.nickname.trim(),
+      department: b.department?.trim(),
+      contact: cleanContact({ workEmail: b.workEmail, googleEmail: b.googleEmail ?? '', officePhone: b.officePhone, mobilePhone: b.mobilePhone ?? '' }),
+    });
     return c.json({ token: await signToken(user), user }, 201);
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') return c.json({ message: '이미 쓰는 아이디예요.' }, 409);

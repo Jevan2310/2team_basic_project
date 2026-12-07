@@ -93,6 +93,8 @@ export class Realtime extends DurableObject {
       on: (event, fn) => handlers.set(event, fn),
       join: (room) => this.updateRooms(ws, (rooms) => [...new Set([...rooms, roomNumber(room)])]),
       leave: (room) => this.updateRooms(ws, (rooms) => rooms.filter((r) => r !== roomNumber(room))),
+      // 이 탭이 지금 그 방 수신 중인지 (room:join 으로 참여 확인을 마친 방). 입력 중 표시처럼 DB 를 안 보는 이벤트용
+      inRoom: (room) => (att.rooms ?? []).includes(roomNumber(room)),
     };
     registerChatHandlers(getIo(), socket);
 
