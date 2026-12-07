@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
-import { driveApi, fileIcon, formatDate } from '../../lib/drive.js';
+import { driveApi, formatDate } from '../../lib/drive.js';
+import { displayName, isGoogleName } from '../../lib/fileKind.js';
+import { FileIcon, Glyph } from './DriveIcon.jsx';
+import EmptyState from '../../editors/EmptyState.jsx';
 
 // 휴지통 (가운데 칸의 탭 하나로 열림): 복원(편집 권한) · 영구 삭제(관리 권한, 확인 창은 부른 쪽)
+// 탐색기와 같은 결: 색 없는 Material 아이콘, 구글 문서는 이름 옆 "Google", 동작은 줄 오른쪽 아이콘 버튼
 export default function TrashView({ token, reloadKey, onRestore, onPurge }) {
   const [data, setData] = useState(null); // { key, folders, files } — key 로 "이번 불러오기" 결과인지 구분
   const [error, setError] = useState(null);
@@ -26,33 +30,56 @@ export default function TrashView({ token, reloadKey, onRestore, onPurge }) {
   return (
     <div className="trash-view">
       <header className="trash-header">
-        <strong>🗑️ 휴지통</strong>
-        <span className="muted">내가 편집할 수 있는 곳에서 지운 것만 보여요</span>
+        <div>
+          <h2>휴지통</h2>
+          <p>내가 편집할 수 있는 곳에서 지운 것만 보여요</p>
+        </div>
+        {rows.length > 0 && <span className="trash-count">{rows.length}개</span>}
       </header>
       {error && <p className="form-error drive-error">{error.message}</p>}
       {!error && !data && <p className="muted drive-loading">불러오는 중…</p>}
-      {data && (
-        <div className="drive-table-wrap">
-          <table className="drive-table">
-            <thead>
-              <tr><th>이름</th><th className="hide-sm">원래 위치</th><th className="hide-sm">지운 사람</th><th>지운 날짜</th><th aria-label="동작" /></tr>
-            </thead>
-            <tbody>
-              {rows.map((item) => (
-                <tr key={`${item.kind}-${item.id}`}>
-                  <td className="name-cell">{item.kind === 'folder' ? '📁' : fileIcon(item.name)} {item.name}</td>
-                  <td className="hide-sm muted">{item.from}</td>
-                  <td className="hide-sm">{item.deletedBy ?? '—'}</td>
-                  <td>{formatDate(item.deletedAt)}</td>
-                  <td className="row-actions">
-                    <button type="button" onClick={() => onRestore(item)}>복원</button>
-                    {item.canPurge && <button type="button" className="danger" onClick={() => onPurge(item)}>영구 삭제</button>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!rows.length && <p className="drive-empty muted">휴지통이 비어 있어요.</p>}
+      {data && rows.length === 0 && (
+        <EmptyState icon={<Glyph name="trash" size={30} />} title="휴지통이 비어 있어요" desc="지운 파일과 폴더는 여기에 모였다가 복원하거나 영구 삭제할 수 있어요." />
+      )}
+      {rows.length > 0 && (
+        <div className="trash-list" role="table" aria-label="휴지통">
+          <div className="trash-row trash-head" role="row">
+            <span role="columnheader">이름</span>
+            <span role="columnheader" className="hide-sm">원래 위치</span>
+            <span role="columnheader" className="hide-sm">지운 사람</span>
+            <span role="columnheader">지운 날짜</span>
+            <span role="columnheader" aria-label="동작" />
+          </div>
+          {rows.map((item) => (
+            <div key={`${item.kind}-${item.id}`} className="trash-row" role="row">
+              <span className="trash-name" role="cell">
+                {item.kind === 'folder' ? <Glyph name="folder" size={18} /> : <FileIcon name={item.name} size={18} />}
+                <span className="trash-name-text" title={item.name}>
+                  {displayName(item.name)}
+                </span>
+                {item.kind === 'file' && isGoogleName(item.name) && <span className="trash-tag">Google</span>}
+              </span>
+              <span className="hide-sm trash-sub" role="cell">
+                {item.from}
+              </span>
+              <span className="hide-sm trash-sub" role="cell">
+                {item.deletedBy ?? '—'}
+              </span>
+              <span className="trash-sub" role="cell">
+                {formatDate(item.deletedAt)}
+              </span>
+              <span className="trash-actions" role="cell">
+                <button type="button" className="trash-btn" onClick={() => onRestore(item)} title="복원" aria-label={`${item.name} 복원`}>
+                  <Glyph name="restore" size={19} />
+                </button>
+                {item.canPurge && (
+                  <button type="button" className="trash-btn danger" onClick={() => onPurge(item)} title="영구 삭제" aria-label={`${item.name} 영구 삭제`}>
+                    <Glyph name="deleteForever" size={19} />
+                  </button>
+                )}
+              </span>
+            </div>
+          ))}
         </div>
       )}
     </div>
