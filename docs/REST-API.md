@@ -61,6 +61,8 @@
 | GET | `/api/drive/trash` | — | `{ folders, files }` (직접 지운 것만, `from` = 원래 위치) | — |
 | POST | `/api/drive/trash/folders\|files/:id/restore` | — | `{ ok }` | 409 위 폴더가 휴지통에 있음·이름 겹침 |
 | DELETE | `/api/drive/trash/folders\|files/:id` | — | `{ ok }` 영구 삭제 (폴더면 아래 전부, 디스크 파일까지) | 404 휴지통에 없음 |
+| POST | `/api/drive/trash/restore-all` | — | `{ done, failed, remaining }` 모두 복원 (편집 권한 있는 것만, 한 번에 15개 — `remaining > 0` 이면 다시 부름) | — |
+| DELETE | `/api/drive/trash` | — | `{ done, failed, remaining }` 휴지통 비우기 (관리 권한 있는 것만 영구 삭제, 한 번에 15개) | — |
 
 - file 모양: `{ id, folderId, name, mimeType, size, createdAt, updatedAt, uploadedBy: { id, nickname } }`
 - 바뀔 때마다 소켓 `drive:changed` (내용 없음 — 못 보는 폴더 정보가 새지 않게) → 화면이 다시 불러와서 각자 볼 수 있는 것만 받음

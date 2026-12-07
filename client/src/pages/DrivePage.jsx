@@ -210,8 +210,8 @@ export default function DrivePage({ trash = false }) {
   // ── 요청 도우미 ──
   const run = async (request, doneText = '') => {
     try {
-      await request();
-      setNotice(doneText);
+      const result = await request();
+      setNotice(typeof doneText === 'function' ? doneText(result) : doneText); // 결과에 따라 문구가 달라질 때는 함수로
       reload();
       return null;
     } catch (err) {
@@ -280,6 +280,21 @@ export default function DrivePage({ trash = false }) {
     }
   };
 
+  // 모두 복원 · 휴지통 비우기: 서버가 한 번에 15개씩 → 남은 게 없을 때까지 다시 부름 (끝없이 돌지 않게 최대 40번)
+  const bulkTrash = async (call) => {
+    let done = 0;
+    let failed = 0;
+    for (let i = 0; i < 40; i += 1) {
+      const r = await call(token);
+      done += r.done;
+      failed += r.failed;
+      if (!r.remaining || !r.done) break;
+    }
+    return { done, failed };
+  };
+  const bulkText = (verb) => ({ done, failed }) =>
+    failed ? `${done}개를 ${verb}했어요. ${failed}개는 하지 못했어요 (이름이 겹치거나 권한이 없음).` : done ? `${done}개를 ${verb}했어요.` : `${verb}할 항목이 없어요.`;
+
   const openTrash = () => {
     dispatch({ type: 'open', tab: TRASH_TAB });
     setDrawer(false);
@@ -344,6 +359,8 @@ export default function DrivePage({ trash = false }) {
           reloadKey={reloadKey}
           onRestore={(item) => runAndShow(() => driveApi.restore(`${item.kind}s`, item.id, token), `"${item.name}"을(를) 복원했어요.`)}
           onPurge={(item) => setDialog({ type: 'purge', item })}
+          onRestoreAll={() => runAndShow(() => bulkTrash(driveApi.restoreAll), bulkText('복원'))}
+          onEmpty={(count) => setDialog({ type: 'emptyTrash', count })}
         />
       );
     }
@@ -699,6 +716,28 @@ export default function DrivePage({ trash = false }) {
             reload();
           }}
         />
+      )}
+      {dialog?.type === 'emptyTrash' && (
+        <Dialog title="휴지통 비우기" onClose={() => setDialog(null)}>
+          <p>
+            휴지통의 <strong>{dialog.count}개</strong>를 모두 영구 삭제할까요? 폴더는 안에 든 것까지 지워지고, 구글 문서는 구글에서도 지워져요.
+            <br />
+            <span className="form-error">되돌릴 수 없어요.</span>
+          </p>
+          <div className="dialog-buttons">
+            <button type="button" onClick={() => setDialog(null)}>취소</button>
+            <button
+              type="button"
+              className="danger-fill"
+              onClick={async () => {
+                setDialog(null);
+                await runAndShow(() => bulkTrash(driveApi.emptyTrash), bulkText('영구 삭제'));
+              }}
+            >
+              모두 영구 삭제
+            </button>
+          </div>
+        </Dialog>
       )}
       {dialog?.type === 'purge' && (
         <Dialog title="영구 삭제" onClose={() => setDialog(null)}>

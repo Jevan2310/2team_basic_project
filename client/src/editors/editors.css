@@ -57,7 +57,7 @@
 .trash-count { flex: none; font-size: 12.5px; color: var(--muted); }
 /* 목록: 표 대신 줄 단위 grid — 이름 | 원래 위치 | 지운 사람 | 지운 날짜 | 동작 */
 .trash-list { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 16px; }
-.trash-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 90px 110px 76px; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: 13.5px; }
+.trash-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 90px 110px 132px; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: 13.5px; }
 .trash-row:not(.trash-head):hover { background: #f4f6f9; }
 .trash-head { position: sticky; top: 0; z-index: 1; min-height: 34px; border-radius: 0; border-bottom: 1px solid var(--border); background: var(--surface); font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .trash-name { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--text); }
@@ -66,11 +66,23 @@
 .trash-tag { flex: none; font-size: 11px; color: var(--muted); }
 .trash-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .trash-actions { display: flex; justify-content: flex-end; gap: 2px; }
-.trash-btn { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: none; border-radius: 50%; background: none; color: #8a919c; cursor: pointer; transition: background 0.15s, color 0.15s; }
-.trash-btn:hover { background: #e8ebf0; color: var(--text); }
-.trash-btn.danger:hover { background: #fdecea; color: #d93025; }
-.trash-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-@media (max-width: 720px) { .trash-row { grid-template-columns: minmax(0, 1fr) 96px 76px; } .trash-header { padding: 16px 16px 12px; } .trash-list { padding: 0 4px 12px; } }
+/* 줄 동작: 글자 버튼 — 평소엔 흐리게, 줄에 마우스를 올리면 또렷하게 */
+.trash-act { height: 30px; padding: 0 10px; border: none; border-radius: 8px; background: none; font: inherit; font-size: 13px; font-weight: 600; color: #9aa1ad; cursor: pointer; white-space: nowrap; transition: background 0.15s, color 0.15s; }
+.trash-row:hover .trash-act { color: var(--primary); }
+.trash-row:hover .trash-act.danger { color: #8a919c; }
+.trash-act:hover { background: #e9eef8; }
+.trash-row:hover .trash-act.danger:hover { background: #fdecea; color: #d93025; }
+.trash-act:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; color: var(--primary); }
+@media (hover: none) { .trash-act { color: var(--primary); } .trash-act.danger { color: #8a919c; } }
+/* 위쪽 오른쪽 전체 동작 */
+.trash-tools { display: flex; align-items: center; gap: 6px; }
+.trash-tools .trash-count { margin-right: 6px; }
+.trash-tool { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+.trash-tool .drive-glyph { color: var(--muted); }
+.trash-tool:hover { background: #f3f5f8; }
+.trash-tool.danger:hover { border-color: #f3c2bd; background: #fdecea; color: #d93025; }
+.trash-tool.danger:hover .drive-glyph { color: #d93025; }
+@media (max-width: 720px) { .trash-row { grid-template-columns: minmax(0, 1fr) 96px 120px; } .trash-header { flex-wrap: wrap; align-items: flex-start; } .trash-header { padding: 16px 16px 12px; } .trash-list { padding: 0 4px 12px; } }
 
 /* 휴대폰: 칸은 지금 보는 것 하나만 (나누기 없음) */
 @media (max-width: 767px) {
