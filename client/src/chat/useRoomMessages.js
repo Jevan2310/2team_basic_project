@@ -19,6 +19,9 @@ const withoutTyper = (typers, userId) => {
 // 페이지 메모리에만 있다 (새로고침·로그아웃하면 비워짐). 너무 커지지 않게 방마다 최근 100개만
 const roomCache = new Map();
 const CACHE_MESSAGES = 100;
+// 방 번호는 다시 쓰일 수 있다 (DB 가 지운 방의 번호를 새 방에 줌) → 지워진 방의 기억은 그 방을 보고 있지 않았어도 바로 버린다.
+// 연결이 끊긴 사이 지워진 경우는 아래 "만든 시각이 다르면 기억을 버림"이 막는다
+socket.on('room:deleted', ({ roomId } = {}) => roomCache.delete(roomId));
 
 // 서버 시각과 같은 모양의 "지금" ('YYYY-MM-DD HH:MM:SS', 한국 시간) — 보내는 중인 글에 잠깐 붙이는 시각
 const kstNow = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ');
@@ -45,6 +48,7 @@ export function useRoomMessages(id, { onGone }) {
   const connected = useSocketConnected();
   // 처음 값: 전에 열어 본 방이면 기억해 둔 화면 (부모가 방마다 key 를 바꿔 새로 만들므로 여기서 한 번만 읽음)
   const [cached] = useState(() => roomCache.get(id) ?? null);
+  const cachedRef = useRef(cached); // 아래 불러오기에서 "기억이 이 방 것인지" 비교용 (처음 한 번 읽은 값 그대로)
   const [room, setRoom] = useState(cached?.room ?? null);
   const [members, setMembers] = useState(cached?.members ?? []);
   const [messages, setMessages] = useState(cached?.messages ?? []);
@@ -93,8 +97,13 @@ export function useRoomMessages(id, { onGone }) {
         setRoom(detail.room);
         setMembers(detail.members);
         // 받아 온 최근 대화가 기준. 기억해 둔 화면(오래됐을 수 있음)의 같은 구간은 버리고,
-        // 그보다 뒤 번호(불러오는 사이 소켓으로 온 것)만 남긴다
-        setMessages((prev) => mergeMessages(history.messages, prev.filter((m) => m.id > lastLoaded)));
+        // 그보다 뒤 번호(불러오는 사이 소켓으로 온 것)만 남긴다.
+        // 기억해 둔 방과 만든 시각이 다르면 = 지워진 방의 번호를 새 방이 받은 것 → 기억한 글은 하나도 남기지 않음
+        const before = cachedRef.current;
+        const stale = before && before.room?.createdAt !== detail.room.createdAt;
+        const cachedIds = stale ? new Set(before.messages.map((m) => m.id)) : null;
+        if (stale) roomCache.delete(id);
+        setMessages((prev) => mergeMessages(history.messages, prev.filter((m) => m.id > lastLoaded && !cachedIds?.has(m.id))));
         setNewAfterId(lastLoaded);
         setHasMore(history.hasMore);
 
