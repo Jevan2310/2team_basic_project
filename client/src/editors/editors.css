@@ -70,7 +70,7 @@
 .trash-act { height: 30px; padding: 0 10px; border: none; border-radius: 8px; background: none; font: inherit; font-size: 13px; font-weight: 600; color: #9aa1ad; cursor: pointer; white-space: nowrap; transition: background 0.15s, color 0.15s; }
 .trash-row:hover .trash-act { color: var(--primary); }
 .trash-row:hover .trash-act.danger { color: #8a919c; }
-.trash-act:hover { background: #e9eef8; }
+.trash-act:hover { background: color-mix(in srgb, var(--primary) 10%, white); }
 .trash-row:hover .trash-act.danger:hover { background: #fdecea; color: #d93025; }
 .trash-act:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; color: var(--primary); }
 @media (hover: none) { .trash-act { color: var(--primary); } .trash-act.danger { color: #8a919c; } }
