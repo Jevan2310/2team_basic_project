@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom';
-import { useDemo } from '../../workspace/demoData.js';
 import { docIdOf, statusLabel } from '../../workspace/approval.js';
+import { useApprovalDoc } from '../../workspace/approvalApi.js';
 
 // 업무 카드 (초안): 휴가 신청·회의실 예약·주간보고·공지·결재를 채팅에 남긴 카드.
 // 내용은 메시지 metadata 에 { kind, title, fields: [[이름, 값]], note } 로 들어 있다.
-// 결재 카드·휴가 카드는 fields 의 "문서번호"로 결재 화면에 가고, 상태는 시연 데이터에서 지금 값을 찾아 보여 준다
-// (시연 데이터는 이 브라우저에만 있어서, 없으면 보낼 때의 상태 그대로).
+// 결재 카드·휴가 카드는 fields 의 "문서번호"로 결재 화면에 가고, 상태는 서버에서 지금 값을 받아 보여 준다
+// (기안자 · 결재자가 아니면 문서를 볼 수 없어서 보낼 때의 상태 그대로).
 const CARD_STYLE = {
   vacation: { icon: '', label: '휴가 신청', tone: 'green' },
   meeting: { icon: '', label: '회의실 예약', tone: 'blue' },
@@ -16,12 +16,11 @@ const CARD_STYLE = {
 };
 
 export default function WorkCard({ card }) {
-  const demo = useDemo();
+  const docId = docIdOf(card);
+  const { doc } = useApprovalDoc(docId);
   const style = CARD_STYLE[card?.kind];
   if (!style) return <span className="file-card muted">알 수 없는 카드</span>;
   const fields = Array.isArray(card.fields) ? card.fields : [];
-  const docId = docIdOf(card);
-  const doc = docId ? demo?.state.approvals.find((d) => d.id === docId) : null;
   const hasStatusField = fields.some(([k]) => k === '상태');
   return (
     <span className={`work-card tone-${style.tone}`}>

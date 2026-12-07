@@ -5,7 +5,8 @@ import { useUnread } from '../notifications/useUnread.js';
 import { useDemo, todayKey, dateLabel, MEETING_ROOMS } from './demoData.js';
 import { useGoogleEvents } from '../google/googleCalendar.js';
 import { useMyEvents } from '../calendar/useCalendar.js';
-import { FORMS, todoFor } from './approval.js';
+import { FORMS } from './approval.js';
+import { useApprovalList } from './approvalApi.js';
 
 const hh = (h) => `${String(h).padStart(2, '0')}:00`;
 const nowHm = () => new Date().toTimeString().slice(0, 5);
@@ -22,7 +23,7 @@ export default function Home({ rooms }) {
 
   const unreadRooms = rooms.filter((r) => counts[r.id] > 0).sort((a, b) => counts[b.id] - counts[a.id]);
   const unreadTotal = unreadRooms.reduce((n, r) => n + counts[r.id], 0);
-  const todo = todoFor(state);
+  const { docs: todo } = useApprovalList('todo'); // 내 결재 차례 (실제, 서버)
   const notices = state.notices.filter((n) => !n.mine);
   const today = [
     ...state.bookings.filter((b) => b.date === t).map((b) => ({ key: `b${b.id}`, time: hh(b.start), title: b.title, sub: `${MEETING_ROOMS.find((r) => r.id === b.room).name} · ${hh(b.start)}~${hh(b.end)}${b.mine ? ' · 내 예약' : ''}`, kind: '회의', past: b.end <= new Date().getHours() })),
@@ -71,7 +72,7 @@ export default function Home({ rooms }) {
 
         <section className="tt-card">
           <h2>
-            내 결재 차례 <span className="tt-proto">시연</span> <Link to="/w/approval" className="tt-more-link">결재로 →</Link>
+            내 결재 차례 <Link to="/w/approval" className="tt-more-link">결재로 →</Link>
           </h2>
           <ul className="tt-list">
             {todo.map((a) => (

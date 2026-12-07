@@ -2,8 +2,8 @@ import { useRef, useState } from 'react';
 import Dialog from '../components/common/Dialog.jsx';
 import { downloadSignature } from './approvalPdf.js';
 
-// 수기 서명 (시연): 마우스·터치·펜으로 그리고, 투명 배경 PNG(data URL)로 저장한다.
-// 저장한 서명은 state.signatures[이름] 에 두고, 결재할 때 그 순간의 이미지를 문서 이력에 복사한다.
+// 수기 서명: 마우스·터치·펜으로 그리고, 투명 배경 PNG(data URL)로 저장한다.
+// 저장한 서명은 서버(user_signatures)에 두고, 결재할 때 그 순간의 이미지를 서버가 문서 이력에 복사한다.
 
 const PAD_W = 600; // 그림 크기 (화면에서는 줄여 보임)
 const PAD_H = 220;

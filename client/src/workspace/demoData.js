@@ -53,19 +53,7 @@ export function initialDemo() {
       { id: 2, scope: '전체', must: false, title: '사내 메신저 정기 점검 안내 (금 22:00~24:00)', author: '윤가영 · 경영지원팀', date: shiftDay(t, -3), read: 27, total: 32, unread: ['한지호', '외 4명'], body: '점검 시간에는 메시지가 잠시 늦게 도착할 수 있어요.', mine: true },
       { id: 3, scope: '팀', must: false, title: '프론트엔드팀 코드 리뷰 규칙 변경', author: '한지호 · 프론트엔드팀', date: shiftDay(t, -5), read: 4, total: 4, unread: [], body: 'PR 하나에 리뷰어 2명 이상 승인 후 합치기.', mine: true },
     ],
-    // 전자결재 문서 (모양은 approval.js 맨 위 설명). '나' 가 결재자인 문서 3개 + 내 기안 1개 + 임시저장 1개
-    approvalAs: '나', // 결재 화면의 "보는 사람" (시연: 기안자 → 1차 → 2차 결재자로 바꿔 가며)
-    signatures: {}, // 사람마다 저장한 서명 PNG (data URL). 결재 문서에는 처리할 때의 이미지가 따로 복사된다
-    approvals: [
-      // 전결 시연: 박서준(총무팀장) 차례인 구매요청서. 30만 원은 전결 가능, 75만 원은 한도 초과
-      { id: 'A-1204', form: 'purchase', title: '회의실 화이트보드 구매', drafter: '한지호', date: t, status: '진행', line: ['한지호', '박서준', '윤가영'], step: 1, values: { item: '이동식 화이트보드', qty: 2, unitPrice: 150000, reason: '3층 회의실 비품 교체', vendor: '' }, history: [{ who: '한지호', action: '상신', at: `${t} 09:30`, comment: '' }] },
-      { id: 'A-1205', form: 'purchase', title: '사무용 의자 교체', drafter: '오세린', date: t, status: '진행', line: ['오세린', '박서준', '윤가영'], step: 1, values: { item: '사무용 의자', qty: 3, unitPrice: 250000, reason: '노후 의자 교체', vendor: '' }, history: [{ who: '오세린', action: '상신', at: `${t} 09:45`, comment: '' }] },
-      { id: 'A-1201', form: 'vacation', title: '연차 휴가 신청 (12/24 ~ 12/26)', drafter: '한지호', date: t, status: '진행', line: ['한지호', '나', '윤가영'], step: 1, values: { type: '연차', from: '2026-12-24', to: '2026-12-26', reason: '가족 여행', proxy: '오세린' }, history: [{ who: '한지호', action: '상신', at: '오늘 09:12', comment: '' }] },
-      { id: 'A-1202', form: 'purchase', title: '디자인 툴 라이선스 구매', drafter: '오세린', date: t, status: '진행', line: ['오세린', '나', '윤가영'], step: 1, values: { item: '디자인 툴 연간 라이선스', qty: 2, unitPrice: 240000, reason: '연간 라이선스 갱신', vendor: '' }, history: [{ who: '오세린', action: '상신', at: '오늘 10:03', comment: '' }] },
-      { id: 'A-1130', form: 'expense', title: '프론트엔드팀 11월 회식비', drafter: '오세린', date: shiftDay(t, -1), status: '진행', line: ['오세린', '나', '윤가영'], step: 1, values: { purpose: '프론트엔드팀 11월 회식', amount: 320000, spentOn: shiftDay(t, -2), method: '법인카드', detail: '참석 6명' }, history: [{ who: '오세린', action: '상신', at: '어제 17:40', comment: '' }] },
-      { id: 'A-1119', form: 'vacation', title: '오후 반차 신청', drafter: '나', date: shiftDay(t, -13), status: '승인', line: ['나', '김하늘'], step: 2, values: { type: '오후 반차', from: shiftDay(t, -12), to: shiftDay(t, -12), reason: '병원 진료', proxy: '' }, history: [{ who: '나', action: '상신', at: '13일 전', comment: '' }, { who: '김하늘', action: '최종 승인', at: '13일 전', comment: '' }] },
-      { id: 'A-1203', form: 'purchase', title: '개발용 모니터 구매 요청', drafter: '나', date: t, status: '임시', line: ['나', '김하늘', '윤가영'], step: 0, values: { item: '27인치 모니터', qty: 2, unitPrice: '', reason: '', vendor: '' }, history: [{ who: '나', action: '임시저장', at: '오늘 08:50', comment: '' }] },
-    ],
+    // 전자결재 문서 · 서명은 서버(D1)에 있다 (approvalApi.js). 연차 수는 아직 시연 값
     leave: { total: 15, used: 4.5 },
     bookings: [
       { id: 1, room: 'big', date: t, start: 10, end: 11, title: '주간 전체 회의', who: '정우진', mine: false },

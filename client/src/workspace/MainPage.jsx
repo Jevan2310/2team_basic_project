@@ -5,6 +5,7 @@ import { roomTitle } from '../chat/roomTitle.js';
 import { useChatWidget } from '../chat/useChatWidget.js';
 import Sidebar from './Sidebar.jsx';
 import { MENUS } from './menus.js';
+import { useApprovalAlerts } from './approvalApi.js';
 import Home from './Home.jsx';
 import DrivePanel from './DrivePanel.jsx';
 import RoomInfo from './RoomInfo.jsx';
@@ -58,6 +59,7 @@ export default function MainPage() {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setToastText(''), 2600);
   }, []);
+  useApprovalAlerts(toast); // 결재 차례 · 내 기안 결과 알림 (어느 화면에 있든)
   const onProto = useCallback((name) => toast(`"${name}" — 화면만 있는 다음 단계 기능이에요`), [toast]);
 
   // 업무 카드를 "알릴 채널" 목록. 봇 방과 1:1 방은 뺀다 (공지 등이 개인 대화로 잘못 가지 않게)

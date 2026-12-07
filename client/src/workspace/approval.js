@@ -1,21 +1,18 @@
-// 전자결재 (시연 프로토타입): 양식 · 결재선 · 상태 바꾸기 · 전결 · 서명 · 결재함 분류 · 채팅 카드
-// 데이터는 DemoProvider 의 state (브라우저 메모리, 새로고침하면 처음으로).
-//   state.approvals  결재 문서 목록
-//   state.signatures { 이름: 'data:image/png;base64,…' } 사람마다 저장한 서명 (투명 PNG)
-// 실제 서버 연동 때는 여기의 "상태 바꾸기" 함수들이 API 호출로 바뀌고, 같은 검사를 서버가 한다.
+// 전자결재: 양식 정의 · 입력 확인 · 상세 항목 · 결재선 표시 · 채팅 카드 (화면 쪽 공통)
+// 문서 저장 · 차례 · 권한 · 전결 확인은 서버가 한다 (worker/src/modules/approval, 화면 연결: approvalApi.js)
 //
-// 문서 모양
-// { id: 'A-123456', form: 양식 키, title, drafter, date: 'YYYY-MM-DD',
-//   status: '임시' | '진행' | '승인' | '반려', final: '최종 승인' | '전결' (승인일 때),
-//   line: [기안자, 1차 결재자, 2차 결재자 …], step: 지금 결재할 사람의 line 번호 (1부터, 끝나면 line.length),
-//   skipped: [전결로 생략된 결재자], values: 양식 입력값,
-//   history: [{ who, title, action, at, comment, signature?, rule? }] }
+// 서버가 주는 문서 모양
+// { id: 'A-20261207-001', form: 양식 키, title, drafter, drafterId, date: 'YYYY-MM-DD',
+//   status: '임시' | '진행' | '승인' | '반려' | '회수', final: '최종 승인' | '전결' (승인일 때),
+//   line: [기안자, 1차 결재자, 2차 결재자 …] (이름), lineUsers: [{ id, name, dept, title }],
+//   step: 지금 결재할 사람의 line 번호 (1부터, 끝나면 line.length), skipped: [전결로 생략된 결재자], values: 양식 입력값,
+//   history: [{ step, who, title, action, at, comment, signature?, rule? }], can: { edit, submit, remove, withdraw, approve, delegate, reject } }
 // signature 는 처리할 때의 서명 이미지를 그대로 복사해 둔다 → 나중에 서명을 바꾸거나 지워도 그 문서에는 당시 서명이 남는다.
 
 import { todayKey, shiftDay } from './demoData.js';
 
-// 시연 사람들 ('나' = 로그인한 나). 결재 화면 위쪽 "보는 사람"으로 바꿔 가며 시연한다
-export const PEOPLE = [
+// 양식 출력 예시(샘플 PDF)에만 쓰는 가상의 사람들
+const PEOPLE = [
   { name: '나', team: '개발팀', title: '사원' },
   { name: '김하늘', team: '개발팀', title: '팀장' },
   { name: '박서준', team: '총무팀', title: '팀장' },
@@ -24,16 +21,17 @@ export const PEOPLE = [
   { name: '한지호', team: '프론트엔드팀', title: '사원' },
   { name: '오세린', team: '디자인팀', title: '사원' },
 ];
-export const VIEWERS = ['나', '김하늘', '박서준', '윤가영'];
-export const DEFAULT_LINE = ['김하늘', '윤가영'];
+const DEFAULT_LINE = ['김하늘', '윤가영'];
 export const personOf = (name) => PEOPLE.find((x) => x.name === name);
-export const personTitle = (name) => {
+// 문서 안의 사람 정보 (기안 · 지정 당시 부서 · 직책). 샘플 문서는 가상의 사람에서 찾는다
+export function personInfo(doc, name) {
+  const u = doc?.lineUsers?.find((x) => x.name === name);
+  if (u) return { name: u.name, team: u.dept ?? '', title: u.title ?? '' };
+  return personOf(name);
+}
+const personTitle = (name) => {
   const p = personOf(name);
   return p ? `${p.team} ${p.title}` : '';
-};
-export const personLabel = (name) => {
-  const p = personOf(name);
-  return p ? `${p.name} · ${p.team} ${p.title}` : name;
 };
 
 // ── 양식 ──
@@ -150,20 +148,12 @@ export const FORMS = {
 export const formsOf = (category) => Object.keys(FORMS).filter((k) => FORMS[k].category === category);
 export const VACATION_TYPES = ['연차', '오전 반차', '오후 반차', '병가', '경조사'];
 export const PAY_METHODS = ['법인카드', '개인카드 (정산)', '계좌이체', '현금'];
-export const ACCESS_HANDLER = '정보보안 담당';
 
 export const won = (n) => `${Number(n || 0).toLocaleString('ko-KR')}원`;
 const md = (key) => {
   const [, m, d] = String(key).split('-').map(Number);
   return `${m}/${d}`;
 };
-// 처리 시각 (감사 기록용으로 연월일까지)
-export const nowLabel = () => {
-  const d = new Date();
-  return `${todayKey()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
-let seq = 0; // 같은 순간에 두 번 만들어도 번호가 겹치지 않게
-export const newDocId = () => `A-${String(Date.now()).slice(-6)}${(seq = (seq + 1) % 100)}`;
 
 // 휴가 일수 (반차 0.5일)
 export function vacationDays(v) {
@@ -292,192 +282,54 @@ export function docFields(form, v) {
   });
 }
 
-// ── 전결 ──
-// 규칙: 어떤 양식을, 얼마까지, 어느 직책이 전결할 수 있는지. 실제 운영에서는 관리자 화면·DB 에서 관리한다.
-export const DELEGATION_RULES = [
-  {
-    id: 'R-01',
-    label: '구매요청서 50만 원 이하 · 총무팀장 전결',
-    forms: ['purchase'],
-    maxAmount: 500000,
-    amountOf: (doc) => purchaseTotal(doc.values),
-    team: '총무팀',
-    title: '팀장',
-  },
-];
-
-// 전결할 수 있는지 → { rule } 또는 { error } (화면과 상태 바꾸기가 같이 쓴다)
-export function delegationCheck(doc, viewer) {
-  if (!doc || doc.status !== '진행') return { error: '진행 중인 문서만 전결할 수 있어요.' };
-  if (doc.line[doc.step] !== viewer) return { error: '지금 결재할 차례가 아니에요.' };
-  if (doc.step >= doc.line.length - 1) return { error: '마지막 결재자는 전결 대신 최종 승인하면 돼요.' };
-  const rules = DELEGATION_RULES.filter((r) => r.forms.includes(doc.form));
-  if (rules.length === 0) return { error: '전결 규칙이 없는 양식이에요.' };
-  const p = personOf(viewer);
-  const byRole = rules.filter((r) => p && p.team === r.team && p.title === r.title);
-  if (byRole.length === 0) return { error: `전결 권한이 있는 직책이 아니에요 (${rules.map((r) => `${r.team} ${r.title}`).join(', ')}만 가능).` };
-  const rule = byRole.find((r) => r.amountOf(doc) <= r.maxAmount);
-  if (!rule) return { error: `전결 한도를 넘어요 (${won(byRole[0].amountOf(doc))} > ${won(byRole[0].maxAmount)}). 승인으로 다음 결재자에게 넘겨 주세요.` };
-  return { rule };
-}
-
-// ── 결재함 분류 (viewer = 지금 보는 사람) ──
-export const isMyTurn = (doc, viewer) => doc.status === '진행' && doc.line[doc.step] === viewer;
-const involved = (doc, viewer) => doc.drafter === viewer || doc.line.includes(viewer);
+// ── 결재함 ──
 export const BOXES = [
-  { key: 'todo', label: '내 결재 대기', test: (d, v) => isMyTurn(d, v) },
-  { key: 'mine', label: '내 기안', test: (d, v) => d.drafter === v && d.status !== '임시' },
-  { key: 'draft', label: '임시저장', test: (d, v) => d.drafter === v && d.status === '임시' },
-  { key: 'progress', label: '진행 중', test: (d, v) => d.status === '진행' && involved(d, v) },
+  { key: 'todo', label: '내 결재 대기' },
+  { key: 'mine', label: '내 기안' },
+  { key: 'draft', label: '임시 · 회수' },
+  { key: 'progress', label: '진행 중' },
   // 완료와 반려를 나눠서 본다 (2026-12-07 점검)
-  { key: 'done', label: '완료', test: (d, v) => d.status === '승인' && involved(d, v) },
-  { key: 'rejected', label: '반려', test: (d, v) => d.status === '반려' && involved(d, v) },
+  { key: 'done', label: '완료' },
+  { key: 'rejected', label: '반려' },
 ];
-export const boxList = (docs, key, viewer) => docs.filter((d) => BOXES.find((b) => b.key === key).test(d, viewer));
-export const todoFor = (state) => boxList(state.approvals, 'todo', state.approvalAs ?? '나');
+// 문서가 어느 결재함에 있는지 (카드 · 홈에서 ?doc= 로 열 때 그 결재함으로)
+export function boxOf(doc, myId) {
+  if (doc.can?.approve) return 'todo';
+  if (doc.drafterId === myId && ['임시', '회수'].includes(doc.status)) return 'draft';
+  if (doc.status === '승인') return 'done';
+  if (doc.status === '반려') return 'rejected';
+  if (doc.drafterId === myId) return 'mine';
+  return 'progress';
+}
 
 // 화면에 보여 줄 상태 이름: 승인은 "최종 승인" / "전결 완료" 로 나눈다
 export const statusLabel = (doc) => (doc.status === '승인' ? (doc.final === '전결' ? '전결 완료' : '최종 승인') : doc.status);
 
-// ── 상태 바꾸기 (state → 새 state) ──
-const replaceDoc = (state, doc) => ({ ...state, approvals: state.approvals.map((d) => (d.id === doc.id ? doc : d)) });
-const entry = (who, action, comment = '', extra = {}) => ({ who, title: personTitle(who), action, at: nowLabel(), comment: String(comment ?? '').trim(), ...extra });
-
-// 새 문서 또는 임시 문서를 저장 (submit 이면 상신)
-export function saveDoc(state, { id, form, title, values, line }, viewer, submit) {
-  const old = state.approvals.find((d) => d.id === id);
-  const doc = {
-    id: old?.id ?? id ?? newDocId(),
-    form,
-    title: String(title ?? '').trim() || autoTitle(form, values),
-    drafter: viewer,
-    date: todayKey(),
-    status: submit ? '진행' : '임시',
-    line: [viewer, ...line.filter((n) => n !== viewer)],
-    step: submit ? 1 : 0,
-    values,
-    history: [...(old?.history ?? []), entry(viewer, submit ? '상신' : '임시저장')],
-  };
-  // 상신만으로는 캘린더에 넣지 않는다 (최종 승인 때 syncVacationEvents 가 넣음). 예전 방식으로 들어간 일정이 있으면 정리
-  const next = old ? replaceDoc(state, doc) : { ...state, approvals: [doc, ...state.approvals] };
-  return { state: syncVacationEvents(next, doc.id), doc };
-}
-
-export function deleteDraft(state, id) {
-  return syncVacationEvents({ ...state, approvals: state.approvals.filter((d) => !(d.id === id && d.status === '임시')) }, id);
-}
-
-// ── 휴가 → 캘린더 (시연) ──
-// 최종 승인(전결 포함)된 휴가신청서만 캘린더에 종일 일정으로 보인다. 문서 하나 = 범위 일정 하나
-// id 는 'v-문서번호' 로 고정 → 다시 처리해도 같은 일정을 바꿀 뿐 늘어나지 않는다
-// date ~ endDate 는 양 끝 포함 (팀 캘린더의 spreadByDay 와 같은 규칙). 반차는 신청일 하루
-const VACATION_EVENT = 'v-';
-export function vacationEvent(doc) {
-  const v = doc.values;
-  const half = String(v.type).includes('반차');
-  const endDate = half || !v.to || v.to < v.from ? v.from : v.to;
-  const range = endDate === v.from ? md(v.from) : `${md(v.from)}~${md(endDate)}`;
-  return {
-    id: `${VACATION_EVENT}${doc.id}`,
-    docId: doc.id,
-    date: v.from,
-    endDate,
-    time: '종일',
-    title: `${doc.drafter} ${v.type} (${range})`,
-    kind: 'vacation',
-  };
-}
-// 결재 상태에 맞춰 캘린더의 휴가 일정을 맞춘다. ids 를 주면 그 문서들만, 없으면 전부
-// 'v-' 로 시작하지 않는 일정(직접 넣은 시연 일정 등)은 건드리지 않는다
-export function syncVacationEvents(state, ids) {
-  const only = ids == null ? null : new Set([].concat(ids));
-  const isVac = (e) => typeof e.id === 'string' && e.id.startsWith(VACATION_EVENT);
-  const mine = (e) => isVac(e) && (!only || only.has(e.id.slice(VACATION_EVENT.length)));
-  const keep = state.events.filter((e) => !mine(e));
-  const add = state.approvals.filter((d) => d.form === 'vacation' && d.status === '승인' && (!only || only.has(d.id))).map(vacationEvent);
-  return { ...state, events: [...keep, ...add] };
-}
-
-// 문서가 완료됐을 때 공통 처리 (연차 차감, 권한 신청은 담당자에게 넘김)
-function onComplete(state, doc) {
-  let s = state;
-  let d = doc;
-  if (d.form === 'vacation' && d.drafter === '나') {
-    s = { ...s, leave: { ...s.leave, used: s.leave.used + vacationDays(d.values) } };
-  }
-  if (d.form === 'access') {
-    d = { ...d, history: [...d.history, { who: ACCESS_HANDLER, title: '', action: '처리 요청', at: nowLabel(), comment: '승인 결과를 전달했어요. 실제 계정·권한은 담당자가 처리해요 (시연: 권한은 바뀌지 않음).' }] };
-  }
-  return { state: syncVacationEvents(replaceDoc(s, d), d.id), doc: d };
-}
-
-// 승인: 지금 차례인 사람만. 마지막 결재자면 완료. signature: 그 순간의 서명 이미지 (없으면 null)
-export function approve(state, id, viewer, comment = '', signature = null) {
-  const doc = state.approvals.find((d) => d.id === id);
-  if (!doc || !isMyTurn(doc, viewer)) return { state, error: '지금 결재할 차례가 아니에요.' };
-  const step = doc.step + 1;
-  const done = step >= doc.line.length;
-  const next = {
-    ...doc,
-    step,
-    status: done ? '승인' : '진행',
-    ...(done ? { final: '최종 승인' } : {}),
-    history: [...doc.history, entry(viewer, done ? '최종 승인' : '승인', comment, signature ? { signature } : {})],
-  };
-  if (!done) return { state: replaceDoc(state, next), doc: next };
-  return onComplete(replaceDoc(state, next), next);
-}
-
-// 전결: 지금 차례 + 규칙(양식·한도·직책) + 사유 필수. 남은 단계는 생략하고 바로 완료 (생략된 사람의 승인·서명은 만들지 않음)
-export function delegate(state, id, viewer, comment, signature = null) {
-  const doc = state.approvals.find((d) => d.id === id);
-  const { rule, error } = delegationCheck(doc, viewer);
-  if (error) return { state, error };
-  if (!String(comment ?? '').trim()) return { state, error: '전결 사유를 적어 주세요.' };
-  const next = {
-    ...doc,
-    step: doc.line.length,
-    status: '승인',
-    final: '전결',
-    skipped: doc.line.slice(doc.step + 1),
-    history: [...doc.history, entry(viewer, '전결', comment, { rule: rule.label, ...(signature ? { signature } : {}) })],
-  };
-  return onComplete(replaceDoc(state, next), next);
-}
-
-// 반려: 지금 차례인 사람만, 의견 필수. 처리 끝
-export function reject(state, id, viewer, comment) {
-  const doc = state.approvals.find((d) => d.id === id);
-  if (!doc || !isMyTurn(doc, viewer)) return { state, error: '지금 결재할 차례가 아니에요.' };
-  if (!String(comment ?? '').trim()) return { state, error: '반려 의견을 적어 주세요.' };
-  const next = { ...doc, status: '반려', history: [...doc.history, entry(viewer, '반려', comment)] };
-  return { state: syncVacationEvents(replaceDoc(state, next), id), doc: next };
-}
-
-// 서명 저장·삭제 (본인 것만: 화면에서 viewer 로만 부른다)
-export function setSignature(state, name, dataUrl) {
-  const signatures = { ...(state.signatures ?? {}) };
-  if (dataUrl) signatures[name] = dataUrl;
-  else delete signatures[name];
-  return { ...state, signatures };
-}
+// 양식 출력 예시의 전결 규칙 이름 (가상)
+const SAMPLE_RULE = '구매요청서 50만 원 이하 · 총무팀장 전결';
 
 // 결재선 칸마다 결과 (상세 화면 · PDF 공통)
 // → [{ who, role, result, at, comment, signature, state: 'done'|'now'|'rejected'|'skipped'|'' }]
 export function lineResults(doc) {
+  // 반려 · 회수 뒤 재상신했으면 마지막 상신부터만 본다
+  const start = doc.history.findLastIndex((h) => h.action === '상신' || h.action === '재상신');
+  const round = start >= 0 ? doc.history.slice(start) : doc.history;
+  const at = (h, i, who) => (h.step != null ? h.step === i : h.who === who);
   return doc.line.map((who, i) => {
     const role = i === 0 ? '기안' : `${i}차 결재`;
-    if (doc.skipped?.includes(who)) return { who, role, result: '전결로 생략', at: '', comment: '', signature: null, state: 'skipped' };
+    const info = personInfo(doc, who);
+    const base = { who, role, title: info?.title ?? '', team: info?.team ?? '', step: i };
+    if (doc.skipped?.includes(who) && i > 0) return { ...base, result: '전결로 생략', at: '', comment: '', signature: null, state: 'skipped' };
     const did = i === 0
-      ? doc.history.findLast((h) => h.who === who && h.action === '상신')
-      : doc.history.findLast((h) => h.who === who && ['승인', '최종 승인', '전결', '반려'].includes(h.action));
+      ? round.find((h) => h.action === '상신' || h.action === '재상신')
+      : round.findLast((h) => at(h, i, who) && ['승인', '최종 승인', '전결', '반려'].includes(h.action));
     const rejected = doc.status === '반려' && i === doc.step;
-    const finished = i < doc.step || rejected;
+    const finished = (i < doc.step && doc.status !== '임시' && doc.status !== '회수') || rejected;
     if (did && finished) {
-      return { who, role, result: i === 0 ? '기안' : did.action, at: did.at, comment: did.comment, signature: did.signature ?? null, state: rejected ? 'rejected' : 'done' };
+      return { ...base, result: i === 0 ? '기안' : did.action, at: did.at, comment: did.comment, signature: did.signature ?? null, state: rejected ? 'rejected' : 'done' };
     }
-    if (i === doc.step && doc.status === '진행') return { who, role, result: '결재 대기', at: '', comment: '', signature: null, state: 'now' };
-    return { who, role, result: '-', at: '', comment: '', signature: null, state: '' };
+    if (i === doc.step && doc.status === '진행') return { ...base, result: '결재 대기', at: '', comment: '', signature: null, state: 'now' };
+    return { ...base, result: '-', at: '', comment: '', signature: null, state: '' };
   });
 }
 
@@ -510,7 +362,7 @@ export function sampleDoc(form, viewer, line = DEFAULT_LINE) {
       values: s.values,
       history: [
         { who: '나', title: personTitle('나'), action: '상신', at: `${t} 09:40`, comment: '' },
-        { who: s.approver, title: personTitle(s.approver), action: '전결', at: `${t} 10:22`, comment: s.comment, rule: DELEGATION_RULES[0].label, signature: SAMPLE_SIGNATURE },
+        { who: s.approver, title: personTitle(s.approver), action: '전결', at: `${t} 10:22`, comment: s.comment, rule: SAMPLE_RULE, signature: SAMPLE_SIGNATURE },
       ],
       sample: true,
     };
@@ -539,7 +391,7 @@ export function sampleDoc(form, viewer, line = DEFAULT_LINE) {
 
 // ── 채팅 카드 ──
 // 서버(cleanCard)는 kind·title·fields(8줄)·note 만 저장하므로 문서번호를 fields 에 넣고,
-// 카드(WorkCard)가 그 번호로 결재 화면 이동 + 시연 데이터의 지금 상태를 보여 준다.
+// 카드(WorkCard)가 그 번호로 결재 화면 이동 + 서버에서 지금 상태를 받아 보여 준다 (볼 수 있는 사람에게만).
 export const DOC_FIELD = '문서번호';
 export function approvalCard(doc, me) {
   const who = (n) => (n === '나' ? me.nickname : n);
@@ -553,7 +405,7 @@ export function approvalCard(doc, me) {
       ['결재선', doc.line.slice(1).map(who).join(' → ')],
       ...docFields(doc.form, doc.values).slice(0, 4),
     ],
-    note: '승인·반려·전결은 결재 화면에서 해요 (시연)',
+    note: '승인 · 반려 · 전결은 결재 화면에서 해요. 기안자와 결재자만 문서를 열 수 있어요.',
   };
 }
 export const docIdOf = (card) => (Array.isArray(card?.fields) ? card.fields.find((f) => f?.[0] === DOC_FIELD)?.[1] : null) ?? null;

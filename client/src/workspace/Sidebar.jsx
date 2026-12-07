@@ -9,7 +9,7 @@ import DepartmentList from './DepartmentList.jsx';
 import DirectList from './DirectList.jsx';
 import { STATUSES, useDemo } from './demoData.js';
 import { MENUS } from './menus.js';
-import { todoFor } from './approval.js';
+import { useApprovalCounts } from './approvalApi.js';
 import { cleanName } from '../chat/roomTitle.js';
 
 // 메인 화면 왼쪽 사이드바 (240px, 아이콘 없이 글자만): 이름 · 맨 위 고정(공지 · AI 봇) · 업무 · 채널(＋ 만들기) · 부서 · 1:1 대화 · 내 프로필
@@ -37,7 +37,8 @@ export default function Sidebar({ roomsApi, open, onClose }) {
   const botRoom = rooms.find((r) => r.type === 'bot');
 
   const noticeCount = demo.state.notices.filter((n) => !n.mine).length;
-  const badge = { approval: todoFor(demo.state).length };
+  const approvalCounts = useApprovalCounts();
+  const badge = { approval: approvalCounts.todo }; // 내 결재 대기 (실제, 서버)
 
   const onCreate = async (e) => {
     e.preventDefault();

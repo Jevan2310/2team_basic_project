@@ -16,6 +16,7 @@ import { DRAG_FILE, DRAG_FOLDER, dragKindOf } from '../lib/drag.js';
 import CardComposer from '../workspace/CardComposer.jsx';
 import { SLASH_COMMANDS, buildCard } from '../workspace/cards.js';
 import { useDemo } from '../workspace/demoData.js';
+import { prepareCard } from '../workspace/approvalApi.js';
 import Icon from '../components/common/Icon.jsx';
 
 // 채팅 팝업 안의 대화 화면. 방이 바뀌면 부모가 key 를 바꿔 화면 상태를 처음부터 새로 만든다.
@@ -117,9 +118,11 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
   // "/" 명령 (초안): 휴가·회의실·주간보고·공지 카드 만들기 창
   const demo = useDemo();
   const [composer, setComposer] = useState(null);
-  const submitCard = async (values) => {
-    const result = await sendCard(buildCard(composer, values, user));
-    if (result.ok) demo?.apply(composer, values, user);
+  const submitCard = async (input) => {
+    const prepared = await prepareCard(token, user, composer, input); // 휴가: 먼저 결재 상신 → 카드에 문서번호
+    if (!prepared.ok) return prepared;
+    const result = await sendCard(buildCard(composer, prepared.values, user));
+    if (result.ok) demo?.apply(composer, prepared.values, user);
     return result;
   };
   const [dropHint, setDropHint] = useState(null); // 끌고 들어온 것: 'drive' | 'files'

@@ -1,24 +1,42 @@
 import { useMemo, useState } from 'react';
 import Dialog from '../components/common/Dialog.jsx';
-import { FORM_CATEGORIES, FORMS, PEOPLE, DEFAULT_LINE, VACATION_TYPES, PAY_METHODS, formsOf, emptyForm, checkForm, autoTitle, purchaseTotal, vacationDays, won, personLabel, sampleDoc } from './approval.js';
+import { useAuth } from '../auth/useAuth.js';
+import { FORM_CATEGORIES, FORMS, VACATION_TYPES, PAY_METHODS, formsOf, emptyForm, checkForm, autoTitle, purchaseTotal, vacationDays, won, sampleDoc } from './approval.js';
+import { usePeople, myLeader, personText } from './approvalApi.js';
 import { PdfPreview } from './PdfPreview.jsx';
 
-// 기안 작성 · 임시 문서 편집 창 (시연)
-// doc: 편집할 임시 문서 (없으면 새 기안), viewer: 기안하는 사람, rooms: 상신하면서 카드를 보낼 수 있는 채널
-// onSave({ id, form, title, values, line }, submit, roomId) → { ok, message }
+// 기안 작성 · 임시 / 반려 / 회수 문서 편집 창
+// doc: 고칠 문서 (없으면 새 기안), rooms: 상신하면서 카드를 보낼 수 있는 채널
+// onSave({ id, form, title, values, line: [사람 id] }, submit, roomId) → { ok, message }
+// 결재선: 새 기안은 내 팀장을 1차로 자동 채움 → 회원 목록에서 더하거나 바꿀 수 있다 (점검표 d5)
 // "양식 출력 예시"는 고른 양식에 샘플 값을 넣어 PDF 모양만 보여 준다 (문서는 만들어지지 않음)
-export default function ApprovalForm({ doc, viewer, rooms, onSave, onClose, onSampleSaved }) {
+export default function ApprovalForm({ doc, rooms, onSave, onClose, onSampleSaved }) {
+  const { user } = useAuth();
+  const people = usePeople();
   const [form, setForm] = useState(doc?.form ?? 'vacation');
   const [title, setTitle] = useState(doc?.title ?? '');
   const [values, setValues] = useState(() => doc?.values ?? emptyForm('vacation'));
-  const [line, setLine] = useState(() => doc?.line.slice(1) ?? DEFAULT_LINE.filter((n) => n !== viewer));
+  const [picked, setPicked] = useState(() => (doc ? doc.lineUsers.slice(1).map((u) => u.id) : null)); // null = 아직 안 고침 (자동 채움)
+  const leader = myLeader(people, user);
+  const line = useMemo(() => picked ?? (leader ? [leader.id] : []), [picked, leader]);
+  const setLine = (fn) => setPicked(fn(line));
   const [pick, setPick] = useState('');
   const [roomId, setRoomId] = useState(''); // 기본은 "보내지 않음" (결재 내용이 채널에 실수로 올라가지 않게)
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [showSample, setShowSample] = useState(false);
   const def = FORMS[form];
-  const sample = useMemo(() => (showSample ? sampleDoc(form, viewer, line) : null), [showSample, form, viewer, line]);
+  const nameOf = (id) => people.find((p) => p.id === id)?.nickname ?? doc?.lineUsers.find((u) => u.id === id)?.name ?? '알 수 없는 사람';
+  const labelOf = (id) => {
+    const p = people.find((x) => x.id === id);
+    if (p) return personText(p);
+    const u = doc?.lineUsers.find((x) => x.id === id);
+    return u ? `${u.name} · ${u.dept ?? '부서 없음'} ${u.title ?? ''}` : '알 수 없는 사람';
+  };
+  const sample = useMemo(
+    () => (showSample ? sampleDoc(form, user.nickname, [user.nickname, ...line.map((id) => people.find((p) => p.id === id)?.nickname ?? '결재자')]) : null),
+    [showSample, form, user.nickname, line, people],
+  );
 
   const set = (key) => (e) => setValues((prev) => ({ ...prev, [key]: e.target.value }));
   const changeForm = (next) => {
@@ -27,8 +45,8 @@ export default function ApprovalForm({ doc, viewer, rooms, onSave, onClose, onSa
     setError('');
   };
 
-  // 결재선: 고르기 · 순서 바꾸기 · 빼기 (기안자는 맨 앞에 자동)
-  const candidates = PEOPLE.filter((p) => p.name !== viewer && !line.includes(p.name));
+  // 결재선: 고르기 · 순서 바꾸기 · 빼기 (기안자는 맨 앞에 자동). 후보 = 실제 가입한 회원 (나 빼고)
+  const candidates = people.filter((p) => p.id !== user.id && !line.includes(p.id));
   const move = (i, d) =>
     setLine((prev) => {
       const next = [...prev];
@@ -37,17 +55,17 @@ export default function ApprovalForm({ doc, viewer, rooms, onSave, onClose, onSa
     });
   const add = () => {
     if (!pick) return;
-    setLine((prev) => [...prev, pick]);
+    setLine((prev) => [...prev, Number(pick)]);
     setPick('');
   };
 
   const save = async (submit) => {
     if (submit) {
-      const problem = checkForm(form, values, [viewer, ...line]);
+      const problem = checkForm(form, values, [user.id, ...line]);
       if (problem) return setError(problem);
     }
     setBusy(true);
-    const result = await onSave({ id: doc?.id, form, title, values, line }, submit, submit ? Number(roomId) || null : null);
+    const result = await onSave({ id: doc?.id, form, title: String(title).trim() || autoTitle(form, values), values, line }, submit, submit ? Number(roomId) || null : null);
     setBusy(false);
     if (!result.ok) return setError(result.message);
     onClose();
@@ -65,7 +83,7 @@ export default function ApprovalForm({ doc, viewer, rooms, onSave, onClose, onSa
   }
 
   return (
-    <Dialog title={doc ? '임시 문서 편집' : '기안 작성'} onClose={onClose} wide>
+    <Dialog title={doc ? (doc.status === '임시' ? '임시 문서 편집' : `${doc.status}된 문서 고치기`) : '기안 작성'} onClose={onClose} wide>
       <form className="dialog-form composer" onSubmit={(e) => { e.preventDefault(); save(true); }}>
         <div className="composer-row">
           <label>
@@ -92,7 +110,7 @@ export default function ApprovalForm({ doc, viewer, rooms, onSave, onClose, onSa
           제목 <small>(비우면 자동)</small>
           <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={40} placeholder={autoTitle(form, values)} />
         </label>
-        {def.note && <p className="ap-form-note">ℹ️ {def.note}</p>}
+        {def.note && <p className="ap-form-note">{def.note}</p>}
 
         {def.fields?.map(({ key, label, type, maxLength, multiline, optional, min }) => (
           <label key={key}>
@@ -215,26 +233,28 @@ export default function ApprovalForm({ doc, viewer, rooms, onSave, onClose, onSa
           </legend>
           <ol>
             <li className="muted">
-              <span className="ap-step">기안</span> {personLabel(viewer)}
+              <span className="ap-step">기안</span> {personText(user)}
             </li>
-            {line.map((name, i) => (
-              <li key={name}>
-                <span className="ap-step">{i + 1}차</span> {personLabel(name)}
+            {line.map((id, i) => (
+              <li key={id}>
+                <span className="ap-step">{i + 1}차</span> {labelOf(id)}
+                {!picked && leader?.id === id && <small className="muted"> 내 팀장 (자동)</small>}
                 <span className="ap-line-btns">
-                  <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`${name} 앞으로`}>↑</button>
-                  <button type="button" onClick={() => move(i, 1)} disabled={i === line.length - 1} aria-label={`${name} 뒤로`}>↓</button>
-                  <button type="button" onClick={() => setLine((prev) => prev.filter((n) => n !== name))} aria-label={`${name} 빼기`}>✕</button>
+                  <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`${nameOf(id)} 앞으로`}>↑</button>
+                  <button type="button" onClick={() => move(i, 1)} disabled={i === line.length - 1} aria-label={`${nameOf(id)} 뒤로`}>↓</button>
+                  <button type="button" onClick={() => setLine((prev) => prev.filter((n) => n !== id))} aria-label={`${nameOf(id)} 빼기`}>×</button>
                 </span>
               </li>
             ))}
+            {line.length === 0 && <li className="muted">결재자를 골라 주세요{leader ? '' : ' (내 팀장이 없어 자동으로 채우지 못했어요)'}</li>}
           </ol>
           {candidates.length > 0 && (
             <div className="ap-line-add">
               <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="결재자 고르기">
                 <option value="">결재자 추가…</option>
                 {candidates.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {personLabel(p.name)}
+                  <option key={p.id} value={p.id}>
+                    {personText(p)}
                   </option>
                 ))}
               </select>

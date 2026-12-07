@@ -1,5 +1,5 @@
 import { MEETING_ROOMS, todayKey } from './demoData.js';
-import { DEFAULT_LINE, DOC_FIELD, newDocId, saveDoc } from './approval.js';
+import { DOC_FIELD } from './approval.js';
 
 // 채팅 입력칸의 "/" 명령 (초안). id 가 카드 종류, insert 가 있으면 입력칸에 글만 넣는다
 export const SLASH_COMMANDS = [
@@ -20,7 +20,7 @@ const hh = (h) => `${String(h).padStart(2, '0')}:00`;
 export function emptyValues(kind, initial = {}) {
   const t = todayKey();
   const base = {
-    vacation: { type: '연차', from: t, to: t, reason: '', proxy: '', docId: newDocId() }, // docId: 결재 문서와 카드를 잇는 번호
+    vacation: { type: '연차', from: t, to: t, reason: '', proxy: '' }, // 보낼 때 서버에 상신하고 받은 문서번호(docId) · 결재선(line)을 붙인다
     meeting: { room: 'a', date: t, start: 14, end: 15, title: '', people: '' },
     report: { done: '', next: '', issue: '' },
     notice: { title: '', body: '', must: false },
@@ -35,8 +35,8 @@ export function buildCard(kind, v, me) {
     return {
       kind,
       title: `${me.nickname} · ${v.type} ${range}`,
-      fields: [...(v.docId ? [[DOC_FIELD, v.docId]] : []), ['기간', range], ['사유', v.reason || '개인 사유'], ...(v.proxy ? [['업무 대행', v.proxy]] : []), ['결재선', DEFAULT_LINE.join(' → ')]],
-      note: '결재 메뉴에서 진행 상황을 볼 수 있어요 (시연)',
+      fields: [...(v.docId ? [[DOC_FIELD, v.docId]] : []), ['기간', range], ['사유', v.reason || '개인 사유'], ...(v.proxy ? [['업무 대행', v.proxy]] : []), ...(v.line?.length ? [['결재선', v.line.join(' → ')]] : [])],
+      note: '결재 메뉴에서 진행 상황을 볼 수 있어요',
     };
   }
   if (kind === 'meeting') {
@@ -77,11 +77,7 @@ export function checkValues(kind, v) {
 // 시연 데이터에도 반영 (결재함·회의실 시간표·캘린더·주간보고 현황·공지 목록이 같이 바뀌게)
 export function applyToDemo(demo, kind, v, me) {
   const n = Date.now();
-  if (kind === 'vacation') {
-    // 휴가 신청 = 휴가신청서 결재 상신 (기본 결재선, 캘린더에도 표시)
-    const values = { type: v.type, from: v.from, to: v.to, reason: v.reason, proxy: v.proxy };
-    return saveDoc(demo, { id: v.docId, form: 'vacation', values, line: DEFAULT_LINE }, '나', true).state;
-  }
+  // 휴가는 서버에 휴가신청서로 상신한다 (prepareCard, 최종 승인되면 서버가 캘린더에 넣음) → 시연 데이터는 그대로
   if (kind === 'meeting') {
     return { ...demo, bookings: [...demo.bookings, { id: n, room: v.room, date: v.date, start: v.start, end: v.end, title: v.title, who: '나', mine: true }] };
   }
