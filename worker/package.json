@@ -5,6 +5,7 @@
   "description": "TeamTalk 서버 — Cloudflare Workers(Hono) + Durable Objects(WebSocket) + D1 + R2",
   "scripts": {
     "dev": "wrangler dev --port 8787",
+    "dev:local": "wrangler dev --port 8787 --local --var BOT_PROVIDER:none",
     "db:migrate": "wrangler d1 migrations apply teamtalk --local",
     "db:migrate:remote": "wrangler d1 migrations apply teamtalk --remote",
     "seed:users": "node scripts/seed-users.mjs",

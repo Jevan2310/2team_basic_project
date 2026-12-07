@@ -46,8 +46,11 @@ export const config = {
     const wanted = String(e.BOT_PROVIDER || '').toLowerCase();
     // 쓸 AI: BOT_PROVIDER 로 고른 쪽이 준비돼 있을 때만 (gemma = AI 바인딩, claude = 키).
     // 안 고르면 AI 바인딩(Gemma) 먼저, 없으면 Claude 키. 둘 다 없으면 null → AI 없이 찾은 문서만
+    // none: AI 끄기 — npm run dev:local (wrangler login 없이 --local 로 켤 때). --local 에서는 AI 바인딩이 "있는 것처럼" 보여도
+    //       부르면 실패하므로, 이걸로 꺼야 봇이 오류 대신 "찾은 문서만" 으로 답함
     let provider = null;
-    if (wanted === 'gemma') provider = e.AI ? 'gemma' : null;
+    if (wanted === 'none') provider = null;
+    else if (wanted === 'gemma') provider = e.AI ? 'gemma' : null;
     else if (wanted === 'claude') provider = apiKey ? 'claude' : null;
     else provider = e.AI ? 'gemma' : apiKey ? 'claude' : null;
     return {
