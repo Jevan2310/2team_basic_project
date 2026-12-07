@@ -170,7 +170,10 @@ cp .dev.vars.example .dev.vars      # Windows: copy .dev.vars.example .dev.vars
 # .dev.vars 의 JWT_SECRET 을 아무 긴 문자열(16자 이상)로 바꾼다
 # (선택) AI 봇 답을 켜려면 ANTHROPIC_API_KEY (없으면 봇이 찾은 문서만 보여 줌). 이 파일은 GitHub 에 올리지 않음
 npm run db:migrate                  # 로컬 D1 에 테이블·기본 데이터 (처음 한 번, 새 migrations 가 생기면 다시)
-npm run dev                         # http://localhost:8787/api/health
+npx wrangler login                  # (AI 봇까지 쓰려면, 처음 한 번) 브라우저로 Cloudflare 로그인
+npm run dev                         # http://localhost:8787/api/health  — AI 봇(Gemma)까지 (로그인 필요)
+# 또는
+npm run dev:local                   # 로그인 없이 — AI 봇만 꺼짐 (봇은 찾은 문서만 보여 줌), 나머지는 똑같이
 npm run seed:users                  # (새 터미널, 서버가 켜진 채로) 테스트 계정 4개
 ```
 
@@ -230,6 +233,7 @@ npm run deploy                           # 화면 빌드 + Worker 올리기 → 
 | 서버 ❌ `JWT_SECRET(16자 이상)이 없어요` (500) | `worker/.dev.vars`에 `JWT_SECRET`이 있는지 (배포는 `wrangler secret put JWT_SECRET`) |
 | DB ❌ `no such table` | `cd worker && npm run db:migrate` |
 | 로그인할 때 `로그인 시도가 너무 많아요` (429) | 15분 안에 같은 아이디로 10번(같은 곳 전체 50번) 틀림 → 기다리거나, 개발 중이면 `npm run dev`를 다시 켜면 초기화 |
+| `npm run dev` 가 `Failed to start the remote proxy session` · `CLOUDFLARE_API_TOKEN` 으로 멈춤 | AI 봇(Workers AI)은 로컬에서도 실제 Cloudflare 로 가서 **로그인이 필요**해요. `npx wrangler login` 하고 다시 `npm run dev`, 또는 AI 없이 `npm run dev:local` |
 | 서버 ❌ `요청 실패 (500/502/504)` | Worker(`worker`에서 `npm run dev`)가 켜져 있는지, 포트 8787 |
 | 소켓이 계속 "연결 중…" | Worker 가 켜져 있는지, 화면을 5173으로 열었는지 |
 | 소켓 ❌ `unauthorized` | 로그인 토큰이 없거나 만료 → 로그아웃 후 다시 로그인 |

@@ -61,6 +61,8 @@
 | GET | `/api/drive/trash` | — | `{ folders, files }` (직접 지운 것만, `from` = 원래 위치) | — |
 | POST | `/api/drive/trash/folders\|files/:id/restore` | — | `{ ok }` | 409 위 폴더가 휴지통에 있음·이름 겹침 |
 | DELETE | `/api/drive/trash/folders\|files/:id` | — | `{ ok }` 영구 삭제 (폴더면 아래 전부, 디스크 파일까지) | 404 휴지통에 없음 |
+| POST | `/api/drive/trash/restore-all` | — | `{ done, failed, remaining }` 모두 복원 (편집 권한 있는 것만, 한 번에 15개 — `remaining > 0` 이면 다시 부름) | — |
+| DELETE | `/api/drive/trash` | — | `{ done, failed, remaining }` 휴지통 비우기 (관리 권한 있는 것만 영구 삭제, 한 번에 15개) | — |
 
 - file 모양: `{ id, folderId, name, mimeType, size, createdAt, updatedAt, uploadedBy: { id, nickname } }`
 - 바뀔 때마다 소켓 `drive:changed` (내용 없음 — 못 보는 폴더 정보가 새지 않게) → 화면이 다시 불러와서 각자 볼 수 있는 것만 받음
@@ -131,6 +133,7 @@
 - **AI 두 가지**: Gemma(Workers AI `@cf/google/gemma-4-26b-a4b-it`, 바인딩 `AI`) / Claude(`ANTHROPIC_API_KEY`). `BOT_PROVIDER`(`gemma`·`claude`)로 고르고, 안 고르면 AI 바인딩이 있으면 Gemma, 없고 키가 있으면 Claude (`worker/src/env.js`, 바꿀 때는 `.dev.vars`·`wrangler secret put`). 둘 다 없으면 AI 없이 문서 찾기만
   - 문서 답 출처: Claude 는 인용(citations), Gemma 는 문서 번호를 답 끝 줄 "출처: 1, 3" 으로 받아 출처 카드
   - 로컬 `wrangler dev` 에서도 AI 호출은 실제 Cloudflare 로 가서 사용량이 깎임 (`wrangler login` 필요)
+  - 로그인 없이 켜려면 `npm run dev:local` (`--local` + `BOT_PROVIDER=none`): AI 만 꺼지고 봇은 찾은 문서만. `BOT_PROVIDER` 에 `none` 을 넣으면 배포에서도 AI 를 끌 수 있음
 - **하루 상한 (Gemma)**: 무료 1만 뉴런/일. `AI_DAILY_NEURONS`(기본 9500)만큼 쓰면 그날(UTC 0시 = 한국 오전 9시까지)은 AI 기능을 끄고 문서 찾기만. Cloudflare 가 4006(무료 한도 다 씀)으로 거절해도 같은 처리. 기록은 실시간 Durable Object 의 내장 저장소 (`modules/bot/budget.js`, 토큰 수 → 뉴런 환산)
 - **어디서**: 봇 1:1 방 (질문·답이 메시지로 남음) / 1:1·단체·부서방에서 입력칸의 🤖 를 켜고 보내면 **나만 보는 질문** (소켓 `bot:ask` → `bot:reply`, DB 에 안 남고 이 탭 sessionStorage 에만). 나만 보는 답은 [📢 방에 공유]로 봇 메시지로 남길 수 있음 (`bot:share`, 서명된 내용 그대로)
 - **도구**: `worker/src/modules/bot/tools/` 에 기능마다 `registerTool({ name, description, params, write, final, confirm, run })`. 새 기능은 도구 하나 등록 + `tools/index.js` 에 import 한 줄. 지금 45개 (드라이브 찾기·폴더·파일·휴지통·영구 삭제·권한·구글 문서/공유, 캘린더·휴가·구글 캘린더, 방·메시지·카드·반응·대화 요약, 사람·부서·프로필, 문서 질문)

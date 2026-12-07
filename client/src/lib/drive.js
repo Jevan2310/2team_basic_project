@@ -113,6 +113,8 @@ export const driveApi = {
   trash: (token) => api('/drive/trash', { token }),
   restore: (kind, id, token) => api(`/drive/trash/${kind}/${id}/restore`, { method: 'POST', token }),
   purge: (kind, id, token) => api(`/drive/trash/${kind}/${id}`, { method: 'DELETE', token }),
+  restoreAll: (token) => api('/drive/trash/restore-all', { method: 'POST', token }), // { done, failed, remaining } 한 번에 15개
+  emptyTrash: (token) => api('/drive/trash', { method: 'DELETE', token }),
   permissions: (id, token) => api(`/drive/folders/${id}/permissions`, { token }),
   setPermissions: (id, body, token) => api(`/drive/folders/${id}/permissions`, { method: 'PUT', body, token }),
 };

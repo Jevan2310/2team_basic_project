@@ -4,6 +4,8 @@ import { downloadFile } from '../lib/drive.js';
 import { connectGoogle, refreshGoogleStatus } from '../google/googleCalendar.js';
 import GoogleShareDialog from './GoogleShareDialog.jsx';
 import { FileIcon, Glyph } from '../components/drive/DriveIcon.jsx';
+import EmptyState from './EmptyState.jsx';
+import { displayName } from '../lib/fileKind.js';
 
 // 이 브라우저에서 이 구글 계정으로 구글 문서를 한 번이라도 열었는지 (처음 한 번만 안내 카드)
 // 브라우저 저장소가 막혀 있으면 매번 카드가 보여도 괜찮게 try/catch
@@ -58,17 +60,19 @@ export default function GoogleDocFrame({ file, token }) {
   if (state.error) {
     return (
       <div className="file-viewer">
-        <div className="no-preview">
-          <div className="no-preview-icon" aria-hidden="true">🔗</div>
-          <strong>{file.name}</strong>
-          <p className="form-error">{state.error}</p>
+        <EmptyState icon={<FileIcon name={file.name} size={30} />} tone="warn" title={displayName(file.name)} desc={state.error}>
           {CONNECT_CODES.has(state.code) ? (
-            <button type="button" className="primary-button" onClick={connect}>구글 계정 연결하기</button>
+            <button type="button" className="empty-state-btn primary" onClick={connect}>
+              구글 계정 연결하기
+            </button>
           ) : state.code ? (
-            <button type="button" className="primary-button" onClick={() => setRetry((n) => n + 1)}>다시 시도</button>
+            <button type="button" className="empty-state-btn primary" onClick={() => setRetry((n) => n + 1)}>
+              <Glyph name="refresh" size={16} />
+              다시 시도
+            </button>
           ) : null}
-          {note && <p className="form-error">{note}</p>}
-        </div>
+        </EmptyState>
+        {note && <p className="form-error empty-state-error">{note}</p>}
       </div>
     );
   }

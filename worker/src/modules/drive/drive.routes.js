@@ -298,38 +298,74 @@ router.delete('/files/:id', async (c) => {
 // GET /api/drive/trash
 router.get('/trash', async (c) => c.json(await drive.listTrash(c.get('user'))));
 
-// POST /api/drive/trash/:kind/:id/restore
-router.post('/trash/:kind/:id/restore', async (c) => {
-  const user = c.get('user');
-  const id = idParam(c.req.param('id'));
-  const kind = c.req.param('kind');
+// 휴지통 한 항목 복원·영구 삭제 (한 개 · 모두 에서 같이 씀). kind: 'folders' | 'files'
+async function restoreItem(user, kind, id) {
   if (kind === 'folders') {
     const folder = await drive.restoreFolder(user, id);
     await drive.logActivity(user.id, 'restore', { folderId: id, detail: { name: folder.name } });
     waitUntil(drive.googleFilesUnder(id, { activeOnly: true }).then((rows) => trashInGoogle(rows, false))); // 구글 휴지통에서도 꺼냄
-  } else if (kind === 'files') {
+  } else {
     const file = await drive.restoreFile(user, id);
     await drive.logActivity(user.id, 'restore', { fileId: id, folderId: file.folderId, detail: { name: file.name } });
     waitUntil(googleRowsOf(id).then((rows) => trashInGoogle(rows, false)));
-  } else return c.json({ message: '없는 API 주소예요.' }, 404);
+  }
+}
+async function purgeItem(user, kind, id) {
+  if (kind === 'folders') {
+    const { folder, fileCount, google } = await drive.purgeFolder(user, id);
+    await drive.logActivity(user.id, 'purge', { folderId: id, detail: { name: folder.name, fileCount } });
+    waitUntil(deleteInGoogle(google)); // 구글에서도 영구 삭제
+  } else {
+    const file = await drive.purgeFile(user, id);
+    await drive.logActivity(user.id, 'purge', { fileId: id, folderId: file.folderId, detail: { name: file.name } });
+    waitUntil(deleteInGoogle(file.google));
+  }
+}
+const TRASH_KINDS = new Set(['folders', 'files']);
+
+// 모두 복원 · 휴지통 비우기: 내가 할 수 있는 항목만 (복원 = 편집 권한, 영구 삭제 = 관리 권한)
+// 요청 하나에 최대 BULK_MAX 개 (Cloudflare 무료 요금제의 요청당 외부 호출 50번 한도 — 구글 문서마다 구글 호출이 생김)
+//   → { done, failed, remaining }  remaining > 0 이면 화면이 한 번 더 부른다
+const BULK_MAX = 15;
+async function bulk(c, pick, work) {
+  const user = c.get('user');
+  const trash = await drive.listTrash(user);
+  // 폴더 먼저 (폴더를 복원·삭제하면 안에 든 것도 같이 처리됨)
+  const items = [...trash.folders.map((f) => ({ ...f, kind: 'folders' })), ...trash.files.map((f) => ({ ...f, kind: 'files' }))].filter(pick);
+  let done = 0;
+  let failed = 0;
+  for (const item of items.slice(0, BULK_MAX)) {
+    try {
+      await work(user, item.kind, item.id);
+      done += 1;
+    } catch {
+      failed += 1; // 이름 겹침·이미 같이 처리됨 등 — 다음 항목 계속
+    }
+  }
+  if (done) changed();
+  return c.json({ done, failed, remaining: Math.max(0, items.length - BULK_MAX) });
+}
+
+// POST /api/drive/trash/restore-all → 모두 복원
+router.post('/trash/restore-all', (c) => bulk(c, () => true, restoreItem));
+
+// DELETE /api/drive/trash → 휴지통 비우기 (관리 권한 있는 항목만 영구 삭제, 되돌릴 수 없음)
+router.delete('/trash', (c) => bulk(c, (item) => item.canPurge, purgeItem));
+
+// POST /api/drive/trash/:kind/:id/restore
+router.post('/trash/:kind/:id/restore', async (c) => {
+  const kind = c.req.param('kind');
+  if (!TRASH_KINDS.has(kind)) return c.json({ message: '없는 API 주소예요.' }, 404);
+  await restoreItem(c.get('user'), kind, idParam(c.req.param('id')));
   changed();
   return c.json({ ok: true });
 });
 
 // DELETE /api/drive/trash/:kind/:id → 영구 삭제 (관리 권한, 되돌릴 수 없음)
 router.delete('/trash/:kind/:id', async (c) => {
-  const user = c.get('user');
-  const id = idParam(c.req.param('id'));
   const kind = c.req.param('kind');
-  if (kind === 'folders') {
-    const { folder, fileCount, google } = await drive.purgeFolder(user, id);
-    await drive.logActivity(user.id, 'purge', { folderId: id, detail: { name: folder.name, fileCount } });
-    waitUntil(deleteInGoogle(google)); // 구글에서도 영구 삭제
-  } else if (kind === 'files') {
-    const file = await drive.purgeFile(user, id);
-    await drive.logActivity(user.id, 'purge', { fileId: id, folderId: file.folderId, detail: { name: file.name } });
-    waitUntil(deleteInGoogle(file.google));
-  } else return c.json({ message: '없는 API 주소예요.' }, 404);
+  if (!TRASH_KINDS.has(kind)) return c.json({ message: '없는 API 주소예요.' }, 404);
+  await purgeItem(c.get('user'), kind, idParam(c.req.param('id')));
   changed();
   return c.json({ ok: true });
 });
