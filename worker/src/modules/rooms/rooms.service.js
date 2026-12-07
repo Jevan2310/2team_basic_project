@@ -86,6 +86,14 @@ export async function createRoom(name, userId) {
   return findRoom(made.meta.last_row_id);
 }
 
+// 단체 채팅 삭제. 실제로 지웠으면 true
+// 메시지·참여 기록·반응은 FK 의 ON DELETE CASCADE 로 같이 지워진다 (0001_schema.sql)
+// type='group' 조건을 SQL 에도 넣어 둔다 → 라우트 확인을 빠뜨려도 부서방·1:1 방·봇 방은 지워지지 않음
+export async function deleteGroupRoom(roomId) {
+  const [result] = await pool.query("DELETE FROM rooms WHERE id = ? AND type = 'group'", [roomId]);
+  return result.affectedRows >= 1; // 같이 지워진 메시지 수까지 세는 경우가 있어 >= 1
+}
+
 // 참여. 새로 들어왔으면 true, 이미 있었으면 false
 // 책갈피는 지금 방의 마지막 메시지로 → 들어오기 전 메시지는 "안 읽음"으로 세지 않는다
 export async function joinRoom(roomId, userId) {

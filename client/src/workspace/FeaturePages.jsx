@@ -592,7 +592,7 @@ export function ReportPage({ rooms, toast }) {
 
   return (
     <div className="tt-page">
-      <PageHead title="주간보고" sub="쓰고 나서 팀 채널에 카드로 공유해요. (채팅에서 /주간보고 도 같아요)">
+      <PageHead title="주간보고" sub="쓰고 나서 부서방·단체 채팅에 카드로 공유해요. (채팅에서 /주간보고 도 같아요)">
         <button type="button" className="primary" onClick={() => openComposer('report')}>{me?.submitted ? '다시 쓰기' : '＋ 이번 주 보고 쓰기'}</button>
       </PageHead>
       <section className="tt-card">
@@ -642,7 +642,7 @@ export function RequestPage({ rooms, toast }) {
 
   const setStatus = (r, status) => setState((s) => ({ ...s, requests: s.requests.map((x) => (x.id === r.id ? { ...x, status } : x)) }));
   const shareToChat = async () => {
-    if (!roomId) return toast('공유할 채널을 골라 주세요');
+    if (!roomId) return toast('공유할 대화방을 골라 주세요');
     const card = { kind: 'request', title: sel.title, fields: [['문서번호', sel.id], [sel.dir === '수신' ? '보낸 곳' : '받는 곳', sel.from], ['상태', sel.status], ...(sel.files.length ? [['첨부', sel.files.join(', ')]] : [])], note: `${user.nickname}님이 공유` };
     const result = await emitAck('message:send-card', { roomId: Number(roomId), card });
     toast(result.ok ? `# ${rooms.find((r) => r.id === Number(roomId))?.name} 에 공유했어요` : result.message);
@@ -700,8 +700,8 @@ export function RequestPage({ rooms, toast }) {
               ))}
             </div>
             <div className="tt-actions">
-              <select value={roomId} onChange={(e) => setRoomId(e.target.value)} aria-label="공유할 채널">
-                <option value="">공유할 채널 선택</option>
+              <select value={roomId} onChange={(e) => setRoomId(e.target.value)} aria-label="공유할 대화방">
+                <option value="">공유할 대화방 선택</option>
                 {rooms.map((r) => (
                   <option key={r.id} value={r.id}>
                     # {r.name}
