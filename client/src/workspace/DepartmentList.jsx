@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { useUnread } from '../notifications/useUnread.js';
 import { api } from '../lib/api.js';
 import { roomTitle } from '../chat/roomTitle.js';
+import GroupHead from './GroupHead.jsx';
 
 // 왼쪽 메뉴의 "부서" 칸: 내 부서방(들어갈 수 있음) + 다른 부서(접어 두고, 펼치면 이름만 🔒)
 // 다른 부서는 부서 이름 목록만 쓴다. 방 번호나 대화 내용은 서버가 주지 않는다 (rooms.access.js)
@@ -10,6 +11,7 @@ export default function DepartmentList({ rooms, loading }) {
   const { counts } = useUnread();
   const [departments, setDepartments] = useState([]);
   const [showOthers, setShowOthers] = useState(false); // 다른 부서 펼침 (처음에는 접힘)
+  const [open, setOpen] = useState(true); // 묶음 접기 (▾)
 
   useEffect(() => {
     let cancelled = false;
@@ -28,14 +30,14 @@ export default function DepartmentList({ rooms, loading }) {
 
   return (
     <section>
-      <h3>부서</h3>
-      {mine.map((r) => (
+      <GroupHead title="부서" count={`${mine.length}개`} open={open} onToggle={() => setOpen((v) => !v)} />
+      {open && mine.map((r) => (
         <NavLink key={r.id} to={`/rooms/${r.id}`} className={({ isActive }) => `tt-nav ${isActive ? 'active' : ''}`}>
           <span className={counts[r.id] > 0 ? 'tt-strong' : ''}>{roomTitle(r)}</span>
           {counts[r.id] > 0 && <span className="badge-unread">{counts[r.id] > 99 ? '99+' : counts[r.id]}</span>}
         </NavLink>
       ))}
-      {others.length > 0 && (
+      {open && others.length > 0 && (
         // 휴대폰에서는 왼쪽 메뉴의 button.tt-nav 를 누르면 메뉴가 닫힌다 → 펼치기만 하는 버튼이라 그 동작을 막는다
         <button
           type="button"
@@ -51,11 +53,11 @@ export default function DepartmentList({ rooms, loading }) {
           </span>
         </button>
       )}
-      {showOthers &&
+      {open && showOthers &&
         others.map((d) => (
           <div key={d.id} className="tt-nav tt-locked" title="그 부서 사람만 들어갈 수 있어요">
-            <span>🏢 {d.name}</span>
-            <span role="img" aria-label="들어갈 수 없음">🔒</span>
+            <span>{d.name}</span>
+            <span>잠김</span>
           </div>
         ))}
     </section>

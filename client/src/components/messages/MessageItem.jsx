@@ -95,13 +95,15 @@ function TextMessage({ message, mine, continued, unread, selected, editing, ctx,
 
   return (
     <div className={`msg ${mine ? 'msg-mine' : ''} ${continued ? 'msg-continued' : ''}`}>
-      {/* 남의 글: 왼쪽에 프로필 (이어 보낸 글은 자리만 비워 둠) */}
-      {!mine && <div className="msg-avatar">{!continued && <Avatar user={message.user} />}</div>}
+      {/* 왼쪽에 프로필 (이어 보낸 글은 자리만 비워 둠).
+          내 글의 프로필·이름은 메인 화면(피그마 시안: 모두 왼쪽 정렬)에서만 보이고, 채팅 팝업에서는 CSS 로 숨긴다 (index.css .msg-avatar-mine) */}
+      <div className={`msg-avatar ${mine ? 'msg-avatar-mine' : ''}`}>{!continued && <Avatar user={message.user} size={ctx.avatarSize} />}</div>
       <div className="msg-body">
-        {!mine && !continued && (
-          <div className="msg-author">
+        {!continued && (
+          <div className={`msg-author ${mine ? 'msg-author-mine' : ''}`}>
             {message.user?.nickname ?? '알 수 없음'}
             {message.user?.department && <small> · {message.user.department}</small>}
+            <span className="msg-author-time">{timeOf(message.createdAt)}</span>
           </div>
         )}
         <div className="msg-row">

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Icon from '../common/Icon.jsx';
 
 // Enter = 보내기, Shift+Enter 줄바꿈. onAttach: 📎 (파일 공유 창 열기)
 // commands (초안): "/" 로 시작하면 위에 명령 목록 → 고르면 onCommand(id) (휴가 신청·회의실 예약 등 카드 만들기 창)
@@ -93,7 +94,7 @@ export default function MessageInput({ onSend, disabled, onAttach, placeholder =
       <div className="msg-input-row">
         {onAttach && (
           <button type="button" className="msg-attach" onClick={onAttach} disabled={disabled} title="드라이브 파일 공유" aria-label="파일 공유">
-            📎
+            <Icon name="paperclip" />
           </button>
         )}
         <textarea
@@ -110,8 +111,8 @@ export default function MessageInput({ onSend, disabled, onAttach, placeholder =
           disabled={disabled}
           aria-label="메시지 입력"
         />
-        <button type="button" onClick={send} disabled={disabled || sending || !text.trim()}>
-          보내기
+        <button type="button" className="msg-send" onClick={send} disabled={disabled || sending || !text.trim()} title="보내기 (Enter)" aria-label="보내기">
+          <Icon name="arrow-up" />
         </button>
       </div>
     </div>

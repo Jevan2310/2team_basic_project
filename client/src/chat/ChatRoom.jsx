@@ -14,12 +14,14 @@ import { DRAG_FILE, DRAG_FOLDER, dragKindOf } from '../lib/drag.js';
 import CardComposer from '../workspace/CardComposer.jsx';
 import { SLASH_COMMANDS, buildCard } from '../workspace/cards.js';
 import { useDemo } from '../workspace/demoData.js';
+import Icon from '../components/common/Icon.jsx';
 
 // 채팅 팝업 안의 대화 화면. 방이 바뀌면 부모가 key 를 바꿔 화면 상태를 처음부터 새로 만든다.
 // 데이터(불러오기·실시간·읽음·보내기)는 useRoomMessages 가 맡고, 여기서는 그리기와 창·안내만.
 // onBack: 방 목록으로, onMinimize: 팝업 내리기
-// embedded (초안): 메인(메신저) 화면 가운데에 그릴 때 — ← · — 버튼 대신 headerExtra(📁 드라이브 등)를 둔다
-export default function ChatRoom({ id, onBack, onMinimize, embedded = false, headerExtra = null }) {
+// embedded (초안): 메인(메신저) 화면 가운데에 그릴 때 — ← · — 버튼 대신 headerExtra(가운데: 정보·드라이브 패널)와 headerRight(오른쪽)를 둔다
+//   피그마 시안 헤더: 왼쪽 "방 이름 ▾"(누르면 참여자) · 가운데 토글 · 오른쪽 동그란 버튼
+export default function ChatRoom({ id, onBack, onMinimize, embedded = false, headerExtra = null, headerRight = null }) {
   const { user, token } = useAuth();
   const {
     room,
@@ -71,13 +73,14 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
     const tell = (result) => setNotice(result.ok ? '' : result.message);
     return {
       myId: user.id,
+      avatarSize: embedded ? 48 : 36, // 메인 화면은 피그마 시안대로 크게
       nameOf: (userId) => byId.get(userId) ?? '나간 사람',
       onReact: async (message, emoji) => tell(await react(message, emoji)),
       onDelete: async (message) => tell(await remove(message)),
       onEdit: edit, // 결과는 수정칸이 보여 줌
       onShowReaders: setReadersOf,
     };
-  }, [members, user.id, react, remove, edit]);
+  }, [members, user.id, react, remove, edit, embedded]);
 
   // 파일 공유 (11단계): 드라이브 파일을 카드 메시지로
   const [sharing, setSharing] = useState(null); // null 또는 { mode: 'pick' | 'upload', files }
@@ -173,18 +176,44 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
           </span>
         </div>
       )}
-      <header className="room-header">
+      <header className={`room-header ${embedded ? 'room-header-main' : ''}`}>
         {!embedded && <button type="button" className="back-link" onClick={onBack} aria-label="채팅방 목록으로">←</button>}
-        <h1>{roomTitle(room)}</h1>
-        {!isBotRoom && (
+        {embedded ? (
+          <div className="room-title">
+            {isBotRoom ? (
+              <h1>{roomTitle(room)}</h1>
+            ) : (
+              <button type="button" className="room-title-btn" onClick={() => setShowMembers((v) => !v)} aria-expanded={showMembers} title="참여자 보기">
+                <h1>{roomTitle(room)}</h1>
+                <span className="room-title-count">참여자 {members.length}명</span>
+                <Icon name="caret-down" className={`tt-caret ${showMembers ? '' : 'closed'}`} />
+              </button>
+            )}
+          </div>
+        ) : (
           <>
-            <button type="button" className="link-button" onClick={() => setShowMembers((v) => !v)} aria-expanded={showMembers}>
-              👥 {members.length}
-            </button>
-            {canLeave && <button type="button" className="link-button danger" onClick={() => setConfirmLeave(true)}>나가기</button>}
+            <h1>{roomTitle(room)}</h1>
+            {!isBotRoom && (
+              <>
+                <button type="button" className="link-button" onClick={() => setShowMembers((v) => !v)} aria-expanded={showMembers}>
+                  👥 {members.length}
+                </button>
+                {canLeave && <button type="button" className="link-button danger" onClick={() => setConfirmLeave(true)}>나가기</button>}
+              </>
+            )}
           </>
         )}
         {headerExtra}
+        {embedded && (
+          <div className="room-header-right">
+            {canLeave && (
+              <button type="button" className="tt-circle-btn" onClick={() => setConfirmLeave(true)} title="채널 나가기" aria-label="채널 나가기">
+                <Icon name="sign-out" className="tt-drawn" />
+              </button>
+            )}
+            {headerRight}
+          </div>
+        )}
         {!embedded && <button type="button" className="widget-icon-button" onClick={onMinimize} aria-label="채팅 창 내리기">—</button>}
       </header>
 

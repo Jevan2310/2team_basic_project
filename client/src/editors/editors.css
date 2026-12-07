@@ -36,7 +36,7 @@
 .group-splitter { position: absolute; z-index: 6; touch-action: none; }
 .group-splitter.row { width: 7px; margin-left: -3px; cursor: col-resize; }
 .group-splitter.col { height: 7px; margin-top: -3px; cursor: row-resize; }
-.group-splitter:hover, .group-splitter:active { background: rgb(59 111 216 / 0.35); }
+.group-splitter:hover, .group-splitter:active { background: rgb(79 70 229 / 0.35); }
 .editor-group { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
 .tab-bar { display: flex; align-items: stretch; min-height: 36px; background: #f3f4f6; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: thin; }
 .tab-bar.drop-target { background: #e4ecfb; }
@@ -66,7 +66,7 @@
 .welcome { max-width: 420px; color: var(--text); }
 .welcome-icon { font-size: 44px; margin-bottom: 8px; }
 .welcome ul { text-align: left; font-size: 13px; line-height: 1.9; padding-left: 18px; }
-.drop-zone { position: absolute; inset: 6px; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--primary); border-radius: 10px; background: rgb(59 111 216 / 0.1); color: var(--primary); font-weight: 700; pointer-events: none; animation: fade-in 0.12s ease-out; z-index: 5; }
+.drop-zone { position: absolute; inset: 6px; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--primary); border-radius: 10px; background: rgb(79 70 229 / 0.1); color: var(--primary); font-weight: 700; pointer-events: none; animation: fade-in 0.12s ease-out; z-index: 5; }
 .drop-zone.right { left: 50%; }
 .drop-zone.left { right: 50%; }
 .drop-zone.down { top: 50%; }
