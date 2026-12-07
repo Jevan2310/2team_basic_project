@@ -424,7 +424,7 @@ export function buildPdf(canvases, title = '') {
   push('%PDF-1.4\n%âãÏÓ\n');
   obj(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'));
   obj(2, () => push(`<< /Type /Pages /Kids [${canvases.map((_, i) => `${4 + i * 3} 0 R`).join(' ')}] /Count ${n} >>`));
-  obj(3, () => push(`<< /Title ${pdfText(title)} /Producer (TeamTalk approval demo) >>`));
+  obj(3, () => push(`<< /Title ${pdfText(title)} /Producer (TAVO approval demo) >>`));
   canvases.forEach((c, i) => {
     const p = 4 + i * 3;
     obj(p, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im${i} ${p + 2} 0 R >> >> /Contents ${p + 1} 0 R >>`));

@@ -135,7 +135,7 @@ export async function createEvent(userId, input) {
     end = { dateTime: `${input.date}T${input.end}:00`, timeZone: tz };
   }
 
-  const description = [text(input.description, 500), '— TeamTalk 에서 추가한 일정'].filter(Boolean).join('\n\n');
+  const description = [text(input.description, 500), '— TAVO 에서 추가한 일정'].filter(Boolean).join('\n\n');
   const ev = await callGoogle(userId, `${EVENTS_URL}?${new URLSearchParams({ timeZone: tz })}`, {
     method: 'POST',
     body: JSON.stringify({

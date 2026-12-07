@@ -79,7 +79,7 @@ export default function CardComposer({ kind, initial, rooms, onSubmit, onClose }
   };
 
   return (
-    <Dialog title={`${meta.icon} ${meta.label}`} onClose={onClose} wide>
+    <Dialog title={meta.label} onClose={onClose} wide>
       <form className="dialog-form composer" onSubmit={submit}>
         {kind === 'vacation' && (
           <>
@@ -224,7 +224,7 @@ export default function CardComposer({ kind, initial, rooms, onSubmit, onClose }
               저장했어요. 아래 링크를 누르면 내용이 채워진 구글 캘린더가 열려요. 거기서 <strong>저장</strong>을 눌러 주세요.
             </span>
             <a className="tt-gadd-link" href={addLink} target="_blank" rel="noreferrer">
-              📅 Google 캘린더에 추가 ↗
+              Google 캘린더에 추가 ↗
             </a>
           </p>
         )}

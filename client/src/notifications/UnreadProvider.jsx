@@ -6,7 +6,7 @@ import { UnreadContext } from './useUnread.js';
 import { useChatWidget } from '../chat/useChatWidget.js';
 
 const TOAST_MS = 4000;
-const BASE_TITLE = 'TeamTalk';
+const BASE_TITLE = 'TAVO';
 
 // 지금 이 방을 보고 있나? (메인 화면 가운데나 채팅 팝업에 그 방이 떠 있고 탭이 화면에 보일 때)
 function isViewing(activeRoomId, roomId) {

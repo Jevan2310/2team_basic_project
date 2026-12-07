@@ -1,7 +1,6 @@
 // 화면 아이콘 (피그마 "AI Chatbot App UI Kit" 시안). 피그마에서 받은 SVG 는 그대로 <img> 로,
-// 시안에 없는 것(폴더·나가기·닫기)은 같은 굵기(1.75) 선으로 그려서 글자색(currentColor)을 따라가게 한다.
+// 시안에 없는 것(폴더·나가기·닫기·서류·조직도·파일·자물쇠·말풍선)은 같은 굵기(1.75) 선으로 그려서 글자색(currentColor)을 따라가게 한다.
 import home from '../../assets/figma/home.svg';
-import chartBar from '../../assets/figma/chart-bar.svg';
 import calendar from '../../assets/figma/calendar.svg';
 import gear from '../../assets/figma/gear.svg';
 import bell from '../../assets/figma/bell.svg';
@@ -14,7 +13,6 @@ import info from '../../assets/figma/info.svg';
 
 const FIGMA = {
   home,
-  'chart-bar': chartBar,
   calendar,
   gear,
   bell,
@@ -30,6 +28,15 @@ const DRAWN = {
   folder: <path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" />,
   'sign-out': <path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M16 8l4 4-4 4M9 12h11" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
+  // 서류 (업무 메뉴)
+  'file-text': <path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7zM14 3v4h4M9 12h6M9 16h6" />,
+  // 말풍선 (채팅 바로가기, Phosphor ChatCircle 모양 — 피그마 시안에 없어서 같은 굵기로 그림)
+  chat: <path d="M12 3a9 9 0 1 1-4.2 17L3.5 21l1.1-4.1A9 9 0 0 1 12 3z" />,
+  // 파일 · 자물쇠 (채팅 파일·폴더 카드, 2026-12-07 이모지 정리)
+  file: <path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7zM14 3v4h4" />,
+  lock: <path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" />,
+  // 조직도 (위 1칸 → 아래 2칸)
+  org: <path d="M9.5 3h5v4h-5zM3 17h5v4H3zM16 17h5v4h-5zM12 7v5M5.5 17v-2.5a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1V17" />,
 };
 
 export default function Icon({ name, size = 24, className = '' }) {

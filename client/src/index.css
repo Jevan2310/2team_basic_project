@@ -1,4 +1,6 @@
 :root {
+  --motion: 0.25s; /* 모션 속도: 보통 (2026-12-07 점검) */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   /* 겹치는 순서 (클수록 위): 채팅 팝업 < 채팅 버튼 < 알림 < 휴대폰 전체 화면 팝업 < 떠 있는 메뉴 < 가운데 창 */
   --z-widget: 30;
   --z-fab: 31;
@@ -38,9 +40,10 @@ a { color: var(--primary); text-decoration: none; }
 .app-shell { height: 100%; display: flex; flex-direction: column; }
 .app-shell.with-rail { flex-direction: row; }
 .app-content { flex: 1; min-width: 0; min-height: 0; overflow: auto; }
-.app-rail { flex-shrink: 0; width: 72px; box-sizing: border-box; padding: 20px 16px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 24px; overflow-y: auto; background: var(--surface); border-right: 1px solid var(--border); }
+.app-rail { flex-shrink: 0; width: 72px; box-sizing: border-box; padding: 20px 16px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 24px; overflow-x: hidden; overflow-y: auto; background: var(--surface); border-right: 1px solid var(--border); }
 .rail-top { display: flex; flex-direction: column; align-items: center; gap: 32px; }
-.rail-logo { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 12px; border: 0.5px solid rgb(255 255 255 / 0.32); background: var(--primary); color: #fff; font-weight: 800; font-size: 16px; box-shadow: 0 4px 8px rgb(79 70 229 / 0.1); }
+.rail-logo { display: flex; border-radius: 10px; }
+.rail-logo:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .rail-group { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .rail-btn { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: none; border-radius: 999px; background: transparent; color: var(--text-2); cursor: pointer; }
 .rail-btn:hover { background: var(--surface-2); }
@@ -57,6 +60,7 @@ a { color: var(--primary); text-decoration: none; }
 .link-button { background: none; border: none; color: var(--primary); cursor: pointer; font: inherit; padding: 0; }
 
 .auth-page { max-width: 380px; }
+.auth-page > h1 { text-align: center; } /* 로그인·회원가입 제목 가운데 (2026-12-07 점검) */
 .auth-form { display: flex; flex-direction: column; gap: 14px; background: var(--surface); padding: 20px; border: 1px solid var(--border); border-radius: 10px; }
 .auth-form label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; }
 .auth-form small { color: var(--muted); font-weight: 400; }
@@ -211,14 +215,15 @@ a { color: var(--primary); text-decoration: none; }
 @keyframes pop-in { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: none; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 
-.msg-enter .msg { animation: slide-up-in 0.22s ease-out; }            /* 새 메시지: 아래에서 올라옴 */
+/* 새 메시지 올라오는 효과는 뺐다 (2026-12-07 점검 mo2) */
 .msg-enter .msg-system { animation: fade-in 0.3s ease-out; }
 .reaction { animation: pop-in 0.2s ease-out; }                         /* 반응 칩: 톡 튀어나옴 */
 .conn-warning { animation: slide-down-in 0.18s ease-out; }
 .msg-edit { animation: fade-in 0.15s ease-out; }
 .dialog-backdrop { animation: fade-in 0.15s ease-out; }
-.dialog { animation: slide-up-in 0.2s ease-out; }                      /* 읽은 사람 창: 아래에서 올라옴 */
-.toast { animation: slide-from-right 0.22s ease-out; }                 /* 알림: 오른쪽에서 들어옴 */
+.dialog { animation: dialog-in var(--motion) var(--ease); }            /* 창: 살짝 커지며 나타남 (점검 mo4) */
+@keyframes dialog-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+.toast { animation: slide-up-in var(--motion) var(--ease); }           /* 알림: 아래에서 올라옴 (점검 mo8) */
 .form-ok, .form-error { animation: fade-in 0.2s ease-out; }
 
 
@@ -333,7 +338,7 @@ a { color: var(--primary); text-decoration: none; }
 }
 
 /* ── 채팅 팝업 (오른쪽 아래) ── */
-.topnav .brand { font-weight: 700; color: var(--text); text-decoration: none; }
+.topnav .brand { display: flex; color: var(--text); text-decoration: none; }
 .topnav a.active:not(.brand) { font-weight: 700; }
 .chat-fab { position: fixed; right: 20px; bottom: 20px; z-index: var(--z-fab); width: 58px; height: 58px; border: none; border-radius: 50%; background: var(--primary); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; box-shadow: 0 6px 18px rgb(79 70 229 / 0.4); transition: transform 0.15s ease, background 0.15s ease; }
 .chat-fab:hover { transform: scale(1.06); }
@@ -388,7 +393,7 @@ a { color: var(--primary); text-decoration: none; }
 .file-card { display: inline-flex; align-items: center; gap: 10px; min-width: 200px; max-width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); text-align: left; vertical-align: middle; }
 .msg-mine .file-card { color: var(--text); }
 .file-card.locked { color: var(--muted); background: #f6f7f9; }
-.file-card-icon { font-size: 24px; line-height: 1; flex-shrink: 0; }
+.file-card-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: var(--primary-soft); color: var(--primary); line-height: 1; flex-shrink: 0; }
 .file-card-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .file-card-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .file-card-text small { color: var(--muted); font-size: 12px; }
@@ -424,9 +429,7 @@ a { color: var(--primary); text-decoration: none; }
 .bot-sources { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--border); }
 .bot-sources-label { font-size: 12px; color: var(--muted); }
 .bot-typing, .bot-status-note { margin: 0; padding: 6px 12px; font-size: 13px; color: var(--muted); }
-.bot-typing { animation: bot-blink 1.4s ease-in-out infinite; }
-@keyframes bot-blink { 50% { opacity: 0.45; } }
-@media (prefers-reduced-motion: reduce) { .bot-typing { animation: none; } }
+.bot-typing { display: flex; align-items: center; gap: 6px; } /* 깜빡임 대신 점 3개 물결 (점검 mo10) */
 /* 사람 입력 중 표시: "가나님이 입력 중" + 통통 튀는 점 세 개
    배경을 메시지 목록(.msg-list)과 같은 색으로 → 따로 떨어진 흰 줄이 아니라 대화 아래쪽에 이어져 보이게 */
 .user-typing { margin: 0; padding: 2px 16px 6px; background: #f0f3f7; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
@@ -467,3 +470,20 @@ a { color: var(--primary); text-decoration: none; }
 .dialog-close:focus-visible { box-shadow: 0 0 0 2px var(--primary); }
 
 .msg-menu button[role='menuitem'].danger .drive-glyph { color: currentColor; }
+
+/* ── 모션 (2026-12-07 3차 점검에서 고른 것) ── */
+/* mo13 마우스 올렸을 때 색이 부드럽게 */
+.tt-nav, .rail-btn, .tt-room-tools button, .tt-circle-btn, .tt-icon-btn, .tt-group-toggle, .msg-send, .msg-attach, .btn, .tt-org-person {
+  transition: background-color var(--motion) var(--ease), color var(--motion) var(--ease), box-shadow var(--motion) var(--ease), transform 0.12s var(--ease);
+}
+/* mo5 버튼 누르는 순간 살짝 작아짐 (목록 줄은 제외) */
+button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.tt-org-person):active, .rail-btn:active { transform: scale(0.96); }
+
+/* ── TAVO 공통 로고 (components/common/Logo.jsx) — 아이콘 크기(--logo-size)에 글자 크기 · 간격을 맞춘다 ── */
+.tavo-logo { display: inline-flex; align-items: center; gap: calc(var(--logo-size) * 0.3); line-height: 1; }
+.tavo-logo-icon { display: block; flex-shrink: 0; width: var(--logo-size); height: var(--logo-size); border-radius: calc(var(--logo-size) * 0.22); }
+.tavo-logo-text { font-family: "Plus Jakarta Sans", "Pretendard Variable", Pretendard, sans-serif; font-size: calc(var(--logo-size) * 0.66); font-weight: 800; letter-spacing: 0.02em; color: var(--text); }
+/* 로그인 · 회원가입: 제목 바로 위 가운데 */
+.auth-logo { display: flex; width: fit-content; margin: 8px auto 12px; }
+.auth-page > h1.auth-brand { margin: 8px 0 24px; } /* 로그인: 제목 글자 없이 로고만 */
+.auth-brand .auth-logo { margin: 0 auto; }

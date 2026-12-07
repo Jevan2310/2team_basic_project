@@ -84,7 +84,6 @@ export default function MessageInput({ onSend, onTyping, disabled, onAttach, pla
                 onMouseDown={(e) => e.preventDefault()} // 입력칸 포커스 유지
                 onClick={() => pick(c)}
               >
-                <span className="slash-icon" aria-hidden="true">{c.icon}</span>
                 <span className="slash-cmd">{c.cmd}</span>
                 <span className="slash-desc">{c.desc}</span>
               </button>
@@ -109,7 +108,7 @@ export default function MessageInput({ onSend, onTyping, disabled, onAttach, pla
           }}
           onKeyDown={onKeyDown}
           placeholder={disabled ? '연결 중…' : placeholder}
-          title="Enter 보내기, Shift+Enter 줄바꿈, / 명령"
+          title="Enter 보내기, Shift+Enter 줄바꿈, /기안명"
           rows={1}
           maxLength={2000}
           disabled={disabled}

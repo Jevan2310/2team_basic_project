@@ -178,9 +178,9 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         <div className="chat-drop-overlay" aria-hidden="true">
           <span>
             {dropHint === 'drive'
-              ? '📎 여기에 놓으면 이 방에 공유해요'
+              ? '여기에 놓으면 이 방에 공유해요'
               : dropHint === 'folder'
-                ? '📁 여기에 놓으면 폴더 카드로 공유해요'
+                ? '여기에 놓으면 폴더 카드로 공유해요'
                 : '⬆ 여기에 놓으면 올릴 폴더를 고른 뒤 공유해요'}
           </span>
         </div>
@@ -205,7 +205,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
             {!isBotRoom && (
               <>
                 <button type="button" className="link-button" onClick={() => setShowMembers((v) => !v)} aria-expanded={showMembers}>
-                  👥 {members.length}
+                  참여자 {members.length}명
                 </button>
                 {canLeave && <button type="button" className="link-button danger" onClick={() => setConfirmLeave(true)}>나가기</button>}
               </>
@@ -256,7 +256,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
       {isBotRoom && botStatus && !botStatus.ai && (
         <p className="bot-status-note">AI 키가 아직 없어 찾은 문서만 보여 줘요. (서버 .env 의 ANTHROPIC_API_KEY)</p>
       )}
-      {botTyping && <p className="bot-typing" role="status">🤖 봇이 문서를 찾아 답을 만드는 중…</p>}
+      {botTyping && <p className="bot-typing" role="status">봇이 문서를 찾아 답을 만드는 중 <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span></p>}
       {typingNames.length > 0 && (
         <p className="user-typing" role="status" aria-live="polite">
           {typingText(typingNames)}
@@ -268,7 +268,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         onTyping={isBotRoom ? undefined : notifyTyping} // 봇 방은 볼 사람이 나뿐이라 안 보냄
         disabled={!connected}
         onAttach={() => setSharing({ mode: 'pick', files: [] })}
-        placeholder={isBotRoom ? '봇에게 질문하기' : '메시지 입력 ( / 명령 · @봇 질문)'}
+        placeholder={isBotRoom ? '봇에게 질문하기' : '메시지 입력 ( /기안명 · @봇 질문)'}
         commands={isBotRoom ? [] : SLASH_COMMANDS}
         onCommand={setComposer}
       />

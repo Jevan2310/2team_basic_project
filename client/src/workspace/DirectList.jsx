@@ -4,10 +4,10 @@ import { useAuth } from '../auth/useAuth.js';
 import { useUnread } from '../notifications/useUnread.js';
 import { api } from '../lib/api.js';
 import Avatar from '../components/users/Avatar.jsx';
-import GroupHead from './GroupHead.jsx';
+import GroupHead, { Collapse } from './GroupHead.jsx';
 
 // 왼쪽 메뉴의 "1:1 대화" 칸: 대화 중인 사람 목록 + ＋ 를 누르면 사람을 찾아 새 대화 시작
-export default function DirectList({ roomsApi, botRow = null }) {
+export default function DirectList({ roomsApi }) {
   const { user, token } = useAuth();
   const { counts } = useUnread();
   const navigate = useNavigate();
@@ -65,7 +65,6 @@ export default function DirectList({ roomsApi, botRow = null }) {
           ＋
         </button>
       </GroupHead>
-      {open && botRow}
       {error && <p className="form-error tt-side-error">{error}</p>}
       {picking && (
         <>
@@ -83,12 +82,14 @@ export default function DirectList({ roomsApi, botRow = null }) {
         </>
       )}
       {!loading && !picking && directs.length === 0 && <p className="muted tt-side-note">＋ 를 눌러 대화를 시작해 보세요.</p>}
-      {open && directs.map((r) => (
+      <Collapse open={open}>
+      {directs.map((r) => (
         <NavLink key={r.id} to={`/rooms/${r.id}`} className={({ isActive }) => `tt-nav ${isActive ? 'active' : ''}`}>
           <Person user={r.partner ?? { nickname: r.name }} strong={counts[r.id] > 0} />
           {counts[r.id] > 0 && <span className="badge-unread">{counts[r.id] > 99 ? '99+' : counts[r.id]}</span>}
         </NavLink>
       ))}
+      </Collapse>
     </section>
   );
 }

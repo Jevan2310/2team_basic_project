@@ -2,8 +2,9 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth.js';
 import { socket } from '../../lib/socket.js';
-import { driveApi, fileIcon, formatSize } from '../../lib/drive.js';
+import { driveApi, formatSize } from '../../lib/drive.js';
 import { useChatWidget } from '../../chat/useChatWidget.js';
+import Icon from '../common/Icon.jsx';
 
 // 채팅 파일 카드 (11단계): 메시지에는 파일 id 만 들어 있고, 이름·크기는 "보는 사람" 권한으로 서버에 물어본다
 // → 볼 권한이 없거나 지워진 파일이면 🔒 (공유한 사람 권한으로 보여 주지 않음)
@@ -63,7 +64,7 @@ export default function FileCard({ fileId }) {
   if (!fileId || value?.locked) {
     return (
       <span className="file-card locked">
-        <span className="file-card-icon" aria-hidden="true">🔒</span>
+        <span className="file-card-icon" aria-hidden="true"><Icon name="lock" size={22} /></span>
         <span className="file-card-text">
           <strong>볼 수 없는 파일</strong>
           <small>권한이 없거나 지워진 파일이에요</small>
@@ -71,8 +72,8 @@ export default function FileCard({ fileId }) {
       </span>
     );
   }
-  if (!value) return <span className="file-card muted">📎 파일 정보를 불러오는 중…</span>;
-  if (value.error) return <span className="file-card muted">📎 파일 정보를 불러오지 못했어요</span>;
+  if (!value) return <span className="file-card muted">파일 정보를 불러오는 중…</span>;
+  if (value.error) return <span className="file-card muted">파일 정보를 불러오지 못했어요</span>;
 
   const { file } = value;
   const open = (e) => {
@@ -82,12 +83,12 @@ export default function FileCard({ fileId }) {
   };
   return (
     <span className="file-card">
-      <span className="file-card-icon" aria-hidden="true">{fileIcon(file.name)}</span>
+      <span className="file-card-icon" aria-hidden="true"><Icon name="file" size={22} /></span>
       <span className="file-card-text">
         <strong title={file.name}>{file.name}</strong>
         <small>
           {formatSize(file.size)}
-          {file.folderName && ` · 📁 ${file.folderName}`}
+          {file.folderName && ` · ${file.folderName}`}
         </small>
       </span>
       <button type="button" className="file-card-open" onClick={open} onKeyDown={(e) => e.stopPropagation()}>

@@ -11,6 +11,7 @@ import DrivePage from './pages/DrivePage.jsx';
 import { confirmLeave } from './editors/unsaved.js';
 import MainPage from './workspace/MainPage.jsx';
 import AppRail from './workspace/AppRail.jsx';
+import Logo from './components/common/Logo.jsx';
 import DemoProvider from './workspace/DemoProvider.jsx';
 import { isMessengerPath } from './workspace/paths.js';
 
@@ -37,7 +38,7 @@ export default function App() {
           <AppRail onClickCapture={guardLeave} />
         ) : (
           <nav className="topnav">
-            <NavLink to="/" end className="brand">TeamTalk</NavLink>
+            <NavLink to="/" end className="brand" aria-label="TAVO 처음으로"><Logo size={28} /></NavLink>
             <NavLink to="/status" className="topnav-tab">상태</NavLink>
             <span className="topnav-right">
               <Link to="/login">로그인</Link>
@@ -49,6 +50,7 @@ export default function App() {
           <Routes>
             {/* 메인 = 메신저 (초안): 오늘 · 채널 대화 · 업무 메뉴. 드라이브·편집기는 /drive (채팅은 오른쪽 아래 팝업) */}
             <Route path="/" element={<RequireAuth><MainPage /></RequireAuth>} />
+            <Route path="/chat" element={<RequireAuth><MainPage /></RequireAuth>} />
             <Route path="/rooms/:roomId" element={<RequireAuth><MainPage /></RequireAuth>} />
             <Route path="/w/:menu" element={<RequireAuth><MainPage /></RequireAuth>} />
             <Route path="/status" element={<StatusPage />} />

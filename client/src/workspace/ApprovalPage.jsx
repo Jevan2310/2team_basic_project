@@ -130,7 +130,7 @@ export default function ApprovalPage({ rooms, toast }) {
 
   return (
     <div className="tt-page">
-      <PageHead icon="✍️" title="전자결재" sub="인사 · 총무 · 회계 · 영업 · 관리 양식. 채팅에서 /휴가 로 신청해도 여기에 보여요.">
+      <PageHead title="전자결재" sub="인사 · 총무 · 회계 · 영업 · 관리 양식. 채팅에서 /휴가 로 신청해도 여기에 보여요.">
         <label className="ap-viewer">
           보는 사람
           <select value={viewer} onChange={(e) => switchViewer(e.target.value)}>
@@ -141,7 +141,7 @@ export default function ApprovalPage({ rooms, toast }) {
             ))}
           </select>
         </label>
-        <button type="button" onClick={() => setSigOpen(true)}>✒️ 내 서명{mySig ? '' : ' (없음)'}</button>
+        <button type="button" onClick={() => setSigOpen(true)}>내 서명{mySig ? '' : ' (없음)'}</button>
         <button type="button" className="primary" onClick={() => setEditing('new')}>＋ 기안 작성</button>
       </PageHead>
 
@@ -174,7 +174,7 @@ export default function ApprovalPage({ rooms, toast }) {
       <div className="tt-tabs">
         {BOXES.map((b) => (
           <button key={b.key} type="button" className={box === b.key ? 'active' : ''} onClick={() => { clearWanted(); setBox(b.key); setSelId(null); resetDecision(); }}>
-            {b.label} {b.key !== 'done' && <small>{boxList(state.approvals, b.key, viewer).length}</small>}
+            {b.label} {b.key !== 'done' && b.key !== 'rejected' && <small>{boxList(state.approvals, b.key, viewer).length}</small>}
           </button>
         ))}
       </div>
@@ -207,7 +207,7 @@ export default function ApprovalPage({ rooms, toast }) {
             {sel.status === '승인' && (
               <div className="tt-actions ap-pdf-actions">
                 <span className="muted">완료된 문서예요 · {statusLabel(sel)}</span>
-                <button type="button" onClick={() => setPreview(sel)}>📄 PDF 미리보기</button>
+                <button type="button" onClick={() => setPreview(sel)}>PDF 미리보기</button>
                 <button type="button" className="primary" onClick={() => downloadPdf(sel, null, { meName: user.nickname }).then(pdfSaved)}>PDF 저장</button>
               </div>
             )}
@@ -269,12 +269,12 @@ export default function ApprovalPage({ rooms, toast }) {
                   </p>
                 )}
                 {hasRule && dc.error && !dc.error.startsWith('마지막') && <p className="muted ap-wait">전결 불가: {dc.error}</p>}
-                {!dc.error && <p className="ap-form-note">⚡ 전결 가능: {dc.rule.label}. 전결하면 남은 {sel.line.length - 1 - sel.step}단계를 생략하고 바로 완료돼요.</p>}
+                {!dc.error && <p className="ap-form-note">전결 가능: {dc.rule.label}. 전결하면 남은 {sel.line.length - 1 - sel.step}단계를 생략하고 바로 완료돼요.</p>}
                 {error && <p className="form-error">{error}</p>}
                 <div className="tt-actions">
                   <span className="muted">내 결재 차례예요 ({sel.step}차 / {sel.line.length - 1}차)</span>
                   <button type="button" onClick={() => decide('반려')}>반려</button>
-                  {!dc.error && <button type="button" onClick={() => decide('전결')}>⚡ 전결</button>}
+                  {!dc.error && <button type="button" onClick={() => decide('전결')}>전결</button>}
                   <button type="button" className="primary" onClick={() => decide('승인')}>
                     {sel.step === sel.line.length - 1 ? '최종 승인' : '승인'}
                   </button>
@@ -327,7 +327,7 @@ function DelegationNote({ doc }) {
   if (!d) return null;
   return (
     <div className="ap-delegated">
-      <strong>⚡ 전결 완료</strong> {personLabel(d.who)} · {d.at}
+      <strong>전결 완료</strong> {personLabel(d.who)} · {d.at}
       <p>사유: {d.comment}</p>
       <p className="muted">적용 규칙: {d.rule}</p>
       {doc.skipped?.length > 0 && <p className="muted">전결로 생략: {doc.skipped.map(personLabel).join(', ')}</p>}

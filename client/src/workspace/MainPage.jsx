@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import ChatRoom from '../chat/ChatRoom.jsx';
 import { roomTitle } from '../chat/roomTitle.js';
 import { useChatWidget } from '../chat/useChatWidget.js';
@@ -10,6 +10,7 @@ import DrivePanel from './DrivePanel.jsx';
 import RoomInfo from './RoomInfo.jsx';
 import { NoticePage, MeetingPage, CalendarPage, ReportPage, RequestPage } from './FeaturePages.jsx';
 import ApprovalPage from './ApprovalPage.jsx';
+import OrgPage from './OrgPage.jsx';
 import { useRooms } from './useRooms.js';
 import { useAuth } from '../auth/useAuth.js';
 import Avatar from '../components/users/Avatar.jsx';
@@ -21,12 +22,13 @@ import './workspace.css';
 //   /rooms/:id   채널 대화 + 오른쪽 정보·📁 드라이브 패널
 //   /w/:menu     업무 메뉴 (시연)
 // 폴더 관리·편집기는 /drive 페이지 (거기서는 채팅이 오른쪽 아래 💬)
-const PAGES = { notice: NoticePage, approval: ApprovalPage, meeting: MeetingPage, calendar: CalendarPage, report: ReportPage, request: RequestPage };
+const PAGES = { notice: NoticePage, approval: ApprovalPage, meeting: MeetingPage, calendar: CalendarPage, report: ReportPage, request: RequestPage, org: OrgPage };
 
 export default function MainPage() {
   const { roomId: roomParam, menu } = useParams();
   const roomId = roomParam ? Number(roomParam) : null;
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const roomsApi = useRooms();
   const { user } = useAuth();
   const { setInlineRoomId } = useChatWidget();
@@ -42,19 +44,28 @@ export default function MainPage() {
     return () => setInlineRoomId(null);
   }, [roomId, setInlineRoomId, roomsApi.markJoined]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // /chat = 아이콘 줄 "채팅" 버튼: 내 팀 채팅방(부서방 → 없으면 참여한 채널 → 없으면 홈)으로.
+  // 같은 메인 화면 안에서 넘어가야 사이드바가 다른 버튼처럼 왼쪽에서 밀려 나온다 (따로 화면을 거치면 새로 그려져서 안 움직임)
+  const isTeamChat = pathname === '/chat';
+  useEffect(() => {
+    if (!isTeamChat || roomsApi.loading) return;
+    const team = roomsApi.rooms.find((r) => r.type === 'department') ?? roomsApi.rooms.find((r) => r.type === 'group' && r.joined);
+    navigate(team ? `/rooms/${team.id}` : '/', { replace: true });
+  }, [isTeamChat, roomsApi.loading, roomsApi.rooms, navigate]);
+
   const toast = useCallback((text) => {
     setToastText(text);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setToastText(''), 2600);
   }, []);
-  const onProto = useCallback((name) => toast(`🚧 "${name}" — 화면만 있는 다음 단계 기능이에요`), [toast]);
+  const onProto = useCallback((name) => toast(`"${name}" — 화면만 있는 다음 단계 기능이에요`), [toast]);
 
   // 업무 카드를 "알릴 채널" 목록. 봇 방과 1:1 방은 뺀다 (공지 등이 개인 대화로 잘못 가지 않게)
   const joinedChannels = roomsApi.rooms.filter((r) => r.joined && r.type !== 'bot' && r.type !== 'direct');
   const room = roomsApi.rooms.find((r) => r.id === roomId);
   const isBot = room?.type === 'bot';
   const Page = menu ? PAGES[menu] : null;
-  const menuLabel = MENUS.find((m) => m.key === menu)?.label ?? { notice: '공지', calendar: '캘린더' }[menu];
+  const menuLabel = MENUS.find((m) => m.key === menu)?.label ?? { notice: '공지', calendar: '캘린더', org: '조직도' }[menu];
 
   let center;
   if (roomId) {
@@ -96,8 +107,10 @@ export default function MainPage() {
         )}
       </div>
     );
+  } else if (isTeamChat) {
+    center = <p className="tt-page muted">팀 채팅방을 여는 중…</p>;
   } else if (Page) {
-    center = <Page rooms={joinedChannels} toast={toast} />;
+    center = <Page rooms={joinedChannels} roomsApi={roomsApi} toast={toast} />;
   } else if (menu) {
     center = <p className="tt-page muted">없는 메뉴예요.</p>;
   } else {
@@ -105,7 +118,7 @@ export default function MainPage() {
   }
 
   return (
-    <div className={`tt-app ${roomId && panel && !isBot ? 'with-panel' : ''}`}>
+    <div className={`tt-app ${roomId && panel && !isBot ? 'with-panel' : ''} ${!roomId && !menu ? 'side-hidden' : ''}`}>
       <button type="button" className="tt-nav-toggle" onClick={() => setNavOpen(true)} aria-label="메뉴 열기">
         <Icon name="list" size={20} /> {room ? roomTitle(room) : (menuLabel ?? '오늘')}
       </button>
