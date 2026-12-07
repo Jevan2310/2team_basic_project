@@ -1,10 +1,11 @@
 import { Component, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { indexFile } from '../bot/botIndex.js';
 import { api } from '../lib/api.js';
-import { downloadFile, fileIcon, formatDate, formatSize } from '../lib/drive.js';
+import { downloadFile, formatDate, formatSize } from '../lib/drive.js';
 import { editorFor } from './registry.js';
 import { useGoogleStatus } from '../google/googleCalendar.js';
-import { Glyph } from '../components/drive/DriveIcon.jsx';
+import { FileIcon, Glyph } from '../components/drive/DriveIcon.jsx';
+import EmptyState from './EmptyState.jsx';
 import { SAVE, isSaveKey } from './shortcuts.js';
 import './editors.css';
 
@@ -258,14 +259,13 @@ function NoPreview({ file, token }) {
   const [error, setError] = useState('');
   return (
     <div className="file-viewer">
-      <div className="no-preview">
-        <div className="no-preview-icon" aria-hidden="true">{fileIcon(file.name)}</div>
-        <strong>{file.name}</strong>
-        <p className="muted">{fileMeta(file)}</p>
-        <p className="muted">이 형식은 미리보기가 없어요.</p>
-        <button type="button" className="primary-button" onClick={() => downloadFile(file, token).catch((err) => setError(err.message))}>⬇ 내려받기</button>
-        {error && <p className="form-error">{error}</p>}
-      </div>
+      <EmptyState icon={<FileIcon name={file.name} size={30} />} title={file.name} desc={`${fileMeta(file)} · 이 형식은 미리보기가 없어요`}>
+        <button type="button" className="empty-state-btn primary" onClick={() => downloadFile(file, token).catch((err) => setError(err.message))}>
+          <Glyph name="download" size={16} />
+          내려받기
+        </button>
+      </EmptyState>
+      {error && <p className="form-error empty-state-error">{error}</p>}
     </div>
   );
 }

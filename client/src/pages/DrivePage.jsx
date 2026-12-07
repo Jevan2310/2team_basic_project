@@ -15,6 +15,7 @@ import MoveDialog from '../components/drive/MoveDialog.jsx';
 import ContextMenu from '../components/common/ContextMenu.jsx';
 import Dialog from '../components/common/Dialog.jsx';
 import PermissionDialog from '../components/drive/PermissionDialog.jsx';
+import EmptyState from '../editors/EmptyState.jsx';
 import EditorArea, { DRAG_FILE } from '../editors/EditorArea.jsx';
 import { FileIcon, Glyph } from '../components/drive/DriveIcon.jsx';
 import { displayName } from '../lib/fileKind.js';
@@ -354,11 +355,15 @@ export default function DrivePage({ trash = false }) {
     if (!file && !data) return <p className="muted viewer-message">불러오는 중…</p>;
     if (!file) {
       return (
-        <div className="no-preview">
-          <div className="no-preview-icon" aria-hidden="true">🫥</div>
-          <strong>{tab.name}</strong>
-          <p className="muted">이 파일을 찾을 수 없어요. 옮겨졌거나 지워졌거나, 볼 권한이 바뀌었어요.</p>
-        </div>
+        <EmptyState icon={<FileIcon name={tab.name} size={30} />} tone="warn" title={displayName(tab.name)} desc="파일을 찾을 수 없어요. 옮겨졌거나 지워졌거나, 볼 권한이 바뀌었어요.">
+          <button type="button" className="empty-state-btn" onClick={openTrash}>
+            <Glyph name="trash" size={16} />
+            휴지통 보기
+          </button>
+          <button type="button" className="empty-state-btn primary" onClick={() => dispatch({ type: 'closeFile', fileId: tab.fileId })}>
+            탭 닫기
+          </button>
+        </EmptyState>
       );
     }
     const canEdit = found ? rankOf(data.myLevel) >= 2 : dirtyTab; // 모를 때: 고치던 중이면 편집 상태 유지
