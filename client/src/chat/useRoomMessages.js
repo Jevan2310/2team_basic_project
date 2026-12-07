@@ -14,6 +14,16 @@ const withoutTyper = (typers, userId) => {
   return next;
 };
 
+// 방을 옮겨 다닐 때 "불러오는 중…" 을 안 보이게, 한 번 연 방의 마지막 화면을 기억해 둔다 (방 번호 → { room, members, messages, hasMore }).
+// 다시 들어오면 기억한 것을 바로 그리고, 서버에서 최신을 받아 조용히 바꿔 끼운다.
+// 페이지 메모리에만 있다 (새로고침·로그아웃하면 비워짐). 너무 커지지 않게 방마다 최근 100개만
+const roomCache = new Map();
+const CACHE_MESSAGES = 100;
+
+// 서버 시각과 같은 모양의 "지금" ('YYYY-MM-DD HH:MM:SS', 한국 시간) — 보내는 중인 글에 잠깐 붙이는 시각
+const kstNow = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ');
+let pendingSeq = 0; // 보내는 중인 글의 임시 번호
+
 // 같은 id는 한 번만, id 순서대로 (소켓으로 온 것과 API로 받은 것이 겹칠 수 있음)
 export function mergeMessages(...lists) {
   const byId = new Map();
@@ -33,11 +43,16 @@ export function useRoomMessages(id, { onGone }) {
     myIdRef.current = me?.id;
   }, [me?.id]);
   const connected = useSocketConnected();
-  const [room, setRoom] = useState(null);
-  const [members, setMembers] = useState([]);
-  const [messages, setMessages] = useState([]);
-  const [hasMore, setHasMore] = useState(false);
-  const [newAfterId, setNewAfterId] = useState(null); // 이 id 뒤로 온 메시지는 슬라이드 효과
+  // 처음 값: 전에 열어 본 방이면 기억해 둔 화면 (부모가 방마다 key 를 바꿔 새로 만들므로 여기서 한 번만 읽음)
+  const [cached] = useState(() => roomCache.get(id) ?? null);
+  const [room, setRoom] = useState(cached?.room ?? null);
+  const [members, setMembers] = useState(cached?.members ?? []);
+  const [messages, setMessages] = useState(cached?.messages ?? []);
+  const [hasMore, setHasMore] = useState(cached?.hasMore ?? false);
+  // 이 id 뒤로 온 메시지는 슬라이드 효과. 기억해 둔 화면은 이미 본 것이라 효과 없이
+  const [newAfterId, setNewAfterId] = useState(cached ? (cached.messages.at(-1)?.id ?? 0) : null);
+  // 보내는 중인 내 글 (서버 응답 전에 화면에 먼저 흐리게 보여 줌). 응답이 오면 진짜 메시지로 바뀜
+  const [pending, setPending] = useState([]);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [error, setError] = useState('');
   const [botTyping, setBotTyping] = useState(false); // 12단계: 봇이 답을 만드는 중
@@ -57,28 +72,43 @@ export function useRoomMessages(id, { onGone }) {
     onGoneRef.current = onGone;
   }, [onGone]);
 
-  // 방에 들어오면: 참여 → 소켓 방 입장 → 방 정보·참여자·최근 메시지
+  // 방에 들어오면: 참여 → (소켓 방 입장 ∥ 방 정보·참여자·최근 메시지) → 빈틈 메우기
+  // 예전에는 소켓 입장이 끝나야 메시지를 불러와서, 배포 환경에서 왕복 3번을 차례로 기다렸다 (방 옮길 때 1초 넘게 "불러오는 중…").
+  // 지금은 소켓 입장과 불러오기를 동시에 하고, 화면은 불러오기가 끝나는 대로 그린다.
+  // 대신 "불러온 순간 ~ 소켓 입장이 끝난 순간" 사이에 온 글은 소켓으로도 API 로도 못 받았을 수 있으니
+  // 소켓 입장이 끝난 뒤 마지막 글 뒤로 온 것을 한 번 더 받아 합친다 (보통은 빈 결과).
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         await api(`/rooms/${id}/join`, { method: 'POST', token });
         if (cancelled) return; // 그사이 다른 방으로 옮겼으면 이 방 소켓 그룹에 들어가지 않음
-        if (socket.connected) await emitAck('room:join', { roomId: id });
+        const joined = socket.connected ? emitAck('room:join', { roomId: id }).catch(() => null) : Promise.resolve(null);
         const [detail, history] = await Promise.all([
           api(`/rooms/${id}`, { token }),
           api(`/rooms/${id}/messages`, { token }),
         ]);
         if (cancelled) return;
+        const lastLoaded = history.messages.at(-1)?.id ?? 0;
         setRoom(detail.room);
         setMembers(detail.members);
-        setMessages((prev) => mergeMessages(history.messages, prev));
-        setNewAfterId(history.messages.at(-1)?.id ?? 0);
+        // 받아 온 최근 대화가 기준. 기억해 둔 화면(오래됐을 수 있음)의 같은 구간은 버리고,
+        // 그보다 뒤 번호(불러오는 사이 소켓으로 온 것)만 남긴다
+        setMessages((prev) => mergeMessages(history.messages, prev.filter((m) => m.id > lastLoaded)));
+        setNewAfterId(lastLoaded);
         setHasMore(history.hasMore);
+
+        // 빈틈 메우기 (위 설명). 소켓 입장이 실패했으면 다시 연결될 때 onConnect 가 같은 일을 한다
+        if (!(await joined)?.ok || cancelled) return;
+        const gap = await api(`/rooms/${id}/messages?after=${lastLoaded}&limit=100`, { token }).catch(() => null);
+        if (!cancelled && gap?.messages.length) setMessages((prev) => mergeMessages(prev, gap.messages));
       } catch (err) {
         if (cancelled) return;
         // 팝업이 기억하던 방이 지워졌거나 없으면 오류 화면 대신 방 목록으로
-        if (err.status === 404) return onGoneRef.current();
+        if (err.status === 404) {
+          roomCache.delete(id);
+          return onGoneRef.current();
+        }
         setError(err.message);
       }
     })();
@@ -98,6 +128,13 @@ export function useRoomMessages(id, { onGone }) {
     const onNewMessage = (message) => {
       onNew(message);
       if (message.roomId === id && message.user) setTypers((prev) => withoutTyper(prev, message.user.id));
+      // 내 글이 소켓으로 먼저 도착하면 (보내기 응답보다 빠를 수 있음) 같은 내용의 "보내는 중" 하나를 바로 치운다 → 두 번 보이지 않게
+      if (message.roomId === id && message.user?.id === myIdRef.current) {
+        setPending((prev) => {
+          const i = prev.findIndex((p) => p.content === message.content);
+          return i < 0 ? prev : prev.filter((_, j) => j !== i);
+        });
+      }
     };
     // 누가 입력 중 / 입력을 멈춤. 내 것(다른 탭에서 쓰는 중)은 보여 주지 않는다
     const onTyping = ({ roomId: changedId, user: who, typing }) => {
@@ -164,6 +201,12 @@ export function useRoomMessages(id, { onGone }) {
     const onBotTyping = ({ roomId: changedId, typing }) => {
       if (changedId === id) setBotTyping(Boolean(typing));
     };
+    // 만든 사람이 이 방을 삭제함 → 방 목록으로 (지운 본인은 API 응답 뒤에 화면이 직접 옮김)
+    const onRoomDeleted = ({ roomId: deletedId }) => {
+      if (deletedId !== id) return;
+      roomCache.delete(id);
+      onGoneRef.current();
+    };
     const onDisconnect = () => {
       setBotTyping(false);
       setTypers({}); // 끊긴 동안의 신호는 못 받으니 비워 둔다
@@ -171,6 +214,7 @@ export function useRoomMessages(id, { onGone }) {
 
     socket.on('message:new', onNewMessage);
     socket.on('typing:update', onTyping);
+    socket.on('room:deleted', onRoomDeleted);
     socket.on('bot:typing', onBotTyping);
     socket.on('disconnect', onDisconnect);
     socket.on('user:updated', onUserUpdated);
@@ -181,6 +225,7 @@ export function useRoomMessages(id, { onGone }) {
     return () => {
       socket.off('message:new', onNewMessage);
       socket.off('typing:update', onTyping);
+      socket.off('room:deleted', onRoomDeleted);
       socket.off('bot:typing', onBotTyping);
       socket.off('disconnect', onDisconnect);
       socket.off('user:updated', onUserUpdated);
@@ -279,13 +324,35 @@ export function useRoomMessages(id, { onGone }) {
     return result;
   }, []);
 
+  // 일반 글 보내기: 서버 응답을 기다리지 않고 내 화면에 먼저 흐리게 띄운다 (배포 환경은 응답까지 수백 ms 걸림).
+  // 응답이 오면 임시 글을 빼고 진짜 메시지를 끼운다 (두 setState 가 같은 순간이라 화면이 깜빡이지 않음).
+  // 실패하면 임시 글만 빼고 실패 결과를 돌려준다 → 입력칸이 보낸 글을 되돌려 놓고 안내를 띄움
   const send = useCallback(
-    (content) => {
+    async (content) => {
       notifyTyping(false); // 보냈으니 입력 중 끝
-      return emitMessage('message:send', { roomId: id, content }, '연결이 끊겨 있어요. 잠시 후 다시 보내 주세요.');
+      if (!socket.connected) return { ok: false, message: '연결이 끊겨 있어요. 잠시 후 다시 보내 주세요.' };
+      const tempId = `pending-${++pendingSeq}`;
+      const author = me && { id: me.id, nickname: me.nickname, department: me.department, role: me.role, avatarUrl: me.avatarUrl };
+      setPending((prev) => [
+        ...prev,
+        { id: tempId, pending: true, roomId: id, type: 'text', content, createdAt: kstNow(), reactions: [], user: author },
+      ]);
+      const result = await emitAck('message:send', { roomId: id, content });
+      // 진짜 글 끼우기와 임시 글 빼기를 같은 자리에서 → 한 번에 그려짐
+      if (result.ok) setMessages((prev) => mergeMessages(prev, [result.message]));
+      setPending((prev) => prev.filter((p) => p.id !== tempId));
+      return result;
     },
-    [id, emitMessage, notifyTyping],
+    [id, notifyTyping, me],
   );
+
+  // 지금 화면을 기억해 두기 (다른 방에 갔다 돌아올 때 바로 그리려고). 보내는 중인 글은 넣지 않는다
+  useEffect(() => {
+    if (!room) return;
+    roomCache.set(id, { room, members, messages: messages.slice(-CACHE_MESSAGES), hasMore: hasMore || messages.length > CACHE_MESSAGES });
+  }, [id, room, members, messages, hasMore]);
+  // 방을 나가거나 삭제돼서 사라지면 기억도 지운다 (다음에 열 때 지워진 방이 잠깐 보이지 않게)
+  const forget = useCallback(() => roomCache.delete(id), [id]);
   // 봇 방 (챗봇 확장): 질문을 bot:ask 로 (붙인 파일은 이름·크기만 서버로, 내용은 이 탭에 — bot/botAttachments.js)
   const askBot = useCallback(
     (content, files = []) => {
@@ -331,16 +398,31 @@ export function useRoomMessages(id, { onGone }) {
   const leave = useCallback(async () => {
     try {
       await api(`/rooms/${id}/leave`, { method: 'POST', token });
+      forget();
       return { ok: true };
     } catch (err) {
       return { ok: false, message: err.message };
     }
-  }, [id, token]);
+  }, [id, token, forget]);
+
+  // 단체 채팅 삭제 (만든 사람만. 서버도 확인함)
+  const removeRoom = useCallback(async () => {
+    try {
+      await api(`/rooms/${id}`, { method: 'DELETE', token });
+      forget();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, message: err.message };
+    }
+  }, [id, token, forget]);
+
+  // 화면에 그릴 목록 = 받은 글 + 끝에 보내는 중인 내 글 (pending: true → 흐리게, 메뉴·안 읽은 숫자 없음)
+  const shown = useMemo(() => (pending.length ? [...messages, ...pending] : messages), [messages, pending]);
 
   return {
     room,
     members,
-    messages,
+    messages: shown,
     hasMore,
     newAfterId,
     loadingOlder,
@@ -361,5 +443,6 @@ export function useRoomMessages(id, { onGone }) {
     edit,
     loadOlder,
     leave,
+    removeRoom,
   };
 }

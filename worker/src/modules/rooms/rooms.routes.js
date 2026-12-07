@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { getIo } from '../../realtime/io.js';
-import { listRooms, findRoom, listMembers, findMember, createRoom, joinRoom, leaveRoom, isMember, canSeeRoom, listViewerIds } from './rooms.service.js';
+import { listRooms, findRoom, listMembers, findMember, createRoom, joinRoom, leaveRoom, isMember, canSeeRoom, listViewerIds, deleteGroupRoom } from './rooms.service.js';
 import { canChatWith, getOrCreateDirectRoom, withPartner } from './direct.service.js';
 import { syncDepartmentRoom } from './department.service.js';
 import { leaveBlockedReason } from './rooms.access.js';
@@ -92,17 +92,33 @@ router.post('/:roomId/join', loadRoom, async (c) => {
 router.post('/:roomId/leave', loadRoom, async (c) => {
   const me = c.get('user');
   const room = c.get('room');
-  const blocked = leaveBlockedReason(room); // 봇 방·1:1 방·부서방은 나갈 수 없음
+  const blocked = leaveBlockedReason(room); // 봇 방·부서방은 나갈 수 없음 (1:1 방은 나가도 대화가 남음)
   if (blocked) return c.json({ message: blocked }, 400);
   const left = await leaveRoom(room.id, me.id);
   if (left) {
     const io = getIo();
     io.in(`user:${me.id}`).socketsLeave(`room:${room.id}`); // 이 사람의 모든 탭이 더 이상 이 방 메시지를 받지 않게
-    await emitMembers(room, { roomId: room.id, change: 'leave', user: publicProfile(me) });
+    const data = { roomId: room.id, change: 'leave', user: publicProfile(me) };
+    await emitMembers(room, data);
+    // 1:1 방은 나간 사람이 더 이상 "볼 수 있는 사람"이 아니라 위에서 빠진다 → 내 다른 탭 목록에서도 빠지게 따로 보냄
+    if (room.type !== 'group') io.to(`user:${me.id}`).emit('room:members', data);
     const notice = await saveMessage({ roomId: room.id, type: 'system', content: `${me.nickname}님이 나갔어요.` });
     io.to(`room:${room.id}`).emit('message:new', notice);
   }
   return c.json({ left });
+});
+
+// DELETE /api/rooms/:roomId → { deleted: true }  단체 채팅 삭제 (만든 사람만)
+// 대화·참여 기록이 모두 지워지고 되돌릴 수 없다. 화면은 삭제 전에 한 번 묻는다.
+// 단체 채팅은 모두가 목록에서 보는 방이라 접속한 모두에게 room:deleted → 목록에서 빼고, 그 방을 보고 있던 화면은 목록으로
+router.delete('/:roomId', loadRoom, async (c) => {
+  const me = c.get('user');
+  const room = c.get('room');
+  if (room.type !== 'group') return c.json({ message: '단체 채팅만 삭제할 수 있어요.' }, 400);
+  if (room.createdBy !== me.id) return c.json({ message: '채팅방을 만든 사람만 삭제할 수 있어요.' }, 403);
+  if (!(await deleteGroupRoom(room.id))) return c.json({ message: '없는 채팅방이에요.' }, 404); // 그사이 이미 지워짐
+  getIo().emit('room:deleted', { roomId: room.id });
+  return c.json({ deleted: true });
 });
 
 // GET /api/rooms/:roomId/messages?before=<id>&limit=50  (이전 대화)  |  ?after=<id>&limit=100  (다시 연결됐을 때 빈틈 채우기)

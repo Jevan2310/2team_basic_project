@@ -37,7 +37,10 @@ export default function RoomList({ onSelect }) {
     };
     const onMembers = ({ roomId, change, user: who }) => {
       setRooms((prev) =>
-        prev.map((r) =>
+        (change === 'leave' && who.id === user.id
+          ? prev.filter((r) => !(r.id === roomId && r.type === 'direct')) // 내가 나간 1:1 방은 목록에서 사라짐
+          : prev
+        ).map((r) =>
           r.id !== roomId
             ? r
             : {
@@ -48,10 +51,14 @@ export default function RoomList({ onSelect }) {
         ),
       );
     };
+    // 단체 채팅이 삭제됨 → 목록에서 뺀다
+    const onDeleted = ({ roomId }) => setRooms((prev) => prev.filter((r) => r.id !== roomId));
     socket.on('room:created', onCreated);
+    socket.on('room:deleted', onDeleted);
     socket.on('room:members', onMembers);
     return () => {
       socket.off('room:created', onCreated);
+      socket.off('room:deleted', onDeleted);
       socket.off('room:members', onMembers);
     };
   }, [user.id]);
@@ -96,9 +103,9 @@ export default function RoomList({ onSelect }) {
         <input
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
-          placeholder="새 채팅방 이름"
+          placeholder="새 단체 채팅 이름"
           maxLength={30}
-          aria-label="새 채팅방 이름"
+          aria-label="새 단체 채팅 이름"
         />
         <button type="submit" disabled={creating || !newName.trim()}>만들기</button>
       </form>

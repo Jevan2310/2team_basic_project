@@ -56,6 +56,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
     edit,
     loadOlder: fetchOlder,
     leave,
+    removeRoom,
   } = useRoomMessages(id, { onGone: onBack });
   const [showMembers, setShowMembers] = useState(false);
   const [readersOf, setReadersOf] = useState(null); // 읽음 확인 창을 연 메시지
@@ -64,8 +65,11 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
 
   // 봇 1:1 방 (12단계): 나가기·참여자 없음. AI 키가 없으면 "찾은 문서만" 안내
   const isBotRoom = room?.type === 'bot';
-  // 나가기는 단체방만 (1:1 방·부서방·봇 방은 서버도 거절함 → 버튼을 아예 안 보여 줌)
-  const canLeave = room?.type === 'group';
+  // 나가기: 단체 채팅, 1:1 대화 (부서방·봇 방은 서버도 거절함 → 버튼을 아예 안 보여 줌)
+  const canLeave = room?.type === 'group' || room?.type === 'direct';
+  const isDirect = room?.type === 'direct';
+  // 삭제는 단체 채팅을 만든 사람만 (서버도 같은 규칙으로 거절함)
+  const canDelete = room?.type === 'group' && room.createdBy === user.id;
 
   // 챗봇 확장: 다른 방에서 🤖 를 켜면 봇에게 나만 보는 질문 (답은 아래 BotPanel, 방 사람들에게는 안 보임)
   const assistant = useBotAssistant(id);
@@ -181,6 +185,18 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
     else setNotice(`나가지 못했어요. (${result.message})`);
   };
 
+  // 3. 삭제도 한 번 묻고 진행. 지우면 모두의 대화가 사라지고 되돌릴 수 없음
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const onDelete = async () => {
+    setDeleting(true);
+    const result = await removeRoom();
+    setDeleting(false);
+    setConfirmDelete(false);
+    if (result.ok) onBack();
+    else setNotice(`삭제하지 못했어요. (${result.message})`);
+  };
+
   if (error) {
     return (
       <div className="no-room">
@@ -228,6 +244,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
                   참여자 {members.length}명
                 </button>
                 {canLeave && <button type="button" className="link-button danger" onClick={() => setConfirmLeave(true)}>나가기</button>}
+                {canDelete && <button type="button" className="link-button danger" onClick={() => setConfirmDelete(true)}>삭제</button>}
               </>
             )}
           </>
@@ -236,8 +253,14 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         {embedded && (
           <div className="room-header-right">
             {canLeave && (
-              <button type="button" className="tt-circle-btn" onClick={() => setConfirmLeave(true)} title="채널 나가기" aria-label="채널 나가기">
+              <button type="button" className="tt-circle-btn" onClick={() => setConfirmLeave(true)} title="채팅방 나가기" aria-label="채팅방 나가기">
                 <Icon name="sign-out" className="tt-drawn" />
+              </button>
+            )}
+            {/* 삭제: 단체 채팅을 만든 사람에게만 보임 (누르면 한 번 더 묻는 창) */}
+            {canDelete && (
+              <button type="button" className="tt-circle-btn" onClick={() => setConfirmDelete(true)} title="단체 채팅 삭제" aria-label="단체 채팅 삭제">
+                <Icon name="trash" className="tt-drawn" />
               </button>
             )}
             {headerRight}
@@ -324,11 +347,30 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
           <p>
             <strong>{room.name}</strong>에서 나갈까요?
             <br />
-            <span className="muted">나가면 이 방의 새 메시지를 받지 않아요. 목록에서 다시 들어올 수 있어요.</span>
+            <span className="muted">
+              {isDirect
+                ? '내 목록에서 사라지지만 대화 내용은 지워지지 않아요. 다시 대화를 시작하거나 상대가 메시지를 보내면 다시 보여요.'
+                : '나가면 이 방의 새 메시지를 받지 않아요. 목록에서 다시 들어올 수 있어요.'}
+            </span>
           </p>
           <div className="dialog-buttons">
             <button type="button" onClick={() => setConfirmLeave(false)}>취소</button>
             <button type="button" className="danger-fill" onClick={onLeave}>나가기</button>
+          </div>
+        </Dialog>
+      )}
+      {confirmDelete && (
+        <Dialog title="채팅방 삭제" onClose={() => !deleting && setConfirmDelete(false)}>
+          <p>
+            <strong>{room.name}</strong>을(를) 삭제할까요?
+            <br />
+            <span className="muted">참여한 모든 사람의 대화가 함께 지워지고, 되돌릴 수 없어요.</span>
+          </p>
+          <div className="dialog-buttons">
+            <button type="button" onClick={() => setConfirmDelete(false)} disabled={deleting}>취소</button>
+            <button type="button" className="danger-fill" onClick={onDelete} disabled={deleting}>
+              {deleting ? '삭제 중…' : '삭제'}
+            </button>
           </div>
         </Dialog>
       )}

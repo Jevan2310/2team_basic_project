@@ -32,18 +32,25 @@ export function useRooms() {
       setRooms((prev) => (prev.some((r) => r.id === room.id) ? prev : [...prev, { ...room, joined: room.type === 'direct' || room.createdBy === user.id }])); // 1:1 방은 만들 때 둘 다 참여
     const onMembers = ({ roomId, change, user: who }) =>
       setRooms((prev) =>
-        prev.map((r) =>
+        (change === 'leave' && who.id === user.id
+          ? prev.filter((r) => !(r.id === roomId && r.type === 'direct')) // 내가 나간 1:1 방은 목록에서 사라짐 (대화는 서버에 남음)
+          : prev
+        ).map((r) =>
           r.id !== roomId
             ? r
             : { ...r, memberCount: r.memberCount + (change === 'join' ? 1 : -1), joined: who.id === user.id ? change === 'join' : r.joined },
         ),
       );
+    // 단체 채팅이 삭제됨 → 목록에서 뺀다
+    const onDeleted = ({ roomId }) => setRooms((prev) => prev.filter((r) => r.id !== roomId));
     socket.on('room:created', onCreated);
+    socket.on('room:deleted', onDeleted);
     socket.on('room:members', onMembers);
     socket.on('connect', reload); // 끊긴 사이 생긴 방(1:1 등)도 보이게
     socket.on('user:updated', reload); // 1:1 방 이름은 상대 이름이라, 이름·사진이 바뀌면 다시 받는다
     return () => {
       socket.off('room:created', onCreated);
+      socket.off('room:deleted', onDeleted);
       socket.off('room:members', onMembers);
       socket.off('connect', reload);
       socket.off('user:updated', reload);

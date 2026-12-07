@@ -47,7 +47,7 @@ export function kstString(date = new Date()) {
 // SQL 안에서 "지금" (MySQL NOW() 대신)
 export const NOW = "datetime('now', '+9 hours')";
 
-function parseRow(row) {
+export function parseRow(row) {
   for (const key of Object.keys(row)) {
     if (JSON_COLUMNS.has(key) && typeof row[key] === 'string') {
       try {
