@@ -1,4 +1,4 @@
-// 파일 이름 → 아이콘 종류 (components/drive/DriveIcon.jsx)
+// 파일 이름 → 아이콘 종류 (components/drive/DriveIcon.jsx). 서버 드라이브 검색의 종류 worker/src/modules/drive/fileKinds.js 와 같게
 // google: 구글 문서·시트·슬라이드 (.gdoc·.gsheet·.gslides) — 같은 모양에 "G" 표시
 const KINDS = [
   ['doc', ['docx', 'doc', 'hwp', 'hwpx', 'rtf', 'odt', 'pages']],

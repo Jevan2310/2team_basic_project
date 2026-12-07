@@ -32,6 +32,9 @@
   "durable_objects": { "bindings": [{ "name": "REALTIME", "class_name": "Realtime" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Realtime"] }],
 
+  // AI 봇 (Workers AI 의 Gemma). 로컬 wrangler dev 에서도 실제 Cloudflare 로 가서 사용량이 깎임 (wrangler login 필요)
+  "ai": { "binding": "AI" },
+
   // 비밀이 아닌 설정 (비밀 값은 로컬 .dev.vars / 배포 wrangler secret put)
   "vars": {
     "GOOGLE_TIME_ZONE": "Asia/Seoul",

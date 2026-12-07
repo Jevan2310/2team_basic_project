@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { socket, useSocketConnected, emitAck } from '../lib/socket.js';
 import { useAuth } from '../auth/useAuth.js';
+import { holdFiles } from '../bot/botAttachments.js';
 
 // 입력 중 표시: 2초에 한 번 "쓰는 중" 신호를 보내고, 받는 쪽은 4초 동안 다음 신호가 없으면 지운다
 const TYPING_SEND_EVERY_MS = 2000;
@@ -285,6 +286,14 @@ export function useRoomMessages(id, { onGone }) {
     },
     [id, emitMessage, notifyTyping],
   );
+  // 봇 방 (챗봇 확장): 질문을 bot:ask 로 (붙인 파일은 이름·크기만 서버로, 내용은 이 탭에 — bot/botAttachments.js)
+  const askBot = useCallback(
+    (content, files = []) => {
+      const { attachments, attachKey } = holdFiles(files);
+      return emitMessage('bot:ask', { roomId: id, content, attachments, attachKey }, '연결이 끊겨 있어요. 잠시 후 다시 보내 주세요.');
+    },
+    [id, emitMessage],
+  );
   // 파일 공유 (11단계): 드라이브 파일을 카드 메시지로
   const shareFile = useCallback(
     (fileId) => emitMessage('message:share-file', { roomId: id, fileId }, '연결이 끊겨 있어요. 잠시 후 다시 해 주세요.'),
@@ -343,6 +352,7 @@ export function useRoomMessages(id, { onGone }) {
     unreadCountOf,
     readersOf,
     send,
+    askBot,
     shareFile,
     shareFolder,
     sendCard,

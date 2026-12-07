@@ -4,6 +4,7 @@ import { verifyToken, findUserById } from '../modules/auth/auth.service.js';
 import { randomHex } from '../lib/crypto.js';
 import { registerChatHandlers } from './chat.handlers.js';
 import { getIo } from './io.js';
+import { usageToday } from '../modules/bot/budget.js';
 
 // ── 실시간 서버 (Socket.IO 대신 순수 WebSocket + Durable Object) ──
 // 접속한 모든 탭의 WebSocket 을 이 객체 하나가 받는다. 이벤트 이름·모양은 Socket.IO 때와 같다 (docs/소켓-이벤트.md)
@@ -165,6 +166,11 @@ export class Realtime extends DurableObject {
 
   onlineUserIds() {
     return [...new Set(this.ctx.getWebSockets().map((ws) => ws.deserializeAttachment()?.userId).filter(Boolean))];
+  }
+
+  // 봇 AI 오늘 사용량 (뉴런). 기록이 이 객체의 저장소에 있어서 API(GET /api/bot/status)가 RPC 로 물어봄
+  aiUsage() {
+    return this.run(() => usageToday());
   }
 
   // 지금 접속 수 (상태 화면·시험용)

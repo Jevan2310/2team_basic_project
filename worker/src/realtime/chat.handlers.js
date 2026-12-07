@@ -10,7 +10,7 @@ import {
 } from '../modules/messages/messages.service.js';
 import { toId } from '../lib/validate.js';
 import { findFile, getContents } from '../modules/drive/drive.service.js';
-import { isQuestionFor, handleQuestion } from '../modules/bot/bot.service.js';
+import { isQuestionFor, handleQuestion, handleAgent, confirmAction, shareReply } from '../modules/bot/bot.service.js';
 import { waitUntil } from '../env.js';
 
 // Socket.IO 때 핸들러를 그대로 옮김. socket·io 는 Realtime.js 가 같은 모양으로 만들어 넘긴다
@@ -214,6 +214,64 @@ export function registerChatHandlers(io, socket) {
     } catch (err) {
       console.error(err);
       reply(ack, { ok: false, message: '카드를 보내지 못했어요.' });
+    }
+  });
+
+  // ── 봇 (챗봇 확장) ──
+  // bot:ask: 봇에게 묻기. 봇 방이면 질문을 메시지로 저장하고 답도 메시지로 (지금과 같음),
+  //          다른 방이면 나만 보는 질문 → 답은 내 탭들에만 bot:reply (DB 에 안 남음)
+  // attachments: 붙인 파일의 이름·크기·형식만 (내용은 브라우저에 그대로 — 저장을 확인하면 브라우저가 기존 올리기 API 로 올림)
+  socket.on('bot:ask', async ({ roomId, content, attachments, attachKey, requestId } = {}, ack) => {
+    try {
+      const id = toId(roomId);
+      if (!id || !(await isMember(id, user.id))) return reply(ack, { ok: false, message: '참여한 방이 아니에요.' });
+      const text = String(content ?? '').trim();
+      if (!text) return reply(ack, { ok: false, message: '내용을 입력해 주세요.' });
+      if (text.length > MESSAGE_MAX_LENGTH) return reply(ack, { ok: false, message: `메시지는 ${MESSAGE_MAX_LENGTH}자까지예요.` });
+      const files = (Array.isArray(attachments) ? attachments : []).slice(0, 20).map((a) => ({
+        name: String(a?.name ?? '').slice(0, 255),
+        size: Math.max(0, Number(a?.size) || 0),
+        type: String(a?.type ?? '').slice(0, 100),
+      }));
+      const key = files.length && /^[\w-]{8,64}$/.test(String(attachKey ?? '')) ? String(attachKey) : null;
+      const room = await findRoom(id);
+      const ctx = { room, user, attachments: key ? files : [], attachKey: key };
+
+      if (room.type === 'bot') {
+        const shown = files.length ? `${text}\n📎 ${files.map((f) => f.name).join(', ')}` : text;
+        const message = await saveMessage({ roomId: id, userId: user.id, content: shown.slice(0, MESSAGE_MAX_LENGTH) });
+        io.to(roomKey(id)).emit('message:new', message);
+        reply(ack, { ok: true, message });
+        await markMineRead(id, message.id);
+        waitUntil(handleAgent({ ...ctx, persist: true, replyTo: message.id }, text));
+        return;
+      }
+      const rid = String(requestId ?? '').slice(0, 40);
+      reply(ack, { ok: true, requestId: rid });
+      waitUntil(handleAgent({ ...ctx, persist: false, replyTo: rid }, text));
+    } catch (err) {
+      console.error(err);
+      reply(ack, { ok: false, message: '봇에게 보내지 못했어요.' });
+    }
+  });
+
+  // bot:confirm: 확인 카드의 [실행] → { ok } (결과 답은 bot:reply 또는 봇 방 메시지로 따로 옴)
+  socket.on('bot:confirm', async ({ token } = {}, ack) => {
+    try {
+      reply(ack, await confirmAction(user, token));
+    } catch (err) {
+      console.error(err);
+      reply(ack, { ok: false, message: '처리하지 못했어요.' });
+    }
+  });
+
+  // bot:share: 나만 보는 봇 답을 그 방에 공유 → 봇 메시지로 저장 (message:new)
+  socket.on('bot:share', async ({ token } = {}, ack) => {
+    try {
+      reply(ack, await shareReply(user, token));
+    } catch (err) {
+      console.error(err);
+      reply(ack, { ok: false, message: '공유하지 못했어요.' });
     }
   });
 

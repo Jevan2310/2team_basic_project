@@ -42,7 +42,23 @@ export const config = {
   },
   get bot() {
     const e = getEnv();
-    return { apiKey: e.ANTHROPIC_API_KEY || null, model: e.BOT_MODEL || 'claude-opus-5-5', effort: e.BOT_EFFORT || 'low' };
+    const apiKey = e.ANTHROPIC_API_KEY || null;
+    const wanted = String(e.BOT_PROVIDER || '').toLowerCase();
+    // 쓸 AI: BOT_PROVIDER 로 고른 쪽이 준비돼 있을 때만 (gemma = AI 바인딩, claude = 키).
+    // 안 고르면 AI 바인딩(Gemma) 먼저, 없으면 Claude 키. 둘 다 없으면 null → AI 없이 찾은 문서만
+    let provider = null;
+    if (wanted === 'gemma') provider = e.AI ? 'gemma' : null;
+    else if (wanted === 'claude') provider = apiKey ? 'claude' : null;
+    else provider = e.AI ? 'gemma' : apiKey ? 'claude' : null;
+    return {
+      provider,
+      apiKey,
+      model: e.BOT_MODEL || 'claude-opus-5-5',
+      effort: e.BOT_EFFORT || 'low',
+      gemmaModel: e.GEMMA_MODEL || '@cf/google/gemma-4-26b-a4b-it',
+      // Workers AI 무료는 하루 10,000 뉴런 (UTC 0시 초기화). 이만큼 쓰면 그날은 AI 기능을 끔 (bot/budget.js)
+      dailyNeurons: Number(e.AI_DAILY_NEURONS ?? 9500),
+    };
   },
   get google() {
     const e = getEnv();
