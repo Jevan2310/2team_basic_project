@@ -516,21 +516,23 @@ button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.tt-org-person):act
 .dialog.fpick-dialog .fpick-seg button { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; border: none; border-radius: 9px; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; }
 .dialog.fpick-dialog .fpick-seg button.active { color: var(--text); }
 .fpick-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; min-height: 280px; flex: 1; min-height: 0; }
-.fpick-folders, .fpick-files { display: flex; flex-direction: column; gap: 2px; max-height: 340px; min-height: 260px; overflow-y: auto; }
+.fpick-folders, .fpick-files { display: flex; flex-direction: column; gap: 1px; max-height: 340px; min-height: 260px; overflow-y: auto; }
 .fpick-folders { padding-right: 12px; border-right: 1px solid var(--border); }
-.fpick-label { margin: 0 0 6px !important; padding-left: 10px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.fpick-label { margin: 0 0 4px !important; padding-left: 8px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .fpick-hint { padding: 8px 10px; font-size: 13px; color: var(--muted); }
-.dialog.fpick-dialog .fpick-folder, .dialog.fpick-dialog .fpick-file { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 38px; padding: 7px 10px; border: none; border-radius: 10px; background: none; font: inherit; font-size: 14px; color: var(--text); text-align: left; cursor: pointer; }
+.dialog.fpick-dialog .fpick-folder, .dialog.fpick-dialog .fpick-file { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 4px 8px; border: none; border-radius: 8px; background: none; font: inherit; font-size: 14px; color: var(--text); text-align: left; cursor: pointer; }
 .dialog.fpick-dialog .fpick-folder .drive-glyph { color: #8b8d98; flex: none; }
 .dialog.fpick-dialog .fpick-folder:hover:not(:disabled), .dialog.fpick-dialog .fpick-file:hover { background: #f4f5f7; }
 .dialog.fpick-dialog .fpick-folder.selected { background: #eef2ff; color: var(--primary); font-weight: 600; }
 .dialog.fpick-dialog .fpick-folder.selected .drive-glyph { color: var(--primary); }
+.dialog.fpick-dialog .fpick-folder:focus, .dialog.fpick-dialog .fpick-file:focus { outline: none; }
+.dialog.fpick-dialog .fpick-folder:focus-visible, .dialog.fpick-dialog .fpick-file:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); }
 .dialog.fpick-dialog .fpick-folder:disabled { color: #b0b5bd; cursor: default; }
 .fpick-lock { color: #b0b5bd; flex: none; }
 .fpick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dialog.fpick-dialog .fpick-file .drive-icon { flex: none; color: #6b7280; }
 .dialog.fpick-dialog .fpick-file small { flex: none; font-size: 12px; color: var(--muted); }
-.fpick-check { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border: 1.5px solid #d0d5dd; border-radius: 50%; color: transparent; transition: background-color 0.15s, border-color 0.15s; }
+.fpick-check { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border: 1.5px solid #d0d5dd; border-radius: 50%; color: transparent; transition: background-color 0.15s, border-color 0.15s; }
 .dialog.fpick-dialog .fpick-file.selected { background: #eef2ff; }
 .dialog.fpick-dialog .fpick-file.selected .fpick-check { border-color: var(--primary); background: var(--primary); color: #fff; }
 .fpick-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #b0b5bd; }
@@ -540,7 +542,7 @@ button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.tt-org-person):act
 .dialog.fpick-dialog .fpick-drop small { font-size: 12.5px; text-align: center; }
 .dialog.fpick-dialog .fpick-drop:hover:not(:disabled), .dialog.fpick-dialog .fpick-drop.over { border-color: var(--primary); background: #f5f7ff; color: var(--primary); }
 .fpick-local { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.fpick-local li { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 10px; background: #f6f7f9; font-size: 14px; }
+.fpick-local li { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; background: #f6f7f9; font-size: 14px; }
 .fpick-local li .drive-icon { color: #6b7280; flex: none; }
 .fpick-local small { color: var(--muted); font-size: 12px; }
 .fpick-progress { height: 6px; margin-top: 10px; border-radius: 999px; background: #eceef1; overflow: hidden; }

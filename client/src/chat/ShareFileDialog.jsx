@@ -55,7 +55,7 @@ export default function ShareFileDialog({ onShare, onClose, initialMode = 'pick'
           type="button"
           key={f.id}
           className={`fpick-folder ${folderId === f.id ? 'selected' : ''}`}
-          style={{ paddingLeft: 10 + depth * 18 }}
+          style={{ paddingLeft: 8 + depth * 16 }}
           disabled={disabled}
           title={disabled ? '이 폴더에는 올릴 권한이 없어요' : f.name}
           onClick={() => {
@@ -64,7 +64,7 @@ export default function ShareFileDialog({ onShare, onClose, initialMode = 'pick'
             setError('');
           }}
         >
-          <Glyph name="folder" size={18} />
+          <Glyph name="folder" size={17} />
           <span className="fpick-name">{f.name}</span>
           {f.locked && <Glyph name="lock" size={14} className="fpick-lock" />}
         </button>,
@@ -148,7 +148,7 @@ export default function ShareFileDialog({ onShare, onClose, initialMode = 'pick'
             {files && !files.length && !contents.error && empty('file', '이 폴더에는 파일이 없어요')}
             {files?.map((f) => (
               <button key={f.id} type="button" className={`fpick-file ${picked?.id === f.id ? 'selected' : ''}`} onClick={() => setPicked(f)} aria-pressed={picked?.id === f.id}>
-                <FileIcon name={f.name} size={20} />
+                <FileIcon name={f.name} size={18} />
                 <span className="fpick-name">{displayName(f.name)}</span>
                 <small>{formatSize(f.size)}</small>
                 <span className="fpick-check" aria-hidden="true">
