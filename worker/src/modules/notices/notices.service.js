@@ -1,4 +1,4 @@
-import { pool, batch } from '../../lib/db.js';
+import { pool, batch, queryIn } from '../../lib/db.js';
 import { getIo } from '../../realtime/io.js';
 import { findFile } from '../drive/drive.service.js';
 import { cleanNotice, badRequest, forbidden, notFound, REMIND_GAP_MIN } from './notices.rules.js';
@@ -36,17 +36,6 @@ function visible(user) {
 const forUser = (user, n) => (n.scope === 'all' ? user.role !== 'bot' : Boolean(user.department) && user.department === n.department);
 const canEditOf = (user, n) => isAdmin(user) || n.authorId === user.id;
 
-// D1 은 쿼리 하나에 값(?) 100개까지 → id 목록은 ID_CHUNK 개씩 나눠 물어서 합침 (공지 100개를 한 번에 넣으면 500)
-const ID_CHUNK = 90;
-async function byIds(sql, ids, before = []) {
-  const out = [];
-  for (let i = 0; i < ids.length; i += ID_CHUNK) {
-    const [rows] = await pool.query(sql, [...before, ids.slice(i, i + ID_CHUNK)]);
-    out.push(...rows);
-  }
-  return out;
-}
-
 // 공지 줄 + 읽음 수·내 읽음·첨부를 붙여 내보내는 모양으로
 async function decorate(user, rows) {
   if (!rows.length) return [];
@@ -55,7 +44,7 @@ async function decorate(user, rows) {
   const [depts] = await pool.query(`SELECT department, COUNT(*) AS n FROM users WHERE ${PEOPLE} AND department IS NOT NULL GROUP BY department`);
   const deptTotal = new Map(depts.map((d) => [d.department, d.n]));
   // 대상인 사람의 읽음만 셈 (관리자가 남의 부서 공지를 열어 본 것은 빼고)
-  const reads = await byIds(
+  const reads = await queryIn(
     `SELECT r.notice_id AS id, COUNT(*) AS n FROM notice_reads r
        JOIN users u ON u.id = r.user_id JOIN notices n ON n.id = r.notice_id
       WHERE r.notice_id IN (?) AND u.${PEOPLE} AND (n.scope = 'all' OR u.department = n.department)
@@ -63,11 +52,11 @@ async function decorate(user, rows) {
     ids,
   );
   const readCount = new Map(reads.map((r) => [r.id, r.n]));
-  const mine = await byIds('SELECT notice_id AS id FROM notice_reads WHERE user_id = ? AND notice_id IN (?)', ids, [user.id]);
+  const mine = await queryIn('SELECT notice_id AS id FROM notice_reads WHERE user_id = ? AND notice_id IN (?)', ids, [user.id]);
   const myRead = new Set(mine.map((r) => r.id));
-  const stars = await byIds('SELECT notice_id AS id FROM notice_stars WHERE user_id = ? AND notice_id IN (?)', ids, [user.id]);
+  const stars = await queryIn('SELECT notice_id AS id FROM notice_stars WHERE user_id = ? AND notice_id IN (?)', ids, [user.id]);
   const myStar = new Set(stars.map((r) => r.id));
-  const files = await byIds('SELECT notice_id AS id, file_id AS fileId FROM notice_files WHERE notice_id IN (?) ORDER BY sort_order, file_id', ids);
+  const files = await queryIn('SELECT notice_id AS id, file_id AS fileId FROM notice_files WHERE notice_id IN (?) ORDER BY sort_order, file_id', ids);
   return rows.map((n) => ({
     id: n.id,
     scope: n.scope,
