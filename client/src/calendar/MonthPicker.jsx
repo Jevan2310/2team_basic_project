@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 // 굴리기·누르기·키보드 ↑↓ 모두 됨. [이동]을 누르면 그 달로, Esc·바깥 누르면 닫힘
 const ITEM = 36; // 한 칸 높이 (CSS 의 .tt-wheel li 높이와 같게)
 
-function Wheel({ items, index, onIndex, label }) {
+// (일정 검색의 기간 고르기 RangePicker 도 같이 씀)
+export function Wheel({ items, index, onIndex, label }) {
   const ref = useRef(null);
   const timer = useRef(null);
   const start = useRef(index);

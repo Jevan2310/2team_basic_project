@@ -17,6 +17,8 @@ import When from '../calendar/When.jsx';
 import { dayTitle } from '../calendar/dates.js';
 import CalendarGuide from '../calendar/CalendarGuide.jsx';
 import MonthPicker from '../calendar/MonthPicker.jsx';
+import RangePicker from '../calendar/RangePicker.jsx';
+import { useRangeEvents, rangeText } from '../calendar/useRangeEvents.js';
 import { emitAck } from '../lib/socket.js';
 import CardComposer from './CardComposer.jsx';
 import { buildCard } from './cards.js';
@@ -217,6 +219,89 @@ const saveHidden = (set) => {
   }
 };
 
+// ── 일정 검색 (다가오는 일정 아래): 처음엔 오늘부터 3개월, 돋보기를 누르면 기간(최대 1년)을 고른다 ──
+// 띄어쓰기·대소문자는 무시하고 제목(남의 일정은 이름 포함)·예약자·장소에 들어 있으면 찾는다.
+// 여러 단어를 넣으면 모두 들어간 것만 ("한지호 반차"). 아래 묶음 단어는 넓혀서 찾는다:
+//   "휴가" → 휴가 종류 일정 + 제목에 연차·반차·병가 등이 있는 일정, "회의"·"미팅" → 회의 종류 + 회의·미팅이 들어간 일정
+const SEARCH_GROUPS = [
+  { keys: ['휴가'], kinds: ['vacation'], words: ['휴가', '연차', '반차', '병가', '경조사', '월차', '휴무', '공가'] },
+  { keys: ['회의', '미팅', 'meeting'], kinds: ['meeting'], words: ['회의', '미팅', 'meeting'] },
+];
+const SEARCH_DAYS = 90; // 처음 기간: 오늘 ~ 90일 뒤
+const SEARCH_MAX_DAYS = 366; // 고를 수 있는 가장 긴 기간 (서버에서는 62일씩 나눠 받음)
+const normText = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, '');
+function matchesSearch(item, words) {
+  const text = normText([item.title, item.who, item.location].join(' '));
+  return words.every((w) => {
+    const group = SEARCH_GROUPS.find((g) => g.keys.includes(w));
+    if (group) return group.kinds.includes(item.kind) || group.words.some((x) => text.includes(x));
+    return text.includes(w);
+  });
+}
+function CalendarSearch({ today, demoItems, holidayItems, order, renderItem }) {
+  const [query, setQuery] = useState('');
+  const defaultRange = { from: today, to: shiftDay(today, SEARCH_DAYS) };
+  const [range, setRange] = useState(defaultRange);
+  const [picking, setPicking] = useState(false);
+  const words = query.split(/\s+/).map(normText).filter(Boolean);
+  const rangeLabel = `${rangeText(range.from)} ~ ${rangeText(range.to)}`;
+  return (
+    <section className="tt-card tt-upcoming tt-cal-search">
+      <h2>일정 검색</h2>
+      <div className="tt-cal-search-box">
+        {/* 돋보기: 누르면 검색 기간 고르기 */}
+        <button type="button" className="tt-cal-search-btn" onClick={() => setPicking((v) => !v)} aria-expanded={picking} aria-haspopup="dialog" aria-label={`검색 기간 고르기 (지금 ${rangeLabel})`} data-tip="기간 고르기">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" />
+          </svg>
+        </button>
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="이름, 휴가, 회의…" aria-label="일정 검색" maxLength={50} />
+      </div>
+      <div className="tt-cal-search-rangewrap">
+        <button type="button" className="tt-cal-search-range tt-cal-search-btn" onClick={() => setPicking((v) => !v)} aria-label={`검색 기간 ${rangeLabel}, 바꾸기`}>
+          {rangeLabel}
+        </button>
+        {picking && <RangePicker value={range} today={today} maxDays={SEARCH_MAX_DAYS} defaultRange={defaultRange} onApply={setRange} onClose={() => setPicking(false)} />}
+      </div>
+      {/* 검색어가 있을 때만 그 기간 일정을 받는다 */}
+      {words.length > 0 && <SearchResults range={range} words={words} demoItems={demoItems} holidayItems={holidayItems} order={order} renderItem={renderItem} />}
+    </section>
+  );
+}
+
+function SearchResults({ range, words, demoItems, holidayItems, order, renderItem }) {
+  const { from, to } = range;
+  const loaded = useRangeEvents(from, to);
+  const items = [
+    // 여러 날 일정은 시작하는 날(기간 전에 시작했으면 기간 첫날)에 한 번만
+    ...loaded.mine.map((e) => toMineItem({ ...e, day: e.date < from ? from : e.date })),
+    ...loaded.notices.map(toNoticeItem),
+    ...loaded.google.map(toGoogleItem),
+    ...demoItems.filter((e) => e.date >= from && e.date <= to && (e.first !== false || e.date === from)),
+    ...holidayItems.filter((e) => e.date >= from && e.date <= to),
+  ]
+    .filter((e) => matchesSearch(e, words))
+    .sort((a, b) => a.date.localeCompare(b.date) || order(a, b));
+
+  return (
+    <div className="tt-cal-search-result">
+      {loaded.error && <p className="form-error">일부 일정을 불러오지 못했어요 ({loaded.error})</p>}
+      {items.length > 0 && (
+        <p className="muted tt-cal-search-count" aria-live="polite">
+          {items.length}건
+        </p>
+      )}
+      {loaded.loading && items.length === 0 ? (
+        <p className="muted tt-empty">찾는 중…</p>
+      ) : (
+        // 검색어·기간이 바뀌면 첫 페이지부터
+        <UpcomingPager key={`${words.join(' ')}|${from}|${to}`} items={items} perPage={6} empty="이 기간에 맞는 일정이 없어요" renderItem={renderItem} label="검색 결과 페이지" />
+      )}
+    </div>
+  );
+}
+
 export function CalendarPage({ toast }) {
   const { state } = useDemo();
   const t = todayKey();
@@ -270,7 +355,7 @@ export function CalendarPage({ toast }) {
   const demoItems = useMemo(
     () => [
       ...state.events.flatMap((e) => (e.endDate ? spreadByDay([e], e.date, e.endDate).map((x) => ({ ...x, id: `${e.id}:${x.day}`, date: x.day, first: x.day === e.date })) : [e])),
-      ...state.bookings.map((b) => ({ id: `b${b.id}`, date: b.date, time: hh(b.start), end: hh(b.end), title: `${b.title} (${MEETING_ROOMS.find((r) => r.id === b.room).name})`, kind: 'meeting' })),
+      ...state.bookings.map((b) => ({ id: `b${b.id}`, date: b.date, time: hh(b.start), end: hh(b.end), title: `${b.title} (${MEETING_ROOMS.find((r) => r.id === b.room).name})`, kind: 'meeting', who: b.who })),
     ],
     [state.events, state.bookings],
   );
@@ -306,6 +391,41 @@ export function CalendarPage({ toast }) {
     ev.stopPropagation();
     if (e.kind === 'mine') setEditor({ event: e.event });
     else setViewing(e.event);
+  };
+
+  // 다가오는 일정 · 검색 결과의 한 줄 (같은 모양)
+  const upcomingRow = (e, i, list) => {
+    const body = (
+      <>
+        <When time={e.time} end={e.end ?? (e.event && !e.event.allDay ? e.event.end : null)} />
+        <span className="tt-dv-bar" style={{ '--c': itemColor(e) }} aria-hidden="true" />
+        <span className="tt-dv-text">
+          <strong>{e.title}</strong>
+          <small>{dayLabel(e)}</small>
+        </span>
+      </>
+    );
+    return (
+      <li key={e.id} className="tt-up-item">
+        {/* 날짜가 바뀌는 곳(또는 페이지 첫 줄)에 "12. 3. 목" 머리글 */}
+        {(i === 0 || list[i - 1].date !== e.date) && <span className={`tt-up-day ${e.date === t ? 'today' : ''}`}>{e.date === t ? `오늘 · ${dayTitle(e.date)}` : dayTitle(e.date)}</span>}
+        {e.kind === 'mine' || e.kind === 'shared' ? (
+          <button type="button" className="tt-dv-row" onClick={(ev) => openEvent(e, ev)}>
+            {body}
+          </button>
+        ) : e.to ? (
+          <Link className="tt-dv-row" to={e.to}>
+            {body}
+          </Link>
+        ) : e.link ? (
+          <a className="tt-dv-row" href={e.link} target="_blank" rel="noreferrer">
+            {body}
+          </a>
+        ) : (
+          <div className="tt-dv-row">{body}</div>
+        )}
+      </li>
+    );
   };
 
   return (
@@ -410,47 +530,14 @@ export function CalendarPage({ toast }) {
             </svg>
           </button>
         </div>
-        <aside className="tt-card tt-upcoming">
-          <h2>다가오는 일정 <small className="muted">7일</small></h2>
-          <UpcomingPager
-            items={upcoming}
-            perPage={6}
-            empty="7일 안에 일정이 없어요"
-            renderItem={(e, i, list) => {
-              const body = (
-                <>
-                  <When time={e.time} end={e.end ?? (e.event && !e.event.allDay ? e.event.end : null)} />
-                  <span className="tt-dv-bar" style={{ '--c': itemColor(e) }} aria-hidden="true" />
-                  <span className="tt-dv-text">
-                    <strong>{e.title}</strong>
-                    <small>{dayLabel(e)}</small>
-                  </span>
-                </>
-              );
-              return (
-                <li key={e.id} className="tt-up-item">
-                  {/* 날짜가 바뀌는 곳(또는 페이지 첫 줄)에 "12. 3. 목" 머리글 */}
-                  {(i === 0 || list[i - 1].date !== e.date) && <span className={`tt-up-day ${e.date === t ? 'today' : ''}`}>{e.date === t ? `오늘 · ${dayTitle(e.date)}` : dayTitle(e.date)}</span>}
-                  {e.kind === 'mine' || e.kind === 'shared' ? (
-                    <button type="button" className="tt-dv-row" onClick={(ev) => openEvent(e, ev)}>
-                      {body}
-                    </button>
-                  ) : e.to ? (
-                    <Link className="tt-dv-row" to={e.to}>
-                      {body}
-                    </Link>
-                  ) : e.link ? (
-                    <a className="tt-dv-row" href={e.link} target="_blank" rel="noreferrer">
-                      {body}
-                    </a>
-                  ) : (
-                    <div className="tt-dv-row">{body}</div>
-                  )}
-                </li>
-              );
-            }}
-          />
-        </aside>
+        {/* 오른쪽 칸: 다가오는 일정, 그 아래 일정 검색 */}
+        <div className="tt-cal-sidecol">
+          <aside className="tt-card tt-upcoming">
+            <h2>다가오는 일정 <small className="muted">7일</small></h2>
+            <UpcomingPager items={upcoming} perPage={6} empty="7일 안에 일정이 없어요" renderItem={upcomingRow} />
+          </aside>
+          <CalendarSearch today={t} demoItems={demoItems} holidayItems={holidayItems} order={order} renderItem={upcomingRow} />
+        </div>
       </div>
 
       {dayOpen && (
