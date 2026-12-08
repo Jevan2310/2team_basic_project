@@ -5,9 +5,10 @@ import { roomTitle } from '../chat/roomTitle.js';
 import { useChatWidget } from '../chat/useChatWidget.js';
 import Sidebar from './Sidebar.jsx';
 import { MENUS } from './menus.js';
+import { useApprovalAlerts } from './approvalApi.js';
 import Home from './Home.jsx';
 import DrivePanel from './DrivePanel.jsx';
-import RoomInfo from './RoomInfo.jsx';
+import RoomInfo, { RecentShared } from './RoomInfo.jsx';
 import { MeetingPage, CalendarPage, ReportPage, RequestPage } from './FeaturePages.jsx';
 import NoticePage from '../notices/NoticePage.jsx';
 import ApprovalPage from './ApprovalPage.jsx';
@@ -26,6 +27,8 @@ const isNarrow = () => window.matchMedia('(max-width: 860px)').matches;
 
 const PAGES = { notice: NoticePage, approval: ApprovalPage, meeting: MeetingPage, calendar: CalendarPage, report: ReportPage, request: RequestPage, org: OrgPage };
 
+const PANEL_LABELS = { shared: '최근 공유', info: '대화방 정보', drive: '드라이브' };
+
 export default function MainPage() {
   const { roomId: roomParam, menu } = useParams();
   const roomId = roomParam ? Number(roomParam) : null;
@@ -33,11 +36,12 @@ export default function MainPage() {
   const { pathname } = useLocation();
   const roomsApi = useRooms();
   const { setInlineRoomId } = useChatWidget();
-  // 대화 오른쪽 패널: 'info' | 'drive' | null(닫힘). 처음엔 정보 탭(참여자·공유된 자료) — 2026-12-08 드라이브에서 바꿈.
+  // 대화 오른쪽 패널: 'shared'(최근 공유) | 'info' | 'drive' | null(닫힘).
+  // 처음엔 최근 공유 탭(공유된 파일·폴더·카드 타임라인) — 2026-12-08 드라이브 → 정보 → 최근 공유로 (공유된 자료가 정보 탭에서 이 탭으로 옮겨 옴).
   // 방을 옮겨도 마지막에 고른 탭이 유지되고, 메인 화면에 새로 들어오면 다시 정보 탭부터.
   // 단, 좁은 화면(휴대폰)에서는 패널이 아래에서 올라와 대화를 60% 가리는 시트라서 처음엔 닫아 두고
   // 다른 방으로 옮길 때도 닫는다 (필요하면 헤더의 ⓘ·📁 버튼이나 물풍선으로 연다) — 2026-12-08
-  const [panel, setPanel] = useState(() => (isNarrow() ? null : 'info'));
+  const [panel, setPanel] = useState(() => (isNarrow() ? null : 'shared'));
   // 마지막으로 본 방 번호. effect 대신 그리는 중에 바로 맞춰서, 방을 옮길 때 시트가 한 번 번쩍 보이지 않게
   const [panelRoom, setPanelRoom] = useState(roomId);
   if (panelRoom !== roomId) {
@@ -69,6 +73,7 @@ export default function MainPage() {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setToastText(''), 2600);
   }, []);
+  useApprovalAlerts(toast); // 결재 차례 · 내 기안 결과 알림 (어느 화면에 있든)
   const onProto = useCallback((name) => toast(`"${name}" — 화면만 있는 다음 단계 기능이에요`), [toast]);
 
   // 업무 카드를 "알릴 채널" 목록. 봇 방과 1:1 방은 뺀다 (공지 등이 개인 대화로 잘못 가지 않게)
@@ -146,15 +151,23 @@ export default function MainPage() {
       <Sidebar roomsApi={roomsApi} open={navOpen} onClose={() => setNavOpen(false)} />
       <main className="tt-main">{center}</main>
       {roomId && panel && !isBot && (
-        <aside className="tt-panel" aria-label={panel === 'drive' ? '드라이브' : '대화방 정보'}>
+        <aside className="tt-panel" aria-label={PANEL_LABELS[panel]}>
           <header>
             <div className="tt-tabs small">
+              {/* 첫 탭 = 최근 공유 (B안 · 2026-12-08 ch1) */}
+              <button type="button" className={panel === 'shared' ? 'active' : ''} onClick={() => setPanel('shared')}>최근 공유</button>
               <button type="button" className={panel === 'info' ? 'active' : ''} onClick={() => setPanel('info')}>정보</button>
               <button type="button" className={panel === 'drive' ? 'active' : ''} onClick={() => setPanel('drive')}>드라이브</button>
             </div>
             <button type="button" className="tt-icon-btn" onClick={() => setPanel(null)} aria-label="패널 닫기"><Icon name="close" size={20} /></button>
           </header>
-          {panel === 'drive' ? <DrivePanel roomId={roomId} roomName={room ? roomTitle(room) : ''} /> : <RoomInfo roomId={roomId} />}
+          {panel === 'drive' ? (
+            <DrivePanel roomId={roomId} roomName={room ? roomTitle(room) : ''} />
+          ) : panel === 'shared' ? (
+            <RecentShared roomId={roomId} />
+          ) : (
+            <RoomInfo roomId={roomId} />
+          )}
         </aside>
       )}
       {toastText && (

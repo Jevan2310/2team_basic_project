@@ -9,6 +9,7 @@
     "db:migrate": "wrangler d1 migrations apply teamtalk --local",
     "db:migrate:remote": "wrangler d1 migrations apply teamtalk --remote",
     "seed:users": "node scripts/seed-users.mjs",
+    "seed:approvals": "node scripts/seed-approvals.mjs",
     "deploy": "npm --prefix ../client run build && wrangler deploy",
     "test": "node --test test/"
   },

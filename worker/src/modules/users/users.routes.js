@@ -12,10 +12,10 @@ router.use(requireAuth);
 // 프로필이 바뀌면 접속한 모두에게 → 다른 사람 화면의 이름·사진도 바로 바뀜
 const announce = (user) => getIo().emit('user:updated', publicProfile(user));
 
-// GET /api/users → { users: [{ id, nickname, department, role, avatarUrl }] }
+// GET /api/users → { users: [{ id, nickname, department, role, position, avatarUrl }] }
 router.get('/', async (c) => {
   const [rows] = await pool.query(
-    "SELECT id, nickname, department, role, avatar_url AS avatarUrl FROM users WHERE role <> 'bot' ORDER BY department IS NULL, department, nickname",
+    "SELECT id, nickname, department, role, position, avatar_url AS avatarUrl FROM users WHERE role <> 'bot' ORDER BY department IS NULL, department, nickname",
   );
   return c.json({ users: rows.map(publicProfile) });
 });

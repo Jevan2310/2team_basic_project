@@ -173,7 +173,7 @@ export default function MessageInput({ onSend, onTyping, disabled, onAttach, pla
           aria-label="메시지 입력"
         />
         <button type="button" className="msg-send" onClick={send} disabled={disabled || sending || !text.trim()} title="보내기 (Enter)" aria-label="보내기">
-          <Icon name="arrow-up" />
+          <Icon name="send" size={20} />
         </button>
       </div>
     </div>

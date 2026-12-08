@@ -20,6 +20,7 @@ import MonthPicker from '../calendar/MonthPicker.jsx';
 import { emitAck } from '../lib/socket.js';
 import CardComposer from './CardComposer.jsx';
 import { buildCard } from './cards.js';
+import { prepareCard } from './approvalApi.js';
 import { useDemo, todayKey, dateLabel, shiftDay, MEETING_ROOMS, EVENT_KINDS } from './demoData.js';
 
 // 업무 메뉴 화면 (초안, 시연): 공지 · 회의실 · 캘린더 · 주간보고 · 요청
@@ -50,7 +51,7 @@ export function PageHead({ icon, title, sub, children, proto = true }) {
 
 // 카드 만들기 창 + 저장 (시연 데이터) + 고른 방에 카드 보내기
 function useComposer(rooms, toast) {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const demo = useDemo();
   const [composer, setComposer] = useState(null); // { kind, initial }
   const element = composer && (
@@ -59,7 +60,10 @@ function useComposer(rooms, toast) {
       initial={composer.initial}
       rooms={rooms}
       onClose={() => setComposer(null)}
-      onSubmit={async (values, roomId) => {
+      onSubmit={async (input, roomId) => {
+        const prepared = await prepareCard(token, user, composer.kind, input); // 휴가: 먼저 결재 상신 → 카드에 문서번호
+        if (!prepared.ok) return prepared;
+        const values = prepared.values;
         if (roomId) {
           const result = await emitAck('message:send-card', { roomId, card: buildCard(composer.kind, values, user) });
           if (!result.ok) return result;

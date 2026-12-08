@@ -38,7 +38,7 @@ function ConfirmButtons({ confirm }) {
 // 파일을 붙인 탭에서만 올린다. 다른 탭·새로 고침 뒤에는 (이미 올렸거나 파일이 없으니) 안내만
 function UploadAction({ action }) {
   const [mine] = useState(() => hasFiles(action.attachKey));
-  return mine ? <UploadRun action={action} /> : <p className="bot-confirm-state">⬆ 올리기는 파일을 붙인 창에서 진행돼요.</p>;
+  return mine ? <UploadRun action={action} /> : <p className="bot-confirm-state">올리기는 파일을 붙인 창에서 진행돼요.</p>;
 }
 
 function UploadRun({ action }) {
@@ -54,7 +54,7 @@ function UploadRun({ action }) {
       alive = false;
     };
   }, [action.attachKey, action.folderId, token]);
-  if (!result) return <p className="bot-confirm-state">⬆ 올리는 중… {Math.round(progress * 100)}%</p>;
+  if (!result) return <p className="bot-confirm-state">올리는 중… {Math.round(progress * 100)}%</p>;
   if (result.error) return <p className="form-error">{result.error}</p>;
   return (
     <div className="bot-sources">

@@ -41,6 +41,11 @@ const DRAWN = {
   lock: <path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" />,
   // 조직도 (위 1칸 → 아래 2칸)
   org: <path d="M9.5 3h5v4h-5zM3 17h5v4H3zM16 17h5v4h-5zM12 7v5M5.5 17v-2.5a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1V17" />,
+  // 종이비행기 (보내기 버튼, 2026-12-08 결정 ch4 — 채팅 · 위젯 같은 모양)
+  send: <path d="M21 3 3 10.5l7 2.5 2.5 7zM10 13l5-5" />,
+  // ⋯ (더 보기 메뉴) · — (창 내리기)
+  more: <path d="M5.5 12h.01M12 12h.01M18.5 12h.01" strokeWidth="3" />,
+  minus: <path d="M6 12h12" />,
 };
 
 export default function Icon({ name, size = 24, className = '' }) {

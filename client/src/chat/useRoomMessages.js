@@ -55,6 +55,9 @@ export function useRoomMessages(id, { onGone }) {
   const [hasMore, setHasMore] = useState(cached?.hasMore ?? false);
   // 이 id 뒤로 온 메시지는 슬라이드 효과. 기억해 둔 화면은 이미 본 것이라 효과 없이
   const [newAfterId, setNewAfterId] = useState(cached ? (cached.messages.at(-1)?.id ?? 0) : null);
+  // 들어오기 전 내 책갈피 ("여기까지 읽었어요" 선, ch3). 서버 읽음 처리(message:read)는 방 정보를 받은 뒤라 이 값은 들어오기 전 것
+  // undefined = 아직 모름, null = 선 없음
+  const [readAtEntry, setReadAtEntry] = useState(undefined);
   // 보내는 중인 내 글 (서버 응답 전에 화면에 먼저 흐리게 보여 줌). 응답이 오면 진짜 메시지로 바뀜
   const [pending, setPending] = useState([]);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -105,6 +108,7 @@ export function useRoomMessages(id, { onGone }) {
         if (stale) roomCache.delete(id);
         setMessages((prev) => mergeMessages(history.messages, prev.filter((m) => m.id > lastLoaded && !cachedIds?.has(m.id))));
         setNewAfterId(lastLoaded);
+        setReadAtEntry(detail.members.find((m) => m.id === myIdRef.current)?.lastReadMessageId || null);
         setHasMore(history.hasMore);
 
         // 빈틈 메우기 (위 설명). 소켓 입장이 실패했으면 다시 연결될 때 onConnect 가 같은 일을 한다
@@ -448,6 +452,7 @@ export function useRoomMessages(id, { onGone }) {
     messages: shown,
     hasMore,
     newAfterId,
+    readAtEntry,
     loadingOlder,
     error,
     connected,

@@ -217,6 +217,44 @@
 - 채팅 `/공지`: 공지로 저장한 뒤 그 방에 업무 카드 (`fields` 의 `공지번호` → 카드의 "공지 열기 →")
 - 봇 도구 (`bot/tools/notices.js`): `list_notices`, `read_notice`(읽음 표시), `create_notice`·`remind_notice`(확인 카드)
 
+## 전자결재 API (`/api/approvals`, 모두 로그인 필요) — 시연 데이터 → 실제 저장 (DB `0007_approval.sql` — 문서·결재선·처리 이력·서명·전결 규칙 + `users.position`)
+
+받은 뒤 `cd worker && npm run db:migrate` 한 번 (안 하면 `users.position` 이 없어 로그인부터 오류). 시험 문서·직책은 `npm run seed:approvals` (서버 켠 채로, 로컬 DB 만).
+
+| 메서드 | 주소 | 보내는 값 | 받는 값 | 오류 |
+|---|---|---|---|---|
+| GET | `/api/approvals?box=` | — | `{ docs: [doc] }` 결재함. `box`: `todo`(내 차례, 기본) · `mine`(내 기안, 임시 빼고) · `draft`(임시·회수) · `progress` · `done`(승인) · `rejected` — 뒤 셋은 내가 볼 수 있는 문서 중. 목록에는 서명 이미지 대신 `signature: true` | — |
+| GET | `/api/approvals/counts` | — | `{ counts: { todo, mine, draft, progress, done, rejected } }` | — |
+| GET | `/api/approvals/rules` | — | `{ rules: [{ id, label, forms, maxAmount, department, position }] }` 전결 규칙 (`forms` 에 `"*"` = 모든 양식, `maxAmount`·`department` 가 `null` 이면 상관없음). 처음엔 "팀장 전결" 하나 | — |
+| GET | `/api/approvals/me/signature` | — | `{ image }` 내 서명 PNG data URL 또는 `null` | — |
+| PUT | `/api/approvals/me/signature` | `{ image }` `data:image/png;base64,…` (30만 자까지) | `{ image }` | 400 PNG 아님·너무 큼 |
+| DELETE | `/api/approvals/me/signature` | — | `{ image: null }` | — |
+| GET | `/api/approvals/:docNo` | — | `{ doc }` (처리 이력의 서명 이미지까지) | 404 없거나 못 봄 |
+| POST | `/api/approvals` | `{ form, title, values, line: [사람 id], submit?, roomId? }` `submit: true` 면 바로 상신, 아니면 임시 저장 | 201 `{ doc }` | 400 양식·제목·결재선 |
+| PATCH | `/api/approvals/:docNo` | `{ title, values, line, roomId? }` (결재선은 통째로 다시) | `{ doc }` | 400 진행 중·끝난 문서 / 404 기안자 아님 / 409 |
+| DELETE | `/api/approvals/:docNo` | — | `{ ok }` | 400 임시 문서만 / 404 |
+| POST | `/api/approvals/:docNo/submit` | `{ roomId? }` | `{ doc }` 상신 (임시) · 재상신 (반려·회수) → 1차부터 다시 | 400 이미 상신·결재자 없음 / 404 / 409 |
+| POST | `/api/approvals/:docNo/withdraw` | — | `{ doc }` 회수 (아직 아무도 처리 안 했을 때) | 400 결재 시작됨 / 404 |
+| POST | `/api/approvals/:docNo/approve` | `{ comment?, useSignature? }` | `{ doc }` 승인, 마지막 결재자면 최종 승인 | 400 서명 없음 / 403 내 차례 아님 / 409 |
+| POST | `/api/approvals/:docNo/delegate` | `{ comment, useSignature? }` 사유 필수 | `{ doc }` 전결 → 바로 승인, 뒤 결재자는 `skipped` | 400 사유 없음·마지막 결재자 / 403 차례 아님·규칙 없음 / 409 |
+| POST | `/api/approvals/:docNo/reject` | `{ comment }` 의견 필수 | `{ doc }` 반려 | 400 의견 없음 / 403 / 409 |
+
+- `doc` = `{ id: 문서번호(A-YYYYMMDD-001), form, title, drafter, drafterId, date, status, final, step, line: [기안자, 1차, 2차 …](이름), lineUsers: [{ id, name, dept, title }], skipped: [이름], values, roomId, updatedAt, history: [{ step, who, title, action, at, comment, signature?, rule? }], can: { edit, submit, remove, withdraw, approve, delegate, reject } }`
+  - `status`: `임시` → (상신) `진행` → `승인`(`final`: `최종 승인` | `전결`) / `반려` / `회수` → (재상신) `진행` …
+  - `step` 지금 차례 (1부터, 다 끝나면 결재선 수 + 1). `can` 은 서버가 판단한 **내가 지금 할 수 있는 것** → 화면은 버튼을 이것으로만 보여 줌
+  - `form` 은 양식 키 12개 (`vacation` · `purchase` · `expense` …, 화면 `approval.js` 의 `FORMS` 와 같음). `values` 는 양식 입력값 그대로 (JSON 2만 자까지)
+- **권한**
+  - 보기: 기안자 + 결재선 사람 (임시·회수 문서는 기안자만). 그 밖의 사람에게는 404
+  - 고치기·지우기·상신·회수: 기안자만
+  - 승인·반려·전결: 지금 차례인 사람만
+  - 전결: 내 직책·부서에 맞는 규칙이 있고 마지막 결재자가 아닐 때
+- **결재선**: 1~5명. 나 · 같은 사람 두 번 · 없는 사람은 안 됨. 넣은 당시의 이름·부서·직책으로 저장
+- **직책** `users.position`: `사원` | `팀장`, 비어 있으면 사원. 결재선 "내 팀장" 자동 채움과 전결에 씀. 고르는 화면은 아직 없음 (시험 계정은 seed 스크립트)
+- **동시에 눌러도 한 번만**: "아직 그 상태·그 차례일 때만" 바꾸고, 그사이 바뀌었으면 409 → 화면이 다시 불러옴
+- 휴가 신청이 끝까지 승인되면 기안자 캘린더에 종일 일정 (내 팀 공개, 초록)
+- 한도: 제목 100자, 의견 300자
+- 바뀌면 관련된 사람에게 소켓 `approval:changed` ([소켓 이벤트](소켓-이벤트.md))
+
 ## 구글 문서 파일 (`/api/drive`, 로그인 필요)
 드라이브 "새 파일"에서 구글 문서·시트·슬라이드를 만들고 편집기 탭에 구글 편집 화면을 띄워요. 구글 계정 연결(위 ②)이 필요하고, 서버에 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET` 이 없으면 503.
 
