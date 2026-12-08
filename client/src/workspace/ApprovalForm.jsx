@@ -4,6 +4,34 @@ import { useAuth } from '../auth/useAuth.js';
 import { FORM_CATEGORIES, FORMS, VACATION_TYPES, PAY_METHODS, formsOf, emptyForm, checkForm, autoTitle, purchaseTotal, vacationDays, won, sampleDoc } from './approval.js';
 import { usePeople, myLeader, personText } from './approvalApi.js';
 import { PdfPreview } from './PdfPreview.jsx';
+import { useDemo } from './demoData.js';
+
+// 연차 띠: 휴가 신청 문서를 보거나 휴가 신청서를 쓸 때만 보여 준다 (연차 수는 아직 시연 값)
+export function LeaveBand() {
+  const { state } = useDemo();
+  const { total, used } = state.leave;
+  return (
+    <div className="tt-leave ap-leave">
+      <div>
+        <strong>{total - used}일</strong>
+        <span>
+          남은 연차 {import.meta.env.DEV && <span className="tt-proto">시연</span>}
+        </span>
+      </div>
+      <div>
+        <strong>{used}일</strong>
+        <span>사용</span>
+      </div>
+      <div>
+        <strong>{total}일</strong>
+        <span>올해 연차</span>
+      </div>
+      <div className="tt-leave-bar">
+        <span style={{ width: `${Math.min(100, (used / total) * 100)}%` }} />
+      </div>
+    </div>
+  );
+}
 
 // 기안 작성 · 임시 / 반려 / 회수 문서 편집 창
 // doc: 고칠 문서 (없으면 새 기안), rooms: 상신하면서 카드를 보낼 수 있는 채널
@@ -135,6 +163,7 @@ export default function ApprovalForm({ doc, rooms, onSave, onClose, onSampleSave
 
         {form === 'vacation' && (
           <>
+            <LeaveBand />
             <label>
               휴가 종류
               <select value={values.type} onChange={set('type')}>
