@@ -6,7 +6,8 @@ import { useUnread } from '../notifications/useUnread.js';
 import { useDemo, todayKey, dateLabel, MEETING_ROOMS } from './demoData.js';
 import { useGoogleEvents } from '../google/googleCalendar.js';
 import { useMyEvents } from '../calendar/useCalendar.js';
-import { FORMS, todoFor } from './approval.js';
+import { FORMS } from './approval.js';
+import { useApprovalList } from './approvalApi.js';
 import { useNotices } from '../notices/noticeStore.js';
 
 const hh = (h) => `${String(h).padStart(2, '0')}:00`;
@@ -35,7 +36,7 @@ function useNow() {
 }
 
 // 메인 첫 화면 "오늘" (A안 · 2026-12-08 결정): 맨 위 "지금 할 일" → 얇은 숫자 줄 → 오늘 일정 | 대화 · 결재 · 공지
-// 안 읽은 대화 · 공지 · 캘린더는 실제, 결재 · 회의실은 업무 메뉴 시연 데이터
+// 안 읽은 대화 · 공지 · 캘린더 · 결재는 실제, 회의실은 업무 메뉴 시연 데이터
 export default function Home({ rooms }) {
   const { user } = useAuth();
   const { counts } = useUnread();
@@ -48,7 +49,7 @@ export default function Home({ rooms }) {
 
   const unreadRooms = rooms.filter((r) => counts[r.id] > 0).sort((a, b) => counts[b.id] - counts[a.id]);
   const unreadTotal = unreadRooms.reduce((n, r) => n + counts[r.id], 0);
-  const todo = todoFor(state);
+  const { docs: todo } = useApprovalList('todo'); // 내 결재 차례 (실제, 서버)
   const noticeStore = useNotices();
   const notices = noticeStore.notices.filter((n) => n.forMe && !n.read); // 확인 안 한 공지 (실제, 최근 100개 안)
   const noticeUnread = noticeStore.unread; // 숫자는 서버가 전체에서 센 값 (사이드바와 같음)
@@ -144,7 +145,7 @@ export default function Home({ rooms }) {
 
       <div className="tt-stats">
         <Stat n={unreadTotal} label="안 읽은 메시지" tone="blue" real />
-        <Stat n={todo.length} label="결재 대기" tone="rose" to="/w/approval" />
+        <Stat n={todo.length} label="결재 대기" tone="rose" to="/w/approval" real />
         <Stat n={noticeUnread} label="확인할 공지" tone="amber" to="/w/notice" real />
         <Stat n={today.length} label="오늘 일정" tone="green" to="/w/calendar" />
       </div>
@@ -198,7 +199,7 @@ export default function Home({ rooms }) {
 
           <section className="tt-card">
             <h2>
-              내 결재 차례 <Tag /> <Link to="/w/approval" className="tt-more-link">결재로 →</Link>
+              내 결재 차례 <Tag real /> <Link to="/w/approval" className="tt-more-link">결재로 →</Link>
             </h2>
             {todo.length === 0 ? (
               <p className="muted tt-empty">결재할 문서가 없어요</p>
@@ -235,7 +236,7 @@ export default function Home({ rooms }) {
             <Tag real /> 입력칸에 <strong>/</strong> → 휴가 신청 · 회의실 예약 · 주간보고 · 공지를 <strong>카드 메시지</strong>로 보내기
           </li>
           <li>
-            <Tag /> 업무 메뉴(결재 · 회의실 · 주간보고 · 요청)는 예시 데이터 — 새로고침하면 처음으로 (공지 · 캘린더는 실제)
+            <Tag /> 업무 메뉴(회의실 · 주간보고 · 요청)는 예시 데이터 — 새로고침하면 처음으로 (공지 · 캘린더 · 결재는 실제)
           </li>
           <li>
             <Tag real /> 왼쪽 아이콘 줄의 <strong>드라이브 · 편집기</strong>로 가면 폴더 관리·편집, 채팅은 오른쪽 아래 말풍선 버튼

@@ -9,7 +9,7 @@ import DepartmentList from './DepartmentList.jsx';
 import DirectList from './DirectList.jsx';
 import { STATUSES, useDemo } from './demoData.js';
 import { MENUS } from './menus.js';
-import { todoFor } from './approval.js';
+import { useApprovalCounts } from './approvalApi.js';
 import { cleanName } from '../chat/roomTitle.js';
 import { useNotices } from '../notices/noticeStore.js';
 
@@ -39,7 +39,8 @@ export default function Sidebar({ roomsApi, open, onClose }) {
   const botRoom = rooms.find((r) => r.type === 'bot');
 
   const { unread: noticeCount } = useNotices(); // 내가 대상인데 안 읽은 공지 (실제)
-  const badge = { approval: todoFor(demo.state).length };
+  const approvalCounts = useApprovalCounts();
+  const badge = { approval: approvalCounts.todo }; // 내 결재 대기 (실제, 서버)
 
   const onCreate = async (e) => {
     e.preventDefault();

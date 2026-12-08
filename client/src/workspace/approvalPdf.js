@@ -3,7 +3,7 @@
 // - window.print() 를 쓰지 않아서 인쇄 창을 막는 브라우저(Orca 내장 브라우저 등)에서도 파일로 저장된다
 // - 글자는 그림으로 들어가서 PDF 에서 복사·검색은 안 된다 (운영에서는 서버에서 글꼴을 넣어 만드는 방식 권장)
 // 출력 양식: 회사 헤더(로고·회사명) → 양식명·결재 상태 + 오른쪽 결재란 → 문서 정보 2행 표 → 본문 → 의견·처리 이력
-import { FORMS, SAMPLE_SIGNATURE, docFields, lineResults, personOf, purchaseTotal, statusLabel, won } from './approval.js';
+import { FORMS, SAMPLE_SIGNATURE, docFields, lineResults, personInfo, purchaseTotal, statusLabel, won } from './approval.js';
 
 // 회사 헤더 (데모용). 회사명·로고를 바꿀 때는 여기만 고친다
 export const COMPANY = {
@@ -112,12 +112,12 @@ function roundRect(ctx, x, y, w, h, r) {
 export async function renderPages(doc, { meName } = {}) {
   const sigImages = new Map();
   for (const h of doc.history) {
-    if (h.signature && !sigImages.has(h.signature)) sigImages.set(h.signature, await loadImage(h.signature));
+    if (typeof h.signature === 'string' && !sigImages.has(h.signature)) sigImages.set(h.signature, await loadImage(h.signature));
   }
   const form = FORMS[doc.form];
   const nameOf = (n) => (n === '나' && meName ? meName : n);
   const labelOf = (n) => {
-    const p = personOf(n);
+    const p = personInfo(doc, n);
     return p ? `${nameOf(n)} · ${p.team} ${p.title}` : nameOf(n);
   };
   const status = statusLabel(doc);
@@ -246,7 +246,7 @@ export async function renderPages(doc, { meName } = {}) {
     ctx.moveTo(x, by + 36);
     ctx.lineTo(x + BOX_W, by + 36);
     ctx.stroke();
-    const title = personOf(c.who)?.title ?? '';
+    const title = c.title ?? '';
     text(fitText(`${c.step}차${title ? ` · ${title}` : ''}`, BOX_W - 10, 17, true), x + BOX_W / 2, by + 9, 17, { bold: true, color: '#1f2937', align: 'center' });
     text(fitText(nameOf(c.who), BOX_W - 10, 21, true), x + BOX_W / 2, by + 46, 21, { bold: true, align: 'center' });
     const sx = x + 12;

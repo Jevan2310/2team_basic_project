@@ -589,21 +589,23 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
   .room-title-count { display: none; }
 }
 
-/* ── 전자결재 (시연, ApprovalPage · ApprovalForm) ── */
+/* ── 전자결재 (ApprovalPage · ApprovalForm, 서버 저장) ── */
 .ap-viewer { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .ap-viewer select { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 13px; background: var(--surface); color: var(--text); }
 .ap-badge { display: inline-block; vertical-align: middle; margin-left: 4px; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #eef0f3; color: #4b5563; }
 .ap-badge-진행 { background: #eef2ff; color: var(--primary); }
 .ap-badge-승인 { background: #dcfce7; color: #15803d; }
 .ap-badge-반려 { background: #fde8e8; color: #c81e1e; }
-.tt-status-임시 { color: var(--muted); }
+.tt-status-임시, .tt-status-회수 { color: var(--muted); }
+.ap-badge-회수 { background: #fef3c7; color: #b45309; }
 .tt-line li.rejected { background: #fef2f2; border-color: #fecaca; }
 .ap-sub { font-size: 14px; margin: 16px 0 6px; }
 .ap-history { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
 .ap-history li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; padding: 6px 10px; border-left: 3px solid var(--border); background: #fafbfc; border-radius: 0 8px 8px 0; }
 .ap-history li p { flex-basis: 100%; margin: 2px 0 0; white-space: pre-wrap; color: var(--text); }
 .ap-act { font-size: 11.5px; font-weight: 700; padding: 1px 6px; border-radius: 5px; background: #eef0f3; color: #4b5563; }
-.ap-act-상신 { background: #eef2ff; color: var(--primary); }
+.ap-act-상신, .ap-act-재상신 { background: #eef2ff; color: var(--primary); }
+.ap-act-회수 { background: #fef3c7; color: #b45309; }
 .ap-act-승인, .ap-act-최종승인 { background: #dcfce7; color: #15803d; }
 .ap-act-반려 { background: #fde8e8; color: #c81e1e; }
 .ap-reject-note { margin: 8px 0; padding: 10px 12px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; font-size: 14px; white-space: pre-wrap; }
@@ -739,4 +741,93 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
   .tt-app.side-hidden { grid-template-columns: 0px minmax(0, 1fr); }
   .tt-app .tt-sidebar { width: 240px; transition: transform var(--motion) var(--ease), opacity var(--motion) var(--ease), visibility 0s; }
   .tt-app.side-hidden .tt-sidebar { transform: translateX(-100%); opacity: 0; visibility: hidden; pointer-events: none; transition: transform var(--motion) var(--ease), opacity var(--motion) var(--ease), visibility 0s var(--motion); }
+}
+
+/* ── 전자결재 A안 + C안 모션 (2026-12-08) ── 상세는 누를 때마다 오른쪽에서 0.15초 (결재 화면만, 전역 --motion 은 그대로) */
+.ap-page { --ap-motion: .15s; }
+.ap-rows button { flex-direction: row !important; align-items: center !important; justify-content: space-between; gap: 10px !important; padding: 12px 14px !important; }
+.ap-row-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ap-row-kind { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.ap-row-title { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-rows .ap-badge { flex-shrink: 0; margin-left: 0; }
+.ap-detail { position: relative; animation: ap-slide-in var(--ap-motion) var(--ease) both; }
+@keyframes ap-slide-in { from { transform: translateX(28px); opacity: 0; } to { transform: none; opacity: 1; } }
+.ap-detail-top { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.ap-detail-kind { font-size: 12px; font-weight: 700; color: var(--muted); }
+.ap-close { margin-left: auto; width: 32px; height: 32px; padding: 0 !important; border: none !important; border-radius: 8px !important; background: transparent !important; color: var(--muted); font-size: 16px; cursor: pointer; }
+.ap-close:hover { background: var(--surface-2) !important; color: var(--text); }
+.ap-back { display: none; }
+.ap-summary { margin: 12px 0 4px; padding: 10px 14px; border-radius: 10px; background: var(--primary-soft); color: var(--text-2); font-size: 13.5px; }
+.ap-summary b { font-weight: 700; color: var(--primary); }   /* A안: 상태만 굵게 색, 나머지는 회색 */
+.ap-summary-승인 { background: #f0fdf4; }
+.ap-summary-승인 b { color: #15803d; }
+.ap-summary-반려 { background: #fef2f2; }
+.ap-summary-반려 b { color: #c81e1e; }
+.ap-summary-회수, .ap-summary-임시 { background: var(--surface-2); }
+.ap-summary-회수 b, .ap-summary-임시 b { color: var(--text); }
+/* 결재선 점 (A안): 점 사이를 선으로 잇고, 끝난 칸까지는 초록 선 */
+.ap-dots { list-style: none; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: 16px 0 6px; padding: 0; }
+.ap-dotcell { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding-top: 22px; text-align: center; font-size: 12.5px; }
+.ap-dotcell::before { content: ''; position: absolute; top: 7px; left: -50%; width: 100%; height: 2px; background: var(--border); }
+.ap-dotcell:first-child::before { display: none; }
+.ap-dotcell.done::before, .ap-dotcell.now::before, .ap-dotcell.rejected::before { background: #16a34a; }
+.ap-dot { position: absolute; top: 0; left: 50%; z-index: 1; box-sizing: border-box; width: 16px; height: 16px; margin-left: -8px; border: 2px solid var(--border-strong); border-radius: 50%; background: var(--surface); }
+.ap-dotcell.done .ap-dot { border-color: #16a34a; background: #16a34a; }
+.ap-dotcell.now .ap-dot { border-color: var(--primary); background: var(--primary); box-shadow: 0 0 0 4px #c7d2fe; }
+.ap-dotcell.rejected .ap-dot { border-color: #dc2626; background: #dc2626; }
+.ap-dotcell.skipped .ap-dot { border-style: dashed; }
+.ap-dotcell-who { color: var(--text-2); overflow-wrap: anywhere; }
+.ap-dotcell.now .ap-dotcell-who { color: var(--primary); font-weight: 700; }
+.ap-dotcell-result { color: var(--muted); font-size: 11.5px; }
+.ap-dotcell.now .ap-dotcell-result { color: var(--primary); font-weight: 700; }
+.ap-leave-line { margin: 2px 0 0; font-size: 13.5px; }   /* 휴가 신청 문서 제목 아래 "남은 연차 12일 / 15일" */
+.ap-leave-left { color: #15803d; }
+/* 아래 버튼 줄: 왼쪽 서명 안내, 오른쪽 전결 · 반려 · 승인 */
+.ap-bar { padding-top: 12px; border-top: 1px solid var(--border); }
+.ap-sig-note { display: inline-flex; align-items: center; gap: 6px; }
+.ap-sig-note .sig-img.small { height: 24px; }
+.ap-reject { color: #c81e1e !important; border-color: #fecaca !important; }
+.ap-reject:hover:not(:disabled) { background: #fef2f2 !important; }
+@media (prefers-reduced-motion: reduce) { .ap-detail { animation: none; } }
+/* 넓은 화면 (A안): 목록 · 상세가 화면 아래까지, 버튼 줄은 상세 맨 아래에 고정 (구분선 위). 고른 문서가 없으면 목록이 오른쪽 끝까지 */
+@media (min-width: 861px) {
+  .tt-page.ap-page { display: flex; flex-direction: column; padding-bottom: 20px; overflow: hidden; }
+  .ap-split { flex: 1; min-height: 0; align-items: stretch; }
+  .ap-split:not(.open) { grid-template-columns: minmax(0, 1fr); }
+  .ap-split.open { grid-template-columns: 340px minmax(0, 1fr); gap: 16px; }
+  .ap-rows { min-height: 0; overflow-y: auto; align-content: start; }
+  .ap-detail { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding-bottom: 0; }
+  .ap-detail > .ap-decide { display: contents; }
+  .ap-detail > .ap-decide > label { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--border); }
+  .ap-detail .ap-bar { position: sticky; bottom: 0; z-index: 2; margin: auto -20px 0; padding: 14px 20px; border-top: 1px solid var(--border); background: var(--surface); }
+  .ap-detail > :last-child:not(.ap-bar):not(.ap-decide) { margin-bottom: 18px; }
+}
+
+/* 좁은 화면: 목록 → 상세가 전체 화면으로 0.15초 밀려 들어옴 → ← 목록 (점검표 a10) */
+@media (max-width: 860px) {
+  .ap-split.open .ap-detail { position: fixed; inset: 0; z-index: 60; overflow-y: auto; margin: 0; padding: 14px 16px 0; border: none; border-radius: 0; animation-name: ap-cover-in; }
+  @keyframes ap-cover-in { from { transform: translateX(100%); } to { transform: none; } }
+  .ap-back { display: inline-flex; align-items: center; padding: 6px 10px !important; border: none !important; background: transparent !important; color: var(--text); font-weight: 700; cursor: pointer; }
+  .ap-close { display: none; }
+  .ap-detail-kind { margin-left: auto; }
+  .ap-dots { font-size: 11.5px; }
+  .ap-detail .ap-bar { position: sticky; bottom: 0; margin: 14px -16px 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); box-shadow: 0 -4px 12px rgb(0 0 0 / .06); }
+  .ap-detail .ap-bar .muted { flex-basis: 100%; }
+}
+/* .tt-page button 공통 모양이 .primary 보다 우선하던 것 → 결재 화면에서만 채운 버튼으로 (다른 화면은 그대로) */
+.ap-page button.primary:not(.tt-nav):not(.file-card-open) { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+.ap-page button.primary:not(.tt-nav):not(.file-card-open):hover:not(:disabled) { filter: brightness(1.08); }
+.ap-page .ap-sig-note button.link-button { padding: 0; border: none; background: none; color: var(--primary); font-size: inherit; }
+/* 출력 미리보기 창 버튼 (창은 .tt-page 밖이라 따로) */
+.ap-pdf-bar button { padding: 7px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.ap-pdf-bar button:hover:not(:disabled) { background: var(--surface-2); }
+.ap-pdf-bar button.primary { border-color: var(--primary); background: var(--primary); color: #fff; font-weight: 600; }
+.ap-pdf-bar button.primary:hover:not(:disabled) { background: var(--primary); filter: brightness(1.08); }
+.ap-pdf-bar button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 860px) {
+  /* 내용이 짧아도 버튼 줄은 화면 맨 아래에 */
+  .ap-split.open .ap-detail { display: flex; flex-direction: column; }
+  .ap-split.open .ap-detail > .ap-decide { display: flex; flex-direction: column; flex: 1; }
+  .ap-split.open .ap-detail .ap-bar { margin-top: auto; }
+  .ap-split.open .ap-detail > .ap-decide .ap-bar { margin-top: auto; }
 }
