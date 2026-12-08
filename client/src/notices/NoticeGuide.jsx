@@ -29,6 +29,17 @@ export default function NoticeGuide({ onClose }) {
           </ul>
         </section>
         <section>
+          <h3>일시 · 캘린더</h3>
+          <ul>
+            <li>
+              공지를 쓸 때 <strong>일시</strong>(날짜, 시각은 선택)를 넣으면 공지 대상자의 <strong>캘린더</strong>에 주황색 공지로 보여요. 누르면 이 공지가 열려요.
+            </li>
+            <li>
+              공지 화면의 <strong>Google 캘린더에 추가</strong>로 내 구글 캘린더에도 넣을 수 있어요 (구글 계정을 연결했으면 바로, 아니면 구글 화면에서 저장).
+            </li>
+          </ul>
+        </section>
+        <section>
           <h3>카드 크기 · 중요 표시</h3>
           <ul>
             <li>안 읽은 필독·고정 공지는 큰 카드, 안 읽은 공지는 보통 카드, 읽은 공지는 작은 카드로 보여요.</li>

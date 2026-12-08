@@ -2,17 +2,19 @@ import { pool, batch, queryIn } from '../../lib/db.js';
 import { getIo } from '../../realtime/io.js';
 import { findFile } from '../drive/drive.service.js';
 import { cleanNotice, badRequest, forbidden, notFound, REMIND_GAP_MIN } from './notices.rules.js';
+import { checkRange } from '../calendar/calendar.rules.js';
 
 // 공지 다루기. 화면(REST, notices.routes.js)과 봇 도구(bot/tools/notices.js)가 같은 함수를 쓴다.
 // 모든 함수는 "누가 하는지(user)"를 받는다 → 봇도 묻는 사람 권한을 넘지 못함
 //   listNotices(user, { q, offset, limit }) → { notices, total, unread, canWrite }  (검색·페이지)
+//   listNoticeEvents(user, from, to) → 캘린더에 띄울 일시 있는 공지 (내가 대상·내가 쓴 것)
 //   getNotice(user, id)            → notice (+ 고칠 수 있으면 readers: { read, unread })
 //   createNotice(user, input)      → notice     전체 공지는 관리자만, 부서 공지는 그 부서 사람 (관리자는 아무 부서)
 //   updateNotice(user, id, input)  → notice     쓴 사람·관리자만
 //   deleteNotice(user, id)         → true       쓴 사람·관리자만
 //   markRead(user, id)             → true       공지를 열면 화면이 부름
 //   remindUnread(user, id)         → { sent }   안 읽은 사람에게 다시 알림 (쓴 사람·관리자, 10분에 한 번)
-// notice = { id, scope, department, title, body, must, pinned, author: { id, nickname, department }, createdAt, updatedAt,
+// notice = { id, scope, department, title, body, must, pinned, eventDate, eventStart, eventEnd, author: { id, nickname, department }, createdAt, updatedAt,
 //            forMe(내가 대상인지), read(내가 읽었나), readCount, total, fileIds, canEdit }
 //
 // 보이는 범위: 전체 공지 = 모두, 부서 공지 = 그 부서 사람 + 쓴 사람 + 관리자
@@ -24,6 +26,7 @@ const PEOPLE = `role != 'bot'`; // 공지 대상에 봇 계정은 빼고
 
 const SELECT = `SELECT n.id, n.scope, n.department, n.title, n.body, n.must, n.pinned, n.author_id AS authorId,
   n.created_at AS createdAt, n.updated_at AS updatedAt, n.reminded_at AS remindedAt,
+  n.event_date AS eventDate, n.event_start AS eventStart, n.event_end AS eventEnd,
   a.nickname AS authorName, a.department AS authorDept
   FROM notices n LEFT JOIN users a ON a.id = n.author_id`;
 
@@ -65,6 +68,9 @@ async function decorate(user, rows) {
     body: n.body,
     must: Boolean(n.must),
     pinned: Boolean(n.pinned),
+    eventDate: n.eventDate ?? null,
+    eventStart: n.eventStart ?? null,
+    eventEnd: n.eventEnd ?? null,
     author: n.authorId ? { id: n.authorId, nickname: n.authorName, department: n.authorDept } : null,
     createdAt: n.createdAt,
     updatedAt: n.updatedAt,
@@ -191,6 +197,23 @@ export async function listNotices(user, { q = '', offset = 0, limit = 100 } = {}
   return { notices: await decorate(user, rows), total, unread, canWrite: await writeOptions(user) };
 }
 
+// 캘린더용: from~to 에 일시가 있는 공지 중 내가 대상이거나 내가 쓴 것 (관리자도 남의 부서 공지는 캘린더에 안 띄움)
+// → [{ id, title, scope, department, must, read, eventDate, eventStart, eventEnd }]
+export async function listNoticeEvents(user, from, to) {
+  checkRange(from, to);
+  if (user.role === 'bot') return [];
+  const [rows] = await pool.query(
+    `SELECT n.id, n.title, n.scope, n.department, n.must, n.event_date AS eventDate, n.event_start AS eventStart, n.event_end AS eventEnd,
+            EXISTS (SELECT 1 FROM notice_reads r WHERE r.notice_id = n.id AND r.user_id = ?) AS read
+       FROM notices n
+      WHERE n.event_date BETWEEN ? AND ?
+        AND (n.scope = 'all' OR (n.scope = 'department' AND n.department = ?) OR n.author_id = ?)
+      ORDER BY n.event_date, n.event_start, n.id LIMIT 500`,
+    [user.id, from, to, user.department ?? '', user.id],
+  );
+  return rows.map((r) => ({ ...r, must: Boolean(r.must), read: Boolean(r.read) }));
+}
+
 export async function getNotice(user, id) {
   const row = await visibleRow(user, id);
   const [notice] = await decorate(user, [row]);
@@ -215,15 +238,10 @@ export async function getNotice(user, id) {
 export async function createNotice(user, input) {
   const v = await checkTarget(user, cleanNotice(input));
   await checkFiles(user, v.fileIds);
-  const [r] = await pool.query('INSERT INTO notices (scope, department, title, body, must, pinned, author_id) VALUES (?, ?, ?, ?, ?, ?, ?)', [
-    v.scope,
-    v.department,
-    v.title,
-    v.body,
-    v.must ? 1 : 0,
-    v.pinned ? 1 : 0,
-    user.id,
-  ]);
+  const [r] = await pool.query(
+    'INSERT INTO notices (scope, department, title, body, must, pinned, author_id, event_date, event_start, event_end) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [v.scope, v.department, v.title, v.body, v.must ? 1 : 0, v.pinned ? 1 : 0, user.id, v.eventDate, v.eventStart, v.eventEnd],
+  );
   const id = r.insertId;
   // 첨부 + 쓴 사람은 읽은 것으로
   await batch([...fileRows(id, v.fileIds), ['INSERT OR IGNORE INTO notice_reads (notice_id, user_id) VALUES (?, ?)', [id, user.id]]]);
@@ -247,11 +265,14 @@ export async function updateNotice(user, id, input) {
     v.title !== before.title ||
     v.body !== before.body ||
     v.must !== Boolean(before.must) ||
+    v.eventDate !== (before.eventDate ?? null) ||
+    v.eventStart !== (before.eventStart ?? null) ||
+    v.eventEnd !== (before.eventEnd ?? null) ||
     v.fileIds.join(',') !== kept.map((k) => k.id).join(',');
   await batch([
     [
-      `UPDATE notices SET scope = ?, department = ?, title = ?, body = ?, must = ?, pinned = ?${edited ? `, updated_at = datetime('now', '+9 hours')` : ''} WHERE id = ?`,
-      [v.scope, v.department, v.title, v.body, v.must ? 1 : 0, v.pinned ? 1 : 0, id],
+      `UPDATE notices SET scope = ?, department = ?, title = ?, body = ?, must = ?, pinned = ?, event_date = ?, event_start = ?, event_end = ?${edited ? `, updated_at = datetime('now', '+9 hours')` : ''} WHERE id = ?`,
+      [v.scope, v.department, v.title, v.body, v.must ? 1 : 0, v.pinned ? 1 : 0, v.eventDate, v.eventStart, v.eventEnd, id],
     ],
     ['DELETE FROM notice_files WHERE notice_id = ?', [id]],
     ...fileRows(id, v.fileIds),

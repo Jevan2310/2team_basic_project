@@ -10,7 +10,9 @@ import NoticeGuide from './NoticeGuide.jsx';
 import Icon from '../calendar/Icon.jsx';
 import UpcomingPager from '../calendar/UpcomingPager.jsx';
 import { Glyph } from '../components/drive/DriveIcon.jsx';
-import { useNotices, noticeApi, bodyOf, scopeLabel, cardSize, isNew } from './noticeStore.js';
+import { useNotices, noticeApi, bodyOf, scopeLabel, cardSize, isNew, whenLabel, googleEventOf } from './noticeStore.js';
+import RailIcon from '../components/common/Icon.jsx';
+import { useGoogleStatus, addGoogleEvent, googleTemplateUrl } from '../google/googleCalendar.js';
 import './notices.css';
 
 // 공지 (실제 저장) — 전체 공지(관리자) · 부서 공지(그 부서 사람). 필독·고정·첨부·읽음 확인·다시 알리기·★ 중요 표시(나만)
@@ -284,6 +286,7 @@ function NoticeCard({ n, size, onOpen, onStar }) {
           <small className="nt-scope">{scopeLabel(n)}</small>
         </span>
         <strong className="nt-card-title">{n.title}</strong>
+        {n.eventDate && size !== 'small' && <span className="nt-card-when">{whenLabel(n)}</span>}
         {size !== 'small' && <span className="nt-card-body">{n.body || '(내용 없음)'}</span>}
         <span className="nt-card-foot">
           <span className="muted">
@@ -311,6 +314,44 @@ function StarButton({ on, onClick, label }) {
       <span aria-hidden="true">{on ? '★' : '☆'}</span>
       {label && <span>{label}</span>}
     </button>
+  );
+}
+
+// 일시 있는 공지 → 내 Google 캘린더에 추가. 구글 계정 연결(쓰기 가능)이면 바로 넣고,
+// 아니면(주소 연결·연결 안 함) 내용이 채워진 구글 캘린더 화면을 새 탭으로 (저장은 본인이 누름)
+function GoogleAdd({ n, token, toast }) {
+  const google = useGoogleStatus();
+  const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState(false);
+  const g = googleEventOf(n);
+  if (!g) return null;
+  if (google?.canAdd) {
+    return (
+      <button
+        type="button"
+        className="nt-gcal"
+        disabled={busy || added}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await addGoogleEvent(token, g);
+            setAdded(true);
+            toast('내 Google 캘린더에 넣었어요.');
+          } catch (err) {
+            toast(`Google 캘린더에 넣지 못했어요: ${err.message}`);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {added ? '✓ Google 캘린더에 넣음' : busy ? '넣는 중…' : 'Google 캘린더에 추가'}
+      </button>
+    );
+  }
+  return (
+    <a className="nt-gcal" href={googleTemplateUrl(g)} target="_blank" rel="noreferrer" title="Google 캘린더가 새 탭에서 열려요. 저장을 누르면 추가돼요">
+      Google 캘린더에 추가 ↗
+    </a>
   );
 }
 
@@ -386,6 +427,18 @@ function NoticeDetail({ n, token, toast, onEdit, onDeleted }) {
         {n.author ? `${n.author.nickname}${n.author.department ? ` · ${n.author.department}` : ''}` : '(나간 사람)'} · {dateLabel(day(n.createdAt))} {n.createdAt.slice(11, 16)}
         {n.updatedAt !== n.createdAt && ' · 수정됨'}
       </p>
+      {n.eventDate && (
+        <div className="nt-when-box">
+          <span className="nt-when-icon" aria-hidden="true">
+            <RailIcon name="calendar" />
+          </span>
+          <span className="nt-when-text">
+            <strong>{whenLabel(n)}</strong>
+            <small className="muted">{n.forMe || n.canEdit ? '캘린더에 공지로 표시돼요' : '대상자 캘린더에 표시돼요'}</small>
+          </span>
+          <GoogleAdd n={n} token={token} toast={toast} />
+        </div>
+      )}
       {n.body ? <div className="nt-article-body">{n.body}</div> : <p className="muted nt-article-body">(내용 없음)</p>}
 
       {n.fileIds.length > 0 && (

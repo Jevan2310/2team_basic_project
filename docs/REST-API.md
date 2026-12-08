@@ -192,13 +192,14 @@
 - 화면: 캘린더에서 날짜 칸을 누르면 그날 창(그날 일정 · 추가), 내 일정을 누르면 수정 창(삭제는 한 번 더 확인). 남의 공유 일정은 "이름 · 제목"으로 연하게. 홈 "오늘 일정"에도 보임. 새 일정 창에서 "내 Google 캘린더에도 추가" (구글 계정 연결이면 바로, 주소 연결이면 저장 뒤 추가 링크)
 - **AI 봇에서 쓰기**: 실제 처리는 `modules/calendar/calendar.service.js` 의 `listEvents / getEvent / createEvent / updateEvent / deleteEvent(userId, …)`. REST 와 같은 함수라 봇 도구(tool)로 그대로 연결하면 돼요. `userId` 는 **질문한 사람**으로 넘겨서 봇도 그 사람이 볼 수 있는 일정만 보고 그 사람 일정만 고치게 하고, 수정·삭제는 봇이 바로 하지 말고 "확인 카드 → 사람이 누르면 실행"으로
 
-## 공지 API (`/api/notices`, 모두 로그인 필요) — 시연 데이터 → 실제 저장 (DB `0006_notices.sql`, ★ 중요 표시 `0007_notice_stars.sql`)
+## 공지 API (`/api/notices`, 모두 로그인 필요) — 시연 데이터 → 실제 저장 (DB `0006_notices.sql` — 공지·읽음·첨부·★ 중요 표시, id 는 AUTOINCREMENT 라 지운 번호를 다시 쓰지 않음)
 
 | 메서드 | 주소 | 보내는 값 | 받는 값 | 오류 |
 |---|---|---|---|---|
 | GET | `/api/notices?q=&offset=&limit=` | — | `{ notices: [notice], total, unread, canWrite: { all, departments } }` 고정 먼저 최신순, **내가 볼 수 있는 것만**. `q`: 제목·내용·쓴 사람 이름 검색(띄어 쓴 단어 모두 포함), `limit` 1~100(기본 100), `total` 조건에 맞는 전체 수, `unread` 내가 대상인데 안 읽은 전체 수(검색과 무관) | — |
+| GET | `/api/notices/events?from=&to=` | — | `{ events: [{ id, title, scope, department, must, read, eventDate, eventStart, eventEnd }] }` 캘린더용: 그 기간에 **일시가 있는** 공지 중 내가 대상이거나 내가 쓴 것 (관리자도 남의 부서 공지는 빼고), 62일까지 | 400 범위 |
 | GET | `/api/notices/:id` | — | `{ notice }` — 쓴 사람·관리자면 `readers: { read: [{ id, nickname, department, readAt }], unread: [{ id, nickname, department }] }` 도 | 404 없거나 못 봄 |
-| POST | `/api/notices` | `{ scope: 'all'\|'department', department?, title, body, must, pinned, fileIds }` | 201 `{ notice }` | 400 값 / 403 권한 |
+| POST | `/api/notices` | `{ scope: 'all'\|'department', department?, title, body, must, pinned, fileIds, eventDate?, eventStart?, eventEnd? }` 일시(선택): `YYYY-MM-DD`, 시작 없으면 종일, 끝은 시작보다 뒤 | 201 `{ notice }` | 400 값 / 403 권한 |
 | PATCH | `/api/notices/:id` | 위와 같음 (전체를 다시 보냄) | `{ notice }` | 403 쓴 사람·관리자 아님 |
 | DELETE | `/api/notices/:id` | — | `{ ok }` (읽음·첨부 기록도 같이 지움, 드라이브 파일은 그대로) | 403 |
 | POST | `/api/notices/:id/read` | — | `{ ok }` 공지를 열면 화면이 부름 | 404 |

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import GoogleConnect from '../google/GoogleConnect.jsx';
 import { useGoogleEvents, CONNECT_RESULT } from '../google/googleCalendar.js';
@@ -10,6 +10,7 @@ import KindFilter from '../calendar/KindFilter.jsx';
 import EventDetail from '../calendar/EventDetail.jsx';
 import Icon from '../calendar/Icon.jsx';
 import { useMyEvents, spreadByDay } from '../calendar/useCalendar.js';
+import { useNoticeEvents } from '../notices/noticeStore.js';
 import { colorHex, visibilityLabel, sharedLabel } from '../calendar/calendarOptions.js';
 import UpcomingPager from '../calendar/UpcomingPager.jsx';
 import When from '../calendar/When.jsx';
@@ -170,7 +171,17 @@ function Row({ room, date, bookings, past, onPick }) {
 
 // ── 캘린더 (월) ──
 // 내 일정은 서버에 저장(실제, 나만·부서·전체 공개), Google 일정은 연결하면 실제 내 구글 캘린더에서,
-// 회의실 예약·휴가·공지는 아직 시연 데이터
+// 공지는 일시가 있는 실제 공지 (내가 대상·내가 쓴 것, 누르면 공지 화면), 회의실 예약·휴가는 아직 시연 데이터
+const toNoticeItem = (n) => ({
+  id: `n${n.id}`,
+  date: n.eventDate,
+  time: n.eventStart ?? '종일',
+  end: n.eventEnd,
+  title: `${n.must ? '[필독] ' : ''}${n.title}`,
+  kind: 'notice',
+  to: `/w/notice?id=${n.id}`,
+  notice: n,
+});
 const toGoogleItem = (e) => ({ id: `g${e.id}`, date: e.date, time: e.time, end: e.end, title: e.title, kind: 'google', link: e.link, location: e.location });
 // 캘린더 일정: 내 것(mine, 누르면 수정) / 남이 부서·전체에 공개한 것(shared, 보기만, 이름 표시)
 const toMineItem = (e) => ({
@@ -228,7 +239,9 @@ export function CalendarPage({ toast }) {
   const soon = useGoogleEvents(t, soonTo);
   const mineMonth = useMyEvents(monthFrom, monthTo);
   const mineSoon = useMyEvents(t, soonTo);
-  const loadError = month.error ? `Google 일정: ${month.error}` : (mineMonth.error ?? soon.error);
+  const noticeMonth = useNoticeEvents(monthFrom, monthTo);
+  const noticeSoon = useNoticeEvents(t, soonTo);
+  const loadError = month.error ? `Google 일정: ${month.error}` : (mineMonth.error ?? soon.error ?? (noticeMonth.error && `공지 일정: ${noticeMonth.error}`));
   const holidays = useHolidays();
   const [hidden, setHidden] = useState(readHidden);
   const shown = (e) => !hidden.has(e.kind);
@@ -259,6 +272,7 @@ export function CalendarPage({ toast }) {
   );
   const all = [
     ...spreadByDay(mineMonth.events, monthFrom, monthTo).map(toMineItem),
+    ...noticeMonth.events.map(toNoticeItem),
     ...demoItems,
     ...month.events.map(toGoogleItem),
     ...holidayItems.filter((e) => e.date >= monthFrom && e.date <= monthTo),
@@ -274,6 +288,7 @@ export function CalendarPage({ toast }) {
     ...spreadByDay(mineSoon.events, t, soonTo)
       .filter((e) => e.day === e.date || e.day === t) // 여러 날 일정은 시작하는 날(이미 시작했으면 오늘)에만
       .map(toMineItem),
+    ...noticeSoon.events.map(toNoticeItem),
     // 여러 날 휴가는 시작하는 날(이미 시작했으면 오늘)에만 한 번
     ...demoItems.filter((e) => e.date >= t && e.date <= soonTo && (e.first !== false || e.date === t)),
     ...soon.events.map(toGoogleItem),
@@ -416,6 +431,10 @@ export function CalendarPage({ toast }) {
                     <button type="button" className="tt-dv-row" onClick={(ev) => openEvent(e, ev)}>
                       {body}
                     </button>
+                  ) : e.to ? (
+                    <Link className="tt-dv-row" to={e.to}>
+                      {body}
+                    </Link>
                   ) : e.link ? (
                     <a className="tt-dv-row" href={e.link} target="_blank" rel="noreferrer">
                       {body}
@@ -477,14 +496,15 @@ function shareSummary(ev) {
   return visibilityLabel('private');
 }
 
-// 그날 창의 오른쪽 작은 글씨: 내 일정(공개 범위) / 공유한 사람 / 구글 / 시연
+// 그날 창의 오른쪽 작은 글씨: 내 일정(공개 범위) / 공유한 사람 / 공지(대상·안 읽음) / 구글 / 시연
 function dayLabel(e) {
   if (e.kind === 'mine') return shareSummary(e.event);
   if (e.kind === 'shared') return `${sharedLabel(e.event.visibility)}${e.event.owner.department ? ` · ${e.event.owner.department}` : ''}`;
+  if (e.kind === 'notice') return `공지 · ${e.notice.scope === 'all' ? '전체' : e.notice.department}${e.notice.read ? '' : ' · 안 읽음'}`;
   return `${EVENT_KINDS[e.kind].label}${e.kind === 'google' || e.kind === 'holiday' ? '' : ' (시연)'}`;
 }
 
-// 달력 칸 안의 일정 한 줄. 내 일정은 누르면 수정 창, 구글 일정은 구글 캘린더에서 열림
+// 달력 칸 안의 일정 한 줄. 내 일정은 누르면 수정 창, 공지는 공지 화면, 구글 일정은 구글 캘린더에서 열림
 function EventChip({ e, className, onOpen }) {
   const style = { '--c': itemColor(e) };
   const title = `${e.time} ${e.title}`;
@@ -498,6 +518,13 @@ function EventChip({ e, className, onOpen }) {
           </span>
         )}
       </button>
+    );
+  }
+  if (e.to) {
+    return (
+      <Link className={`${className} ${e.kind}`} style={style} title={`${title} (눌러서 공지 보기)`} to={e.to} onClick={(ev) => ev.stopPropagation()}>
+        {e.time !== '종일' && <b>{e.time}</b>} {e.title}
+      </Link>
     );
   }
   if (e.link) {

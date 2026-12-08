@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import Dialog from '../components/common/Dialog.jsx';
 import { useAuth } from '../auth/useAuth.js';
 import Icon from './Icon.jsx';
@@ -9,7 +10,7 @@ import { dayTitle } from './dates.js';
 // 날짜 칸을 누르면 뜨는 그날 창 (네이버 캘린더처럼)
 //   [시간: 오전 10:00 / 끝 시각 흐리게 | 색 세로 막대 | 제목 + 흐린 설명]
 // 내 일정은 줄 오른쪽 흐린 연필·휴지통, 남이 공유한 일정은 눌러서 보기
-// items: [{ id, time, end, title, color, label, kind, mine, event, link }]
+// items: [{ id, time, end, title, color, label, kind, mine, event, link, to }]  to: 앱 안 주소 (공지 → 공지 화면)
 export default function DayDialog({ date, items, onAdd, onEdit, onView, onClose, toast }) {
   const { token } = useAuth();
   const [confirmId, setConfirmId] = useState(null); // 삭제 확인 중인 일정 id
@@ -58,6 +59,10 @@ export default function DayDialog({ date, items, onAdd, onEdit, onView, onClose,
                     <button type="button" className="tt-dv-row" onClick={() => open(e)}>
                       {body}
                     </button>
+                  ) : e.to ? (
+                    <Link className="tt-dv-row" to={e.to} onClick={onClose}>
+                      {body}
+                    </Link>
                   ) : e.link ? (
                     <a className="tt-dv-row" href={e.link} target="_blank" rel="noreferrer">
                       {body}

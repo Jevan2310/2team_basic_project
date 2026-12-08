@@ -1,4 +1,5 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { dayTitle } from '../calendar/dates.js';
 import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
 import { useAuth } from '../auth/useAuth.js';
@@ -93,6 +94,9 @@ export const bodyOf = (n, patch = {}) => ({
   must: n.must,
   pinned: n.pinned,
   fileIds: n.fileIds,
+  eventDate: n.eventDate,
+  eventStart: n.eventStart,
+  eventEnd: n.eventEnd,
   ...patch,
 });
 
@@ -109,6 +113,51 @@ const NEW_DAYS = 3;
 // 올린 지 3일이 안 된 공지 (created_at 은 한국 시각 'YYYY-MM-DD HH:MM:SS')
 export const isNew = (n, now = Date.now()) => now - Date.parse(`${n.createdAt.replace(' ', 'T')}+09:00`) < NEW_DAYS * 86400000;
 
+// 공지 일시 글자: "12. 10. 목 15:00~16:30" / "12. 30. 수 종일" (일시 없으면 '')
+export const whenLabel = (n) => {
+  if (!n?.eventDate) return '';
+  const time = n.eventStart ? `${n.eventStart}${n.eventEnd ? `~${n.eventEnd}` : ''}` : '종일';
+  return `${dayTitle(n.eventDate)} ${time}`;
+};
+
+// Google 캘린더에 넣을 값 (일시 있는 공지). 끝 시각이 없으면 1시간짜리로
+export function googleEventOf(n) {
+  if (!n?.eventDate) return null;
+  const plusHour = (t) => `${String(Math.min(Number(t.slice(0, 2)) + 1, 23)).padStart(2, '0')}:${t.slice(3)}`;
+  const description = [`[${scopeLabel(n)} 공지]`, n.body].filter(Boolean).join('\n');
+  if (!n.eventStart) return { title: n.title, date: n.eventDate, endDate: n.eventDate, allDay: true, description };
+  return { title: n.title, date: n.eventDate, allDay: false, start: n.eventStart, end: n.eventEnd ?? plusHour(n.eventStart), description };
+}
+
+// 캘린더용: from~to 에 일시가 있는 공지 (내가 대상·내가 쓴 것). 공지가 바뀌면(실시간) 다시 받음
+//   → { events: [{ id, title, scope, department, must, read, eventDate, eventStart, eventEnd }], error }
+export function useNoticeEvents(from, to) {
+  const { token: t } = useAuth();
+  const [ver, setVer] = useState(0);
+  const [result, setResult] = useState({ key: '', events: [], error: null });
+  const key = `${from}~${to}`;
+  useEffect(() => {
+    const bump = () => setVer((v) => v + 1);
+    socket.on('notice:changed', bump);
+    socket.on('connect', bump);
+    return () => {
+      socket.off('notice:changed', bump);
+      socket.off('connect', bump);
+    };
+  }, []);
+  useEffect(() => {
+    if (!t) return undefined;
+    let alive = true;
+    api(`/notices/events?from=${from}&to=${to}`, { token: t })
+      .then((d) => alive && setResult({ key, events: d.events, error: null }))
+      .catch((err) => alive && setResult({ key, events: [], error: err.message }));
+    return () => {
+      alive = false;
+    };
+  }, [t, from, to, key, ver]);
+  return result.key === key ? result : { events: [], error: null };
+}
+
 export const scopeLabel = (n) => (n.scope === 'all' ? '전체' : n.department);
 export const NOTICE_LIMITS = { title: 80, body: 2000, files: 5 };
 
@@ -120,6 +169,7 @@ export function noticeCard(n, me) {
     fields: [
       [NOTICE_FIELD, String(n.id)],
       ['대상', scopeLabel(n)],
+      ...(n.eventDate ? [['일시', whenLabel(n)]] : []),
       ['작성', me.nickname],
     ],
     note: n.body.length > 140 ? `${n.body.slice(0, 140)}…` : n.body,

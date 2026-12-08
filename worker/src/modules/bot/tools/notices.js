@@ -9,6 +9,7 @@ const brief = (n) => ({
   scope: scopeText(n),
   must: n.must,
   pinned: n.pinned,
+  when: n.eventDate ? `${n.eventDate}${n.eventStart ? ` ${n.eventStart}${n.eventEnd ? `~${n.eventEnd}` : ''}` : ' 종일'}` : null,
   read: n.read,
   starred: n.starred,
   forMe: n.forMe,
@@ -57,6 +58,9 @@ const NOTICE_FIELDS = {
   must: { type: 'boolean', description: '필독이면 true' },
   pinned: { type: 'boolean', description: '맨 위에 고정이면 true' },
   fileIds: { type: 'array', items: { type: 'integer' }, description: '첨부할 드라이브 파일 id (search_files 로 찾은 것, 5개까지)' },
+  eventDate: { type: 'string', description: '일시 날짜 YYYY-MM-DD (교육·행사처럼 날짜가 있는 공지면. 넣으면 대상자 캘린더에 보임)' },
+  eventStart: { type: 'string', description: '시작 시각 HH:MM (없으면 종일)' },
+  eventEnd: { type: 'string', description: '끝 시각 HH:MM (선택)' },
 };
 
 registerTool({
@@ -75,6 +79,7 @@ registerTool({
         ...(a.pinned ? ['맨 위 고정'] : []),
         ...(a.body ? [`내용: ${a.body.length > 120 ? `${a.body.slice(0, 120)}…` : a.body}`] : []),
         ...(a.fileIds?.length ? [`첨부 ${a.fileIds.length}개`] : []),
+        ...(a.eventDate ? [`일시: ${a.eventDate}${a.eventStart ? ` ${a.eventStart}${a.eventEnd ? `~${a.eventEnd}` : ''}` : ' 종일'} (캘린더에 보임)`] : []),
       ],
     };
   },
@@ -87,6 +92,9 @@ registerTool({
       must: Boolean(a.must),
       pinned: Boolean(a.pinned),
       fileIds: a.fileIds ?? [],
+      eventDate: a.eventDate || null,
+      eventStart: a.eventStart || null,
+      eventEnd: a.eventEnd || null,
     });
     return { text: `📢 공지를 올렸어요: ${notice.title} (${scopeText(notice)}) — 공지 메뉴에서 볼 수 있어요.` };
   },

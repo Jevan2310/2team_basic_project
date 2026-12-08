@@ -37,7 +37,7 @@ export const EVENT_KINDS = {
   mine: { label: '내 일정', color: '#3e63dd' }, // 실제 저장 (일정마다 색은 사용자가 고름)
   shared: { label: '공유 일정', color: '#64748b' }, // 남이 부서·전체에 공개한 일정 (실제, 보기만)
   meeting: { label: '회의', color: '#3b6fd8' },
-  notice: { label: '공지', color: '#d97706' },
+  notice: { label: '공지', color: '#d97706' }, // 일시가 있는 실제 공지 (누르면 공지 화면)
   vacation: { label: '휴가', color: '#16a34a' },
   personal: { label: '개인', color: '#9333ea' },
   google: { label: 'Google', color: '#0891b2' }, // 연결한 내 구글 캘린더 (실제)
@@ -69,7 +69,6 @@ export function initialDemo() {
     ],
     events: [
       { id: 1, date: shiftDay(t, 1), time: '11:00', title: '협력사 화상 미팅 (화상회의실)', kind: 'meeting' },
-      { id: 2, date: shiftDay(t, 1), time: '15:00', title: '전사 정보보안 교육', kind: 'notice' },
       { id: 3, date: shiftDay(t, 5), time: '종일', title: '한지호 연차', kind: 'vacation' },
       { id: 4, date: shiftDay(t, 8), time: '19:00', title: '팀 송년회', kind: 'personal' },
     ],

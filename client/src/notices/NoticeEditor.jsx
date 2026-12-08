@@ -29,6 +29,11 @@ export default function NoticeEditor({ notice, rooms, defaultRoomId = '', onClos
   const [must, setMust] = useState(notice?.must ?? false);
   const [pinned, setPinned] = useState(notice?.pinned ?? false);
   const [fileIds, setFileIds] = useState(notice?.fileIds ?? []);
+  // 일시 (선택): 날짜를 넣으면 대상자의 캘린더에 "공지"로 보임
+  const [eventDate, setEventDate] = useState(notice?.eventDate ?? '');
+  const [allDay, setAllDay] = useState(notice?.eventDate ? !notice.eventStart : false);
+  const [eventStart, setEventStart] = useState(notice?.eventStart ?? '09:00');
+  const [eventEnd, setEventEnd] = useState(notice?.eventEnd ?? '');
   const [roomId, setRoomId] = useState(String(defaultRoomId ?? ''));
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -40,6 +45,9 @@ export default function NoticeEditor({ notice, rooms, defaultRoomId = '', onClos
     if (saved) return onClose(); // 이미 올렸음 (카드만 실패) → 다시 올리지 않고 닫기
     if (!target) return setError('공지를 쓸 수 있는 대상이 없어요. 프로필에서 부서를 정해 주세요.');
     if (!title.trim()) return setError('공지 제목을 적어 주세요.');
+    const timed = Boolean(eventDate) && !allDay;
+    if (timed && !eventStart) return setError('시작 시각을 넣거나 종일을 골라 주세요.');
+    if (timed && eventEnd && eventEnd <= eventStart) return setError('끝 시각은 시작 시각보다 뒤여야 해요.');
     setBusy(true);
     setError('');
     const payload = {
@@ -50,6 +58,9 @@ export default function NoticeEditor({ notice, rooms, defaultRoomId = '', onClos
       must,
       pinned,
       fileIds,
+      eventDate: eventDate || null,
+      eventStart: timed ? eventStart : null,
+      eventEnd: timed && eventEnd ? eventEnd : null,
     };
     try {
       const saved = notice ? await noticeApi.update(token, notice.id, payload) : await noticeApi.create(token, payload);
@@ -100,6 +111,30 @@ export default function NoticeEditor({ notice, rooms, defaultRoomId = '', onClos
           </span>
           <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={NOTICE_LIMITS.body} rows={8} placeholder="일시·장소·대상처럼 꼭 알아야 할 것을 적어 주세요" />
         </label>
+
+        <div className="nt-field" title="날짜를 넣으면 공지 대상자의 캘린더에 보여요">
+          <span>일시 <small>선택</small></span>
+          <div className="nt-when">
+            <input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} aria-label="일시 날짜" />
+            {eventDate && (
+              <>
+                <label className="nt-when-allday">
+                  <input type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} /> 종일
+                </label>
+                {!allDay && (
+                  <span className="nt-when-times">
+                    <input type="time" value={eventStart} onChange={(e) => setEventStart(e.target.value)} aria-label="시작 시각" />
+                    <span aria-hidden="true">~</span>
+                    <input type="time" value={eventEnd} onChange={(e) => setEventEnd(e.target.value)} aria-label="끝 시각 (선택)" />
+                  </span>
+                )}
+                <button type="button" className="nt-when-clear" onClick={() => setEventDate('')}>
+                  일시 빼기
+                </button>
+              </>
+            )}
+          </div>
+        </div>
 
         <div className="nt-options">
           <label className="nt-check" title="누가 아직 안 읽었는지 보고, 다시 알릴 수 있어요">
