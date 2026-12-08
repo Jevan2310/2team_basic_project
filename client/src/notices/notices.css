@@ -114,22 +114,25 @@ body .tt-page.nt-page .nt-pager button:not(:disabled):hover { background: color-
 }
 
 /* 공지 보기 — 게시판이 오른쪽으로 밀려 '공지 목록'이 되고, 왼쪽에 공지가 크게 */
-.tt-page.nt-page.reading { max-width: 1180px; }
+.tt-page.nt-page.reading { max-width: 1180px; container: nt-reading / inline-size; }
 body .tt-page.nt-page button.nt-back { align-self: flex-start; height: 32px; margin-bottom: 12px; padding: 0 10px; border: none; border-radius: 8px; background: none; font-size: 13.5px; font-weight: 600; color: var(--muted); }
 body .tt-page.nt-page button.nt-back:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); color: var(--primary); }
 .nt-reader { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
 .nt-reader-main { min-width: 0; container-type: inline-size; animation: nt-push-main 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .nt-reader .nt-article { max-width: none; margin: 0; animation: nt-swap 0.2s ease-out; }
-.nt-side { position: sticky; top: 16px; display: flex; flex-direction: column; max-height: calc(100vh - 110px); border: 1px solid var(--border); border-radius: 18px; background: var(--surface); animation: nt-push-side 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.nt-side { position: sticky; top: 16px; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); animation: nt-push-side 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .nt-side-head { display: flex; align-items: baseline; justify-content: space-between; padding: 14px 16px 10px; border-bottom: 1px solid var(--border); font-size: 14px; }
-.nt-side-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; margin: 0; padding: 6px; }
-body .tt-page.nt-page .nt-side-list button { display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; padding: 10px 12px; border: none; border-left: 3px solid transparent; border-radius: 10px; background: none; text-align: left; color: var(--text); }
-body .tt-page.nt-page .nt-side-list button:hover { background: color-mix(in srgb, var(--primary) 6%, transparent); }
-body .tt-page.nt-page .nt-side-list button.on { border-left-color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, transparent); }
+.nt-side-list { padding: 6px 6px 10px; }
+.nt-side .tt-list li { display: block; padding: 0; border: none; }
+.tt-page .nt-side .tt-pager button.tt-pager-side { display: none; } /* 좁은 칸이라 양옆 떠 있는 화살표는 빼고 아래 ‹ ● › 만 */
+.nt-side .tt-pager-nav { margin-top: 6px; }
+body .tt-page.nt-page .nt-side-list li > button { display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; padding: 10px 12px; border: none; border-left: 3px solid transparent; border-radius: 10px; background: none; text-align: left; color: var(--text); }
+body .tt-page.nt-page .nt-side-list li > button:hover { background: color-mix(in srgb, var(--primary) 6%, transparent); }
+body .tt-page.nt-page .nt-side-list li > button.on { border-left-color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, transparent); }
 .nt-side-title { display: flex; align-items: flex-start; gap: 5px; min-width: 0; font-size: 13.5px; font-weight: 500; line-height: 1.4; }
 .nt-side-title > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .nt-side-title .nt-dot, .nt-side-title .tt-tag, .nt-side-title .nt-star-mark { flex: none; margin-top: 3px; }
-.nt-side-list .nt-unread .nt-side-title, .nt-side-list button.on .nt-side-title { font-weight: 700; }
+.nt-side-list .nt-unread .nt-side-title, .nt-side-list li > button.on .nt-side-title { font-weight: 700; }
 .nt-side-meta { font-size: 11.5px; }
 /* 게시판으로 돌아올 때: 오른쪽에서 제자리로 */
 .nt-return .nt-cards, .nt-return .nt-group-title { animation: nt-back-board 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -146,9 +149,10 @@ body .tt-page.nt-page .nt-side-list button.on { border-left-color: var(--primary
   .nt-reader .nt-actions { align-self: flex-end; flex-wrap: wrap; justify-content: flex-end; margin: -6px -8px 0 0; }
   .nt-reader .nt-article-body { font-size: 15px; line-height: 1.75; }
 }
-@media (max-width: 900px) {
+/* 공지 보기 칸이 860px 보다 좁으면 (창 크기와 상관없이 실제 남는 폭 기준) 목록은 공지 아래로 */
+@container nt-reading (max-width: 860px) {
   .nt-reader { grid-template-columns: 1fr; }
-  .nt-side { position: static; max-height: 420px; }
+  .nt-side { position: static; }
 }
 
 /* 쓰기 창 */

@@ -6,6 +6,7 @@ import { useAuth } from '../auth/useAuth.js';
 import { dateLabel, todayKey } from '../workspace/demoData.js';
 import NoticeEditor from './NoticeEditor.jsx';
 import NoticeArchive from './NoticeArchive.jsx';
+import UpcomingPager from '../calendar/UpcomingPager.jsx';
 import { Glyph } from '../components/drive/DriveIcon.jsx';
 import { useNotices, noticeApi, bodyOf, scopeLabel, cardSize, isNew } from './noticeStore.js';
 import './notices.css';
@@ -30,6 +31,7 @@ const pick = {
 };
 
 const CARDS = 12; // 첫 화면 카드 수 (그보다 지난 공지는 목록 패널에서)
+const SIDE_PER_PAGE = 6; // 공지 보기 오른쪽 목록의 한 페이지
 const SIZES = ['big', 'mid', 'small']; // 큰 카드 → 보통 → 작은 카드 순서로 (같은 크기 안에서는 고정 먼저 최신순)
 const day = (at) => at?.slice(0, 10) ?? '';
 const shortDate = (at) => {
@@ -96,7 +98,7 @@ export default function NoticePage({ rooms, toast }) {
               </div>
             )}
           </div>
-          <NoticeSide notices={notices} selId={selId} onPick={open} />
+          {loaded && <NoticeSide notices={notices} selId={selId} onPick={open} />}
         </div>
         {editorEl}
       </div>
@@ -202,38 +204,42 @@ export default function NoticePage({ rooms, toast }) {
   );
 }
 
-// 공지를 볼 때 오른쪽의 다른 공지 목록 (고정 먼저 최신순, 지금 보는 공지는 강조). 누르면 그 공지로 바뀜
+// 공지를 볼 때 오른쪽의 공지 목록 — 6개씩 페이지(캘린더 '다가오는 일정'과 같은 ‹ ● ● › 넘기기), 처음엔 지금 공지가 있는 페이지. 누르면 그 공지로
 function NoticeSide({ notices, selId, onPick }) {
-  const listRef = useRef(null);
-  useEffect(() => {
-    listRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
-  }, [selId]);
+  const at = Math.max(0, notices.findIndex((n) => n.id === selId));
   return (
     <aside className="nt-side" aria-label="다른 공지">
       <div className="nt-side-head">
         <strong>공지 목록</strong>
         <span className="muted">{notices.length}건</span>
       </div>
-      <ul className="nt-side-list" ref={listRef}>
-        {notices.map((n) => {
-          const unread = n.forMe && !n.read;
-          return (
-            <li key={n.id}>
-              <button type="button" className={`${n.id === selId ? 'on' : ''} ${unread ? 'nt-unread' : ''}`} aria-current={n.id === selId} onClick={() => onPick(n.id)}>
-                <span className="nt-side-title">
-                  {unread && <i className="nt-dot" aria-label="안 읽음" />}
-                  {n.starred && <b className="nt-star-mark" aria-label="중요 표시">★</b>}
-                  {n.must && <small className="tt-tag red">필독</small>}
-                  <span>{n.title}</span>
-                </span>
-                <span className="nt-side-meta muted">
-                  {scopeLabel(n)} · {n.author?.nickname ?? '(나간 사람)'} · {shortDate(n.createdAt)}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="nt-side-list">
+        <UpcomingPager
+          items={notices}
+          perPage={SIDE_PER_PAGE}
+          initialPage={Math.floor(at / SIDE_PER_PAGE)}
+          label="공지 목록 페이지"
+          empty="공지가 없어요"
+          renderItem={(n) => {
+            const unread = n.forMe && !n.read;
+            return (
+              <li key={n.id}>
+                <button type="button" className={`${n.id === selId ? 'on' : ''} ${unread ? 'nt-unread' : ''}`} aria-current={n.id === selId} onClick={() => onPick(n.id)}>
+                  <span className="nt-side-title">
+                    {unread && <i className="nt-dot" aria-label="안 읽음" />}
+                    {n.starred && <b className="nt-star-mark" aria-label="중요 표시">★</b>}
+                    {n.must && <small className="tt-tag red">필독</small>}
+                    <span>{n.title}</span>
+                  </span>
+                  <span className="nt-side-meta muted">
+                    {scopeLabel(n)} · {n.author?.nickname ?? '(나간 사람)'} · {shortDate(n.createdAt)}
+                  </span>
+                </button>
+              </li>
+            );
+          }}
+        />
+      </div>
     </aside>
   );
 }
