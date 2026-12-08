@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import Avatar from '../users/Avatar.jsx';
+import { useProfileCard } from '../users/useProfileCard.js';
 import FileCard from './FileCard.jsx';
 import FolderCard from './FolderCard.jsx';
 import WorkCard from './WorkCard.jsx';
@@ -74,6 +75,10 @@ function TextMessage({ message, mine, continued, unread, selected, editing, ctx,
   const pending = Boolean(message.pending);
   const react = (emoji) => ctx.onReact(message, emoji);
   const pointerType = useRef('mouse'); // 마우스로 눌렀는지, 손가락(터치)으로 눌렀는지
+  // 사진·이름을 누르면 프로필 카드 (봇·나간 사람처럼 정보가 없으면 누를 수 없음)
+  const openProfile = useProfileCard();
+  const canOpen = Boolean(openProfile && message.user?.id && message.user.role !== 'bot');
+  const showProfile = (e) => openProfile(message.user, e.currentTarget);
 
   // 말풍선 아래에 메뉴 열기 (터치·키보드)
   const openBelow = (el) => {
@@ -100,11 +105,26 @@ function TextMessage({ message, mine, continued, unread, selected, editing, ctx,
     <div className={`msg ${mine ? 'msg-mine' : ''} ${continued ? 'msg-continued' : ''} ${pending ? 'msg-pending' : ''}`} aria-busy={pending || undefined}>
       {/* 왼쪽에 프로필 (이어 보낸 글은 자리만 비워 둠).
           내 글의 프로필·이름은 메인 화면(피그마 시안: 모두 왼쪽 정렬)에서만 보이고, 채팅 팝업에서는 CSS 로 숨긴다 (index.css .msg-avatar-mine) */}
-      <div className={`msg-avatar ${mine ? 'msg-avatar-mine' : ''}`}>{!continued && <Avatar user={message.user} size={ctx.avatarSize} />}</div>
+      <div className={`msg-avatar ${mine ? 'msg-avatar-mine' : ''}`}>
+        {!continued &&
+          (canOpen ? (
+            <button type="button" className="msg-avatar-btn" onClick={showProfile} title={`${message.user.nickname} 프로필 보기`} aria-haspopup="dialog">
+              <Avatar user={message.user} size={ctx.avatarSize} />
+            </button>
+          ) : (
+            <Avatar user={message.user} size={ctx.avatarSize} />
+          ))}
+      </div>
       <div className="msg-body">
         {!continued && (
           <div className={`msg-author ${mine ? 'msg-author-mine' : ''}`}>
-            {message.user?.nickname ?? '알 수 없음'}
+            {canOpen ? (
+              <button type="button" className="msg-author-btn" onClick={showProfile} aria-haspopup="dialog">
+                {message.user.nickname}
+              </button>
+            ) : (
+              (message.user?.nickname ?? '알 수 없음')
+            )}
             {message.user?.department && <small> · {message.user.department}</small>}
             <span className="msg-author-time">{timeOf(message.createdAt)}</span>
           </div>

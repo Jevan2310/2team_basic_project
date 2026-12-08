@@ -105,6 +105,21 @@ export async function joinRoom(roomId, userId) {
   return result.affectedRows === 1;
 }
 
+// 초대할 수 있는 사람만 골라내기: 실제로 있는 사람 + 봇이 아님 + 아직 이 방 참여자가 아님.
+// 돌려주는 값: 그 사람들의 공개 정보 (id 순서는 받은 순서와 상관없이 이름 순)
+export async function invitableUsers(roomId, userIds) {
+  if (!userIds.length) return [];
+  const [rows] = await pool.query(
+    `SELECT u.id, u.nickname, u.department, u.role, u.avatar_url AS avatarUrl
+       FROM users u
+      WHERE u.id IN (?) AND u.role <> 'bot'
+        AND NOT EXISTS (SELECT 1 FROM room_members m WHERE m.room_id = ? AND m.user_id = u.id)
+      ORDER BY u.nickname`,
+    [userIds, roomId],
+  );
+  return rows;
+}
+
 // 한 사람의 참여 정보 (방금 들어온 사람의 실제 책갈피를 다른 사람들에게 알려 줄 때)
 export async function findMember(roomId, userId) {
   const [rows] = await pool.query(

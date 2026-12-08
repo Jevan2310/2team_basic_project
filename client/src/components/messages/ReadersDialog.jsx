@@ -10,7 +10,7 @@ export default function ReadersDialog({ readers, onClose }) {
       ) : (
         <div className="person-list">
           {readers.map((p) => (
-            <PersonRow key={p.id} user={p} />
+            <PersonRow key={p.id} user={p} profile={false} />
           ))}
         </div>
       )}
