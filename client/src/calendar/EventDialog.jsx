@@ -5,7 +5,15 @@ import { COLORS, VISIBILITY } from './calendarOptions.js';
 import { createEvent, updateEvent, deleteEvent } from './useCalendar.js';
 import { PeoplePicker, TeamPicker } from './SharePicker.jsx';
 import Icon from './Icon.jsx';
+import DatePicker from '../components/common/DatePicker.jsx';
+import TimePicker from '../components/common/TimePicker.jsx';
 import { useGoogleStatus, addGoogleEvent, googleTemplateUrl } from '../google/googleCalendar.js';
+
+// 'HH:MM' + 분 (23:59 를 넘지 않게)
+const laterBy = (t, min) => {
+  const m = Math.min(Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) + min, 23 * 60 + 59);
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
 
 // 내 일정 추가·수정 창. event 가 있으면 수정(삭제 버튼도), 없으면 date 날짜로 새 일정
 // 새 일정은 구글 캘린더를 연결했으면 "내 Google 캘린더에도 추가" 체크 가능
@@ -118,31 +126,31 @@ export default function EventDialog({ event, date, onClose, toast }) {
           <div className="composer-row">
             <label>
               시작하는 날
-              <input
-                type="date"
-                value={v.date}
-                disabled={saved}
-                onChange={(e) => setV((p) => ({ ...p, date: e.target.value, endDate: p.endDate < e.target.value ? e.target.value : p.endDate }))}
-              />
+              <DatePicker value={v.date} disabled={saved} ariaLabel="시작하는 날" onChange={(d) => setV((p) => ({ ...p, date: d, endDate: p.endDate < d ? d : p.endDate }))} />
             </label>
             <label>
               끝나는 날
-              <input type="date" value={v.endDate} min={v.date} onChange={set('endDate')} disabled={saved} />
+              <DatePicker value={v.endDate} min={v.date} disabled={saved} ariaLabel="끝나는 날" onChange={(d) => setV((p) => ({ ...p, endDate: d }))} />
             </label>
           </div>
         ) : (
           <div className="composer-row">
             <label>
               날짜
-              <input type="date" value={v.date} disabled={saved} onChange={(e) => setV((p) => ({ ...p, date: e.target.value, endDate: e.target.value }))} />
+              <DatePicker value={v.date} disabled={saved} ariaLabel="날짜" onChange={(d) => setV((p) => ({ ...p, date: d, endDate: d }))} />
             </label>
             <label>
               시작
-              <input type="time" value={v.start} step={300} onChange={set('start')} disabled={saved} />
+              <TimePicker
+                value={v.start}
+                disabled={saved}
+                ariaLabel="시작 시각"
+                onChange={(t) => setV((p) => ({ ...p, start: t, end: p.end > t ? p.end : laterBy(t, 60) }))} // 끝이 시작보다 앞이 되면 1시간 뒤로
+              />
             </label>
             <label>
               끝
-              <input type="time" value={v.end} step={300} onChange={set('end')} disabled={saved} />
+              <TimePicker value={v.end} from={v.start} disabled={saved} ariaLabel="끝 시각" onChange={(t) => setV((p) => ({ ...p, end: t }))} />
             </label>
           </div>
         )}
