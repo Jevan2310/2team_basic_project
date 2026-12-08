@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 
 // 업무 메뉴 시연 데이터 (초안).
-// 결재·공지·회의실·캘린더·주간보고·요청은 아직 서버가 없는 "화면만" 기능이라 예시 데이터로 보여 준다.
+// 결재·회의실·캘린더·주간보고·요청은 아직 서버가 없는 "화면만" 기능이라 예시 데이터로 보여 준다. (공지는 실제 저장 → notices/)
 // 새로 만든 것(예약·휴가 신청·공지·보고)은 이 브라우저 화면에만 잠깐 남고 새로고침하면 처음으로 돌아간다.
 // 채팅으로 보내는 카드는 진짜 메시지로 저장된다.
 // 모든 이름과 내용은 예시다.
@@ -48,11 +48,6 @@ export const EVENT_KINDS = {
 export function initialDemo() {
   const t = todayKey();
   return {
-    notices: [
-      { id: 1, scope: '전체', must: true, title: '12월 전사 정보보안 교육 안내', author: '최유나 · 인사팀', date: shiftDay(t, -2), read: 18, total: 32, unread: ['박민수', '정우진', '외 12명'], body: '전 직원 대상 정보보안 교육이 진행됩니다.\n· 일시: 이번 주 목요일 오후 3시\n· 장소: 3층 대회의실 (화상 참여 가능)\n· 대상: 전 직원 (필수)', mine: false },
-      { id: 2, scope: '전체', must: false, title: '사내 메신저 정기 점검 안내 (금 22:00~24:00)', author: '윤가영 · 경영지원팀', date: shiftDay(t, -3), read: 27, total: 32, unread: ['한지호', '외 4명'], body: '점검 시간에는 메시지가 잠시 늦게 도착할 수 있어요.', mine: true },
-      { id: 3, scope: '팀', must: false, title: '프론트엔드팀 코드 리뷰 규칙 변경', author: '한지호 · 프론트엔드팀', date: shiftDay(t, -5), read: 4, total: 4, unread: [], body: 'PR 하나에 리뷰어 2명 이상 승인 후 합치기.', mine: true },
-    ],
     // 전자결재 문서 (모양은 approval.js 맨 위 설명). '나' 가 결재자인 문서 3개 + 내 기안 1개 + 임시저장 1개
     approvalAs: '나', // 결재 화면의 "보는 사람" (시연: 기안자 → 1차 → 2차 결재자로 바꿔 가며)
     signatures: {}, // 사람마다 저장한 서명 PNG (data URL). 결재 문서에는 처리할 때의 이미지가 따로 복사된다

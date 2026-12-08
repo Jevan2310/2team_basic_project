@@ -1,0 +1,38 @@
+import { Hono } from 'hono';
+import { requireAuth } from '../../middleware/requireAuth.js';
+import { toId } from '../../lib/validate.js';
+import { listNotices, getNotice, createNotice, updateNotice, deleteNotice, markRead, remindUnread, notFound } from './notices.service.js';
+
+// /api/notices — 공지 (실제 저장). 실제 처리는 notices.service.js
+//   GET    /                 → { notices, canWrite: { all, departments } }
+//   GET    /:id              → { notice }  (고칠 수 있으면 readers: { read, unread })
+//   POST   /                 → 201 { notice }   { scope: 'all'|'department', department?, title, body, must, pinned, fileIds }
+//   PATCH  /:id              → { notice }       (전체를 다시 보냄)
+//   DELETE /:id              → { ok }
+//   POST   /:id/read         → { ok }           공지를 열면
+//   POST   /:id/remind       → { sent }         안 읽은 사람에게 다시 알림 (10분에 한 번)
+const router = new Hono();
+router.use(requireAuth);
+
+const idOf = (c) => {
+  const id = toId(c.req.param('id'));
+  if (!id) throw notFound();
+  return id;
+};
+const body = (c) => c.req.json().catch(() => ({}));
+
+router.get('/', async (c) => c.json(await listNotices(c.get('user'))));
+router.get('/:id', async (c) => c.json({ notice: await getNotice(c.get('user'), idOf(c)) }));
+router.post('/', async (c) => c.json({ notice: await createNotice(c.get('user'), await body(c)) }, 201));
+router.patch('/:id', async (c) => c.json({ notice: await updateNotice(c.get('user'), idOf(c), await body(c)) }));
+router.delete('/:id', async (c) => {
+  await deleteNotice(c.get('user'), idOf(c));
+  return c.json({ ok: true });
+});
+router.post('/:id/read', async (c) => {
+  await markRead(c.get('user'), idOf(c));
+  return c.json({ ok: true });
+});
+router.post('/:id/remind', async (c) => c.json(await remindUnread(c.get('user'), idOf(c))));
+
+export default router;

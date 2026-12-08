@@ -192,6 +192,27 @@
 - 화면: 캘린더에서 날짜 칸을 누르면 그날 창(그날 일정 · 추가), 내 일정을 누르면 수정 창(삭제는 한 번 더 확인). 남의 공유 일정은 "이름 · 제목"으로 연하게. 홈 "오늘 일정"에도 보임. 새 일정 창에서 "내 Google 캘린더에도 추가" (구글 계정 연결이면 바로, 주소 연결이면 저장 뒤 추가 링크)
 - **AI 봇에서 쓰기**: 실제 처리는 `modules/calendar/calendar.service.js` 의 `listEvents / getEvent / createEvent / updateEvent / deleteEvent(userId, …)`. REST 와 같은 함수라 봇 도구(tool)로 그대로 연결하면 돼요. `userId` 는 **질문한 사람**으로 넘겨서 봇도 그 사람이 볼 수 있는 일정만 보고 그 사람 일정만 고치게 하고, 수정·삭제는 봇이 바로 하지 말고 "확인 카드 → 사람이 누르면 실행"으로
 
+## 공지 API (`/api/notices`, 모두 로그인 필요) — 시연 데이터 → 실제 저장 (DB `0006_notices.sql`)
+
+| 메서드 | 주소 | 보내는 값 | 받는 값 | 오류 |
+|---|---|---|---|---|
+| GET | `/api/notices` | — | `{ notices: [notice], canWrite: { all, departments } }` 고정 먼저 최신순 100개, **내가 볼 수 있는 것만** | — |
+| GET | `/api/notices/:id` | — | `{ notice }` — 쓴 사람·관리자면 `readers: { read: [{ id, nickname, department, readAt }], unread: [{ id, nickname, department }] }` 도 | 404 없거나 못 봄 |
+| POST | `/api/notices` | `{ scope: 'all'\|'department', department?, title, body, must, pinned, fileIds }` | 201 `{ notice }` | 400 값 / 403 권한 |
+| PATCH | `/api/notices/:id` | 위와 같음 (전체를 다시 보냄) | `{ notice }` | 403 쓴 사람·관리자 아님 |
+| DELETE | `/api/notices/:id` | — | `{ ok }` (읽음·첨부 기록도 같이 지움, 드라이브 파일은 그대로) | 403 |
+| POST | `/api/notices/:id/read` | — | `{ ok }` 공지를 열면 화면이 부름 | 404 |
+| POST | `/api/notices/:id/remind` | — | `{ sent }` 안 읽은 사람(쓴 사람 빼고)에게 `notice:remind` | 403 / 429 같은 공지 10분에 한 번 |
+
+- `notice` = `{ id, scope, department, title, body, must, pinned, author: { id, nickname, department } | null, createdAt, updatedAt, remindedAt, forMe, read, readCount, total, fileIds, canEdit }`
+  - `forMe` 내가 대상인지, `read` 내가 읽었는지 (사이드바·홈의 안 읽은 수 = `forMe && !read`)
+  - `readCount / total` 은 **대상(전체 직원 또는 그 부서) 기준** (봇 계정 빼고, 대상 밖 관리자가 열어 본 것은 안 셈)
+- **권한**: 전체 공지는 관리자만 / 부서 공지는 그 부서 사람(관리자는 아무 부서) / 고치기·지우기·다시 알리기는 쓴 사람·관리자 / 보기는 전체 공지 = 모두, 부서 공지 = 그 부서 + 쓴 사람 + 관리자 (못 보면 404)
+- **첨부**: 드라이브 파일 id 5개까지. 붙일 때 쓰는 사람이 볼 수 있는 파일만 (400). 내보낼 때는 id 만 → 화면의 파일 카드가 **보는 사람 권한**으로 다시 확인 (못 보면 🔒). 파일을 영구 삭제하면 첨부에서도 빠짐
+- 한도: 제목 80자, 내용 2000자
+- 채팅 `/공지`: 공지로 저장한 뒤 그 방에 업무 카드 (`fields` 의 `공지번호` → 카드의 "공지 열기 →")
+- 봇 도구 (`bot/tools/notices.js`): `list_notices`, `read_notice`(읽음 표시), `create_notice`·`remind_notice`(확인 카드)
+
 ## 구글 문서 파일 (`/api/drive`, 로그인 필요)
 드라이브 "새 파일"에서 구글 문서·시트·슬라이드를 만들고 편집기 탭에 구글 편집 화면을 띄워요. 구글 계정 연결(위 ②)이 필요하고, 서버에 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET` 이 없으면 503.
 

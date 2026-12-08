@@ -72,75 +72,7 @@ function useComposer(rooms, toast) {
   return [element, (kind, initial) => setComposer({ kind, initial })];
 }
 
-// ── 공지 (읽음 확인) ──
-export function NoticePage({ rooms, toast }) {
-  const { state } = useDemo();
-  const [scope, setScope] = useState('전체');
-  const list = state.notices.filter((n) => scope === '모두' || n.scope === scope);
-  const [selId, setSelId] = useState(null);
-  const sel = state.notices.find((n) => n.id === selId) ?? list[0];
-  const [composer, openComposer] = useComposer(rooms, toast);
-
-  return (
-    <div className="tt-page">
-      <PageHead title="공지" sub="전사·팀 공지와 읽음 확인. 필독 공지는 누가 아직 안 읽었는지 보여요.">
-        <button type="button" className="primary" onClick={() => openComposer('notice')}>＋ 공지 쓰기</button>
-      </PageHead>
-      <div className="tt-tabs">
-        {['전체', '팀', '모두'].map((s) => (
-          <button key={s} type="button" className={scope === s ? 'active' : ''} onClick={() => setScope(s)}>
-            {s === '전체' ? '전체 공지' : s === '팀' ? '팀 공지' : '모두 보기'}
-          </button>
-        ))}
-      </div>
-      <div className="tt-split">
-        <ul className="tt-rows">
-          {list.map((n) => (
-            <li key={n.id}>
-              <button type="button" className={sel?.id === n.id ? 'active' : ''} onClick={() => setSelId(n.id)}>
-                <span>
-                  {n.must && <small className="tt-tag red">필독</small>} {n.title}
-                </span>
-                <small className="muted">
-                  {n.author} · {md(n.date)}
-                </small>
-              </button>
-            </li>
-          ))}
-        </ul>
-        {sel && (
-          <article className="tt-detail">
-            <h2>
-              {sel.must && <small className="tt-tag red">필독</small>} {sel.title}
-            </h2>
-            <p className="muted">
-              {sel.author} · {dateLabel(sel.date)} · 대상: {sel.scope}
-            </p>
-            <p className="tt-body">{sel.body}</p>
-            <div className="tt-readbar">
-              <div className="tt-readbar-top">
-                <strong>읽음 확인</strong>
-                <span>
-                  {sel.read} / {sel.total}명 ({Math.round((sel.read / sel.total) * 100)}%)
-                </span>
-              </div>
-              <div className="tt-bar">
-                <span style={{ width: `${(sel.read / sel.total) * 100}%` }} />
-              </div>
-              {sel.unread.length > 0 && <p className="muted">안 읽은 사람: {sel.unread.join(', ')}</p>}
-              {sel.unread.length > 0 && (
-                <button type="button" className="tt-ghost" onClick={() => toast('안 읽은 사람에게 다시 알림 (다음 단계 기능)')}>
-                  안 읽은 사람에게 다시 알리기
-                </button>
-              )}
-            </div>
-          </article>
-        )}
-      </div>
-      {composer}
-    </div>
-  );
-}
+// ── 공지 → notices/NoticePage.jsx (실제 저장) ──
 
 // 결재 · 휴가 → ApprovalPage.jsx (전자결재)
 

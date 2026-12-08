@@ -68,6 +68,22 @@ export function UnreadProvider({ children }) {
       setToasts((prev) => [...prev.slice(-2), toast]);
       setTimeout(() => dismiss(toast.id), TOAST_MS);
     };
+    // 공지 (실제): 새 공지 · 안 읽은 사람에게 다시 알림 → 누르면 그 공지로. 내가 쓴 공지는 알리지 않음
+    const onNotice = (kind) => ({ id, title, must, by }) => {
+      if (by?.id === myId) return;
+      const toast = {
+        id: `notice-${kind}-${id}-${Date.now()}`,
+        kind: 'notice',
+        roomName: kind === 'remind' ? `📢 ${must ? '필독 공지를 아직 안 읽었어요' : '공지를 아직 안 읽었어요'}` : `📢 ${must ? '새 필독 공지' : '새 공지'}`,
+        author: by?.nickname ?? '누군가',
+        content: title,
+        link: `/w/notice?id=${id}`,
+      };
+      setToasts((prev) => [...prev.slice(-2), toast]);
+      setTimeout(() => dismiss(toast.id), kind === 'remind' ? TOAST_MS * 2 : TOAST_MS);
+    };
+    const onNoticeNew = onNotice('new');
+    const onNoticeRemind = onNotice('remind');
     // 내가(다른 탭 포함) 그 방을 읽음 → 0
     const onRead = ({ roomId }) => setCounts((prev) => ({ ...prev, [roomId]: 0 }));
 
@@ -87,12 +103,16 @@ export function UnreadProvider({ children }) {
     };
     socket.on('room:members', onMembers);
     socket.on('drive:file-added', onFileAdded);
+    socket.on('notice:new', onNoticeNew);
+    socket.on('notice:remind', onNoticeRemind);
     return () => {
       socket.off('notify:message', onNotify);
       socket.off('room:read', onRead);
       socket.off('room:deleted', onDeleted);
       socket.off('room:members', onMembers);
       socket.off('drive:file-added', onFileAdded);
+      socket.off('notice:new', onNoticeNew);
+      socket.off('notice:remind', onNoticeRemind);
     };
   }, [dismiss, myId]);
 

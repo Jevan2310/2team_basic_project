@@ -1,0 +1,171 @@
+import { useState } from 'react';
+import Dialog from '../components/common/Dialog.jsx';
+import FileCard from '../components/messages/FileCard.jsx';
+import ShareFileDialog from '../chat/ShareFileDialog.jsx';
+import { useAuth } from '../auth/useAuth.js';
+import { emitAck } from '../lib/socket.js';
+import { cleanName } from '../chat/roomTitle.js';
+import { useNotices, noticeApi, noticeCard, NOTICE_LIMITS } from './noticeStore.js';
+
+// 공지 쓰기·고치기 창
+//   notice: 고칠 공지 (없으면 새로 쓰기)
+//   rooms: 새 공지를 카드로 알릴 수 있는 방 목록, defaultRoomId: 처음 고른 방 (채팅방에서 /공지 로 열면 그 방)
+//   onSaved(notice, roomName?) → 부른 쪽이 안내·선택
+// 대상: 관리자 = 전체 + 모든 부서, 그 밖 = 내 부서만 (서버가 최종 확인)
+// 첨부: 드라이브에서 고르거나 컴퓨터에서 올린 파일 (보는 사람 권한으로 다시 확인돼서, 못 보는 사람에게는 🔒)
+
+
+export default function NoticeEditor({ notice, rooms, defaultRoomId = '', onClose, onSaved }) {
+  const { token, user } = useAuth();
+  const { canWrite } = useNotices();
+  const targets = [...(canWrite.all ? [{ value: 'all', label: '전체 공지 (모든 직원)' }] : []), ...canWrite.departments.map((d) => ({ value: `dept:${d}`, label: `부서 공지 · ${d}` }))];
+  // 고칠 때: 지금 대상이 내가 고를 수 있는 목록에 없어도 (예: 관리자가 쓴 공지를 관리자가) 보이게
+  const current = notice ? (notice.scope === 'all' ? 'all' : `dept:${notice.department}`) : '';
+  if (current && !targets.some((t) => t.value === current)) targets.unshift({ value: current, label: notice.scope === 'all' ? '전체 공지 (모든 직원)' : `부서 공지 · ${notice.department}` });
+
+  const [target, setTarget] = useState(current || (targets.find((t) => t.value.startsWith('dept:'))?.value ?? targets[0]?.value ?? ''));
+  const [title, setTitle] = useState(notice?.title ?? '');
+  const [body, setBody] = useState(notice?.body ?? '');
+  const [must, setMust] = useState(notice?.must ?? false);
+  const [pinned, setPinned] = useState(notice?.pinned ?? false);
+  const [fileIds, setFileIds] = useState(notice?.fileIds ?? []);
+  const [roomId, setRoomId] = useState(String(defaultRoomId ?? ''));
+  const [picking, setPicking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!target) return setError('공지를 쓸 수 있는 대상이 없어요. 프로필에서 부서를 정해 주세요.');
+    if (!title.trim()) return setError('공지 제목을 적어 주세요.');
+    setBusy(true);
+    setError('');
+    const payload = {
+      scope: target === 'all' ? 'all' : 'department',
+      department: target.startsWith('dept:') ? target.slice(5) : null,
+      title: title.trim(),
+      body,
+      must,
+      pinned,
+      fileIds,
+    };
+    try {
+      const saved = notice ? await noticeApi.update(token, notice.id, payload) : await noticeApi.create(token, payload);
+      let roomName = '';
+      if (!notice && roomId) {
+        const room = rooms?.find((r) => String(r.id) === roomId);
+        const result = await emitAck('message:send-card', { roomId: Number(roomId), card: noticeCard(saved, user) });
+        roomName = result.ok ? cleanName(room?.name ?? '') : '';
+        if (!result.ok) setError(`공지는 저장했지만 채팅방에 카드를 보내지 못했어요: ${result.message}`);
+      }
+      onSaved?.(saved, roomName);
+      onClose();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog title={notice ? '공지 고치기' : '공지 쓰기'} onClose={onClose} wide className="nt-editor">
+      <form className="nt-form" onSubmit={submit}>
+        <label className="nt-field">
+          <span>대상</span>
+          <select value={target} onChange={(e) => setTarget(e.target.value)} disabled={!targets.length}>
+            {targets.length === 0 && <option value="">쓸 수 있는 대상이 없어요</option>}
+            {targets.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="nt-field">
+          <span>제목</span>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={NOTICE_LIMITS.title} autoFocus placeholder="예: 12월 전사 정보보안 교육 안내" />
+        </label>
+        <label className="nt-field">
+          <span>
+            내용 <small>{body.length} / {NOTICE_LIMITS.body}</small>
+          </span>
+          <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={NOTICE_LIMITS.body} rows={8} placeholder="일시·장소·대상처럼 꼭 알아야 할 것을 적어 주세요" />
+        </label>
+
+        <div className="nt-options">
+          <label className="nt-check">
+            <input type="checkbox" checked={must} onChange={(e) => setMust(e.target.checked)} />
+            <span>
+              <strong>필독</strong>
+              <small>누가 아직 안 읽었는지 챙기고, 다시 알릴 수 있어요</small>
+            </span>
+          </label>
+          <label className="nt-check">
+            <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
+            <span>
+              <strong>맨 위에 고정</strong>
+              <small>목록 맨 위에 계속 보여요</small>
+            </span>
+          </label>
+        </div>
+
+        <div className="nt-field">
+          <span>
+            첨부 <small>드라이브 파일 · 최대 {NOTICE_LIMITS.files}개</small>
+          </span>
+          {fileIds.length > 0 && (
+            <ul className="nt-files">
+              {fileIds.map((id) => (
+                <li key={id}>
+                  <FileCard fileId={id} />
+                  <button type="button" className="nt-file-remove" onClick={() => setFileIds((prev) => prev.filter((x) => x !== id))} aria-label="첨부 빼기">
+                    빼기
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {fileIds.length < NOTICE_LIMITS.files && (
+            <button type="button" className="nt-attach" onClick={() => setPicking(true)}>
+              ＋ 파일 붙이기
+            </button>
+          )}
+        </div>
+
+        {!notice && rooms?.length > 0 && (
+          <label className="nt-field">
+            <span>채팅방에 카드로 알리기</span>
+            <select value={roomId} onChange={(e) => setRoomId(e.target.value)}>
+              <option value="">알리지 않음</option>
+              {rooms.map((r) => (
+                <option key={r.id} value={r.id}>
+                  # {cleanName(r.name)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {error && <p className="form-error">{error}</p>}
+        <div className="nt-footer">
+          <button type="button" className="nt-cancel" onClick={onClose}>
+            취소
+          </button>
+          <button type="submit" className="nt-primary" disabled={busy || !targets.length}>
+            {busy ? '저장하는 중…' : notice ? '고치기' : '올리기'}
+          </button>
+        </div>
+      </form>
+      {picking && (
+        <ShareFileDialog
+          title="공지에 파일 붙이기"
+          verb="붙이기"
+          onClose={() => setPicking(false)}
+          onShare={async (fileId) => {
+            setFileIds((prev) => (prev.includes(fileId) ? prev : [...prev, fileId].slice(0, NOTICE_LIMITS.files)));
+            return { ok: true };
+          }}
+        />
+      )}
+    </Dialog>
+  );
+}

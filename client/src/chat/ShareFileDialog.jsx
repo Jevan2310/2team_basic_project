@@ -8,7 +8,8 @@ import { driveApi, fileIcon, formatSize, groupByParent, rankOf, uploadToFolder }
 // - 컴퓨터에서 올리기: 내가 편집할 수 있는 폴더에 올린 뒤 바로 카드로 보냄
 // onShare(fileId) → { ok, message }
 // initialMode·initialFiles: 채팅방에 컴퓨터 파일을 끌어다 놓았을 때 '올려서 공유'에 그 파일이 담긴 채로 연다
-export default function ShareFileDialog({ onShare, onClose, initialMode = 'pick', initialFiles = [] }) {
+// verb·title: 다른 곳(공지 첨부 등)에서 쓸 때 "공유" 대신 다른 말로 (기본은 채팅 공유)
+export default function ShareFileDialog({ onShare, onClose, initialMode = 'pick', initialFiles = [], verb = '공유', title = '파일 공유' }) {
   const { token } = useAuth();
   const [mode, setMode] = useState(initialMode); // 'pick' | 'upload'
   const [folders, setFolders] = useState(null);
@@ -96,11 +97,11 @@ export default function ShareFileDialog({ onShare, onClose, initialMode = 'pick'
   };
 
   return (
-    <Dialog title="파일 공유" onClose={onClose} wide>
+    <Dialog title={title} onClose={onClose} wide>
       <div className="share-tabs" role="tablist">
         {[
           ['pick', '📁 드라이브에서 고르기'],
-          ['upload', '⬆ 컴퓨터에서 올려서 공유'],
+          ['upload', `⬆ 컴퓨터에서 올려서 ${verb}`],
         ].map(([m, label]) => (
           <button
             key={m}
@@ -171,11 +172,11 @@ export default function ShareFileDialog({ onShare, onClose, initialMode = 'pick'
         <button type="button" onClick={onClose}>취소</button>
         {mode === 'pick' ? (
           <button type="button" className="primary" onClick={sharePicked} disabled={busy || !picked}>
-            {picked ? `"${picked.name}" 공유` : '공유'}
+            {picked ? `"${picked.name}" ${verb}` : verb}
           </button>
         ) : (
           <button type="button" className="primary" onClick={uploadAndShare} disabled={busy || !folderId || !localFiles.length}>
-            올리고 공유
+            올리고 {verb}
           </button>
         )}
       </div>

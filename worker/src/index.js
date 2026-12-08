@@ -9,6 +9,7 @@ import departmentRoutes from './modules/departments/departments.routes.js';
 import roomRoutes from './modules/rooms/rooms.routes.js';
 import driveRoutes from './modules/drive/drive.routes.js';
 import calendarRoutes from './modules/calendar/calendar.routes.js';
+import noticeRoutes from './modules/notices/notices.routes.js';
 import googleRoutes from './modules/google/google.routes.js';
 import botRoutes from './modules/bot/bot.routes.js';
 import { REALTIME_NAME } from './realtime/io.js';
@@ -31,6 +32,7 @@ app.route('/api/departments', departmentRoutes);
 app.route('/api/rooms', roomRoutes);
 app.route('/api/drive', driveRoutes);
 app.route('/api/calendar', calendarRoutes);
+app.route('/api/notices', noticeRoutes);
 app.route('/api/google', googleRoutes);
 app.route('/api/bot', botRoutes);
 

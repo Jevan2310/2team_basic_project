@@ -6,6 +6,7 @@ import { useDemo, todayKey, dateLabel, MEETING_ROOMS } from './demoData.js';
 import { useGoogleEvents } from '../google/googleCalendar.js';
 import { useMyEvents } from '../calendar/useCalendar.js';
 import { FORMS, todoFor } from './approval.js';
+import { useNotices } from '../notices/noticeStore.js';
 
 const hh = (h) => `${String(h).padStart(2, '0')}:00`;
 const nowHm = () => new Date().toTimeString().slice(0, 5);
@@ -23,7 +24,7 @@ export default function Home({ rooms }) {
   const unreadRooms = rooms.filter((r) => counts[r.id] > 0).sort((a, b) => counts[b.id] - counts[a.id]);
   const unreadTotal = unreadRooms.reduce((n, r) => n + counts[r.id], 0);
   const todo = todoFor(state);
-  const notices = state.notices.filter((n) => !n.mine);
+  const notices = useNotices().notices.filter((n) => n.forMe && !n.read); // 확인 안 한 공지 (실제)
   const today = [
     ...state.bookings.filter((b) => b.date === t).map((b) => ({ key: `b${b.id}`, time: hh(b.start), title: b.title, sub: `${MEETING_ROOMS.find((r) => r.id === b.room).name} · ${hh(b.start)}~${hh(b.end)}${b.mine ? ' · 내 예약' : ''}`, kind: '회의', past: b.end <= new Date().getHours() })),
     ...state.events.filter((e) => (e.endDate ? e.date <= t && t <= e.endDate : e.date === t)).map((e) => ({ key: `e${e.id}`, time: e.time, title: e.title, sub: '', kind: '일정' })),
@@ -44,7 +45,7 @@ export default function Home({ rooms }) {
       <div className="tt-stats">
         <Stat n={unreadTotal} label="안 읽은 메시지" tone="blue" real />
         <Stat n={todo.length} label="결재 대기" tone="rose" to="/w/approval" />
-        <Stat n={notices.length} label="확인할 공지" tone="amber" to="/w/notice" />
+        <Stat n={notices.length} label="확인할 공지" tone="amber" to="/w/notice" real />
         <Stat n={today.length} label="오늘 일정" tone="green" to="/w/calendar" />
       </div>
 
@@ -111,17 +112,18 @@ export default function Home({ rooms }) {
 
         <section className="tt-card">
           <h2>
-            확인 안 한 공지 <span className="tt-proto">시연</span> <Link to="/w/notice" className="tt-more-link">공지로 →</Link>
+            확인 안 한 공지 <span className="tt-real">실제</span> <Link to="/w/notice" className="tt-more-link">공지로 →</Link>
           </h2>
+          {notices.length === 0 && <p className="muted tt-empty">새 공지를 모두 읽었어요</p>}
           <ul className="tt-list">
-            {notices.map((n) => (
+            {notices.slice(0, 5).map((n) => (
               <li key={n.id}>
-                <Link to="/w/notice">
+                <Link to={`/w/notice?id=${n.id}`}>
                   <span>
                     {n.must && <small className="tt-tag red">필독</small>} {n.title}
                   </span>
                   <small className="muted">
-                    {n.read}/{n.total}명 읽음
+                    {n.scope === 'all' ? '전체' : n.department} · {n.author?.nickname ?? ''}
                   </small>
                 </Link>
               </li>
@@ -143,7 +145,7 @@ export default function Home({ rooms }) {
             <span className="tt-real">실제</span> 입력칸에 <strong>/</strong> → 휴가 신청 · 회의실 예약 · 주간보고 · 공지를 <strong>카드 메시지</strong>로 보내기
           </li>
           <li>
-            <span className="tt-proto">시연</span> 업무 메뉴(공지 · 결재 · 회의실 · 캘린더 · 주간보고 · 요청)는 예시 데이터 — 새로고침하면 처음으로
+            <span className="tt-proto">시연</span> 업무 메뉴(결재 · 회의실 · 주간보고 · 요청)는 예시 데이터 — 새로고침하면 처음으로 (공지 · 캘린더는 실제)
           </li>
           <li>
             <span className="tt-real">실제</span> 위쪽 <strong>드라이브 · 편집기</strong> 페이지로 가면 폴더 관리·편집, 채팅은 오른쪽 아래 말풍선 버튼
