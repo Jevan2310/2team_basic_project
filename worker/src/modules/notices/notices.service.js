@@ -36,6 +36,17 @@ function visible(user) {
 const forUser = (user, n) => (n.scope === 'all' ? user.role !== 'bot' : Boolean(user.department) && user.department === n.department);
 const canEditOf = (user, n) => isAdmin(user) || n.authorId === user.id;
 
+// D1 은 쿼리 하나에 값(?) 100개까지 → id 목록은 ID_CHUNK 개씩 나눠 물어서 합침 (공지 100개를 한 번에 넣으면 500)
+const ID_CHUNK = 90;
+async function byIds(sql, ids, before = []) {
+  const out = [];
+  for (let i = 0; i < ids.length; i += ID_CHUNK) {
+    const [rows] = await pool.query(sql, [...before, ids.slice(i, i + ID_CHUNK)]);
+    out.push(...rows);
+  }
+  return out;
+}
+
 // 공지 줄 + 읽음 수·내 읽음·첨부를 붙여 내보내는 모양으로
 async function decorate(user, rows) {
   if (!rows.length) return [];
@@ -44,19 +55,19 @@ async function decorate(user, rows) {
   const [depts] = await pool.query(`SELECT department, COUNT(*) AS n FROM users WHERE ${PEOPLE} AND department IS NOT NULL GROUP BY department`);
   const deptTotal = new Map(depts.map((d) => [d.department, d.n]));
   // 대상인 사람의 읽음만 셈 (관리자가 남의 부서 공지를 열어 본 것은 빼고)
-  const [reads] = await pool.query(
+  const reads = await byIds(
     `SELECT r.notice_id AS id, COUNT(*) AS n FROM notice_reads r
        JOIN users u ON u.id = r.user_id JOIN notices n ON n.id = r.notice_id
       WHERE r.notice_id IN (?) AND u.${PEOPLE} AND (n.scope = 'all' OR u.department = n.department)
       GROUP BY r.notice_id`,
-    [ids],
+    ids,
   );
   const readCount = new Map(reads.map((r) => [r.id, r.n]));
-  const [mine] = await pool.query('SELECT notice_id AS id FROM notice_reads WHERE user_id = ? AND notice_id IN (?)', [user.id, ids]);
+  const mine = await byIds('SELECT notice_id AS id FROM notice_reads WHERE user_id = ? AND notice_id IN (?)', ids, [user.id]);
   const myRead = new Set(mine.map((r) => r.id));
-  const [stars] = await pool.query('SELECT notice_id AS id FROM notice_stars WHERE user_id = ? AND notice_id IN (?)', [user.id, ids]);
+  const stars = await byIds('SELECT notice_id AS id FROM notice_stars WHERE user_id = ? AND notice_id IN (?)', ids, [user.id]);
   const myStar = new Set(stars.map((r) => r.id));
-  const [files] = await pool.query('SELECT notice_id AS id, file_id AS fileId FROM notice_files WHERE notice_id IN (?) ORDER BY sort_order, file_id', [ids]);
+  const files = await byIds('SELECT notice_id AS id, file_id AS fileId FROM notice_files WHERE notice_id IN (?) ORDER BY sort_order, file_id', ids);
   return rows.map((n) => ({
     id: n.id,
     scope: n.scope,
@@ -128,12 +139,14 @@ async function announceNew(user, n) {
 }
 
 // ── 쓰기 권한·값 확인 ──
-async function checkTarget(user, v) {
+// before: 고칠 때 원래 공지 — 쓴 사람이 다른 부서로 옮긴 뒤에도 원래 부서 공지는 그대로 고칠 수 있게
+async function checkTarget(user, v, before = null) {
   if (v.scope === 'all') {
     if (!isAdmin(user)) throw forbidden('전체 공지는 관리자만 쓸 수 있어요. 부서 공지로 써 주세요.');
     return v;
   }
   if (!isAdmin(user)) {
+    if (before?.scope === 'department' && (!v.department || v.department === before.department)) return { ...v, department: before.department };
     if (!user.department) throw forbidden('부서가 없어서 부서 공지를 쓸 수 없어요. 프로필에서 부서를 정해 주세요.');
     if (v.department && v.department !== user.department) throw forbidden('내 부서에만 공지를 쓸 수 있어요.');
     return { ...v, department: user.department };
@@ -234,8 +247,8 @@ export async function createNotice(user, input) {
 export async function updateNotice(user, id, input) {
   const before = await visibleRow(user, id);
   if (!canEditOf(user, before)) throw forbidden('쓴 사람과 관리자만 고칠 수 있어요.');
-  // 쓴 사람이 관리자가 아니면 대상 확인은 "고치는 사람" 기준 (관리자가 쓴 전체 공지를 일반 직원이 고칠 일은 없음 — 쓴 사람·관리자만)
-  const v = await checkTarget(user, cleanNotice(input));
+  // 대상 확인은 고치는 사람 기준. 단 원래 부서 공지는 쓴 사람이 부서를 옮겼어도 그 부서 그대로 고칠 수 있음
+  const v = await checkTarget(user, cleanNotice(input), before);
   const [kept] = await pool.query('SELECT file_id AS id FROM notice_files WHERE notice_id = ? ORDER BY sort_order, file_id', [id]);
   await checkFiles(user, v.fileIds, kept.map((k) => k.id));
   // "수정됨"은 내용이 바뀔 때만 (고정만 켜고 끄는 건 수정이 아님)
@@ -309,12 +322,6 @@ export async function remindUnread(user, id) {
     .to(unread.map((u) => `user:${u.id}`))
     .emit('notice:remind', { id, title: row.title, must: Boolean(row.must), by: { id: user.id, nickname: user.nickname } });
   return { sent: unread.length };
-}
-
-// 봇 도구·채팅 카드용: 내가 대상인데 안 읽은 공지 수
-export async function unreadCount(user) {
-  const { notices } = await listNotices(user);
-  return notices.filter((n) => n.forMe && !n.read).length;
 }
 
 export { notFound, badRequest };

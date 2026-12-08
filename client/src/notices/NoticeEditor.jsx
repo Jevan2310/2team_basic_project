@@ -10,7 +10,7 @@ import { useNotices, noticeApi, noticeCard, NOTICE_LIMITS } from './noticeStore.
 // 공지 쓰기·고치기 창
 //   notice: 고칠 공지 (없으면 새로 쓰기)
 //   rooms: 새 공지를 카드로 알릴 수 있는 방 목록, defaultRoomId: 처음 고른 방 (채팅방에서 /공지 로 열면 그 방)
-//   onSaved(notice, roomName?) → 부른 쪽이 안내·선택
+//   onSaved(notice, roomName?, cardError?) → 부른 쪽이 안내·선택 (cardError: 공지는 올렸지만 채팅 카드를 못 보냄)
 // 대상: 관리자 = 전체 + 모든 부서, 그 밖 = 내 부서만 (서버가 최종 확인)
 // 첨부: 드라이브에서 고르거나 컴퓨터에서 올린 파일 (보는 사람 권한으로 다시 확인돼서, 못 보는 사람에게는 🔒)
 
@@ -33,9 +33,11 @@ export default function NoticeEditor({ notice, rooms, defaultRoomId = '', onClos
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [saved, setSaved] = useState(null); // 올렸지만 채팅 카드만 실패한 공지
 
   const submit = async (e) => {
     e.preventDefault();
+    if (saved) return onClose(); // 이미 올렸음 (카드만 실패) → 다시 올리지 않고 닫기
     if (!target) return setError('공지를 쓸 수 있는 대상이 없어요. 프로필에서 부서를 정해 주세요.');
     if (!title.trim()) return setError('공지 제목을 적어 주세요.');
     setBusy(true);
@@ -52,13 +54,21 @@ export default function NoticeEditor({ notice, rooms, defaultRoomId = '', onClos
     try {
       const saved = notice ? await noticeApi.update(token, notice.id, payload) : await noticeApi.create(token, payload);
       let roomName = '';
+      let cardError = '';
       if (!notice && roomId) {
         const room = rooms?.find((r) => String(r.id) === roomId);
         const result = await emitAck('message:send-card', { roomId: Number(roomId), card: noticeCard(saved, user) });
-        roomName = result.ok ? cleanName(room?.name ?? '') : '';
-        if (!result.ok) setError(`공지는 저장했지만 채팅방에 카드를 보내지 못했어요: ${result.message}`);
+        if (result.ok) roomName = cleanName(room?.name ?? '');
+        else cardError = result.message;
       }
-      onSaved?.(saved, roomName);
+      // 카드만 못 보냈을 때: 공지는 이미 올라갔으니 창은 닫고, 부른 쪽이 알림 (부른 쪽이 안내를 못 하면 창에 남겨 안내)
+      if (cardError && !onSaved) {
+        setSaved(saved);
+        setError(`공지는 올렸지만 채팅방에 카드를 보내지 못했어요: ${cardError}`);
+        setBusy(false);
+        return;
+      }
+      onSaved?.(saved, roomName, cardError);
       onClose();
     } catch (err) {
       setError(err.message);
@@ -149,7 +159,7 @@ export default function NoticeEditor({ notice, rooms, defaultRoomId = '', onClos
             취소
           </button>
           <button type="submit" className="nt-primary" disabled={busy || !targets.length}>
-            {busy ? '저장하는 중…' : notice ? '고치기' : '올리기'}
+            {saved ? '닫기' : busy ? '저장하는 중…' : notice ? '고치기' : '올리기'}
           </button>
         </div>
       </form>

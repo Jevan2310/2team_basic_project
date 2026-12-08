@@ -24,14 +24,16 @@ export default function Home({ rooms }) {
   const unreadRooms = rooms.filter((r) => counts[r.id] > 0).sort((a, b) => counts[b.id] - counts[a.id]);
   const unreadTotal = unreadRooms.reduce((n, r) => n + counts[r.id], 0);
   const todo = todoFor(state);
-  const notices = useNotices().notices.filter((n) => n.forMe && !n.read); // 확인 안 한 공지 (실제)
+  const noticeStore = useNotices();
+  const notices = noticeStore.notices.filter((n) => n.forMe && !n.read); // 확인 안 한 공지 (실제, 최근 100개 안)
+  const noticeUnread = noticeStore.unread; // 숫자는 서버가 전체에서 센 값 (사이드바와 같음)
   const today = [
     ...state.bookings.filter((b) => b.date === t).map((b) => ({ key: `b${b.id}`, time: hh(b.start), title: b.title, sub: `${MEETING_ROOMS.find((r) => r.id === b.room).name} · ${hh(b.start)}~${hh(b.end)}${b.mine ? ' · 내 예약' : ''}`, kind: '회의', past: b.end <= new Date().getHours() })),
     ...state.events.filter((e) => (e.endDate ? e.date <= t && t <= e.endDate : e.date === t)).map((e) => ({ key: `e${e.id}`, time: e.time, title: e.title, sub: '', kind: '일정' })),
     ...mine.events.map((e) => ({ key: `m${e.id}`, time: e.allDay ? '종일' : e.start, title: e.title, sub: `${e.mine ? '내 일정' : `${e.owner.nickname} 공유`}${e.allDay ? '' : ` · ~${e.end}`}`, kind: '일정', past: !e.allDay && e.end <= nowHm() })),
     ...google.events.map((e) => ({ key: `g${e.id}`, time: e.time, title: e.title, sub: `Google${e.end ? ` · ~${e.end}` : ''}${e.location ? ` · ${e.location}` : ''}`, kind: 'Google', past: !e.allDay && Boolean(e.end) && e.end <= nowHm() })),
   ].sort((a, b) => a.time.localeCompare(b.time));
-  const total = unreadRooms.length + todo.length + notices.length + today.length;
+  const total = unreadRooms.length + todo.length + noticeUnread + today.length;
 
   return (
     <div className="tt-page tt-home">
@@ -45,7 +47,7 @@ export default function Home({ rooms }) {
       <div className="tt-stats">
         <Stat n={unreadTotal} label="안 읽은 메시지" tone="blue" real />
         <Stat n={todo.length} label="결재 대기" tone="rose" to="/w/approval" />
-        <Stat n={notices.length} label="확인할 공지" tone="amber" to="/w/notice" real />
+        <Stat n={noticeUnread} label="확인할 공지" tone="amber" to="/w/notice" real />
         <Stat n={today.length} label="오늘 일정" tone="green" to="/w/calendar" />
       </div>
 

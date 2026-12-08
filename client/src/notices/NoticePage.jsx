@@ -45,7 +45,7 @@ const shortDate = (at) => {
 
 export default function NoticePage({ rooms, toast }) {
   const { token } = useAuth();
-  const { notices, canWrite, error, loaded, unread } = useNotices();
+  const { notices, total, canWrite, error, loaded, unread } = useNotices();
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState('all');
   const [editor, setEditor] = useState(null); // { notice? }
@@ -55,7 +55,21 @@ export default function NoticePage({ rooms, toast }) {
   const toolsRef = useRef(null);
   const list = notices.filter(pick[tab]);
   const selId = Number(params.get('id')) || null;
-  const sel = selId ? notices.find((n) => n.id === selId) : null;
+  // 목록(최근 100개)에 없는 오래된 공지 (검색·채팅 카드·알림으로 열 때) → 따로 받음. 목록이 바뀌면(실시간) 다시
+  const inList = selId ? notices.find((n) => n.id === selId) : null;
+  const [extra, setExtra] = useState(null); // { id, notice | null(없거나 못 봄) }
+  useEffect(() => {
+    if (!selId || !loaded || inList) return undefined;
+    let alive = true;
+    noticeApi
+      .get(token, selId)
+      .then((n) => alive && setExtra({ id: selId, notice: n }))
+      .catch(() => alive && setExtra({ id: selId, notice: null }));
+    return () => {
+      alive = false;
+    };
+  }, [selId, loaded, inList, notices, token]);
+  const sel = inList ?? (extra?.id === selId ? extra.notice : undefined); // undefined = 아직 받는 중
   const canWriteAny = canWrite.all || canWrite.departments.length > 0;
 
   const open = (id) => setParams({ id: String(id) });
@@ -66,8 +80,16 @@ export default function NoticePage({ rooms, toast }) {
       notice={editor.notice}
       rooms={rooms}
       onClose={() => setEditor(null)}
-      onSaved={(saved, roomName) => {
-        toast(editor.notice ? '공지를 고쳤어요.' : roomName ? `공지를 올리고 # ${roomName} 에 카드를 보냈어요.` : '공지를 올렸어요.');
+      onSaved={(saved, roomName, cardError) => {
+        toast(
+          editor.notice
+            ? '공지를 고쳤어요.'
+            : cardError
+              ? `공지는 올렸지만 채팅방에 카드를 보내지 못했어요: ${cardError}`
+              : roomName
+                ? `공지를 올리고 # ${roomName} 에 카드를 보냈어요.`
+                : '공지를 올렸어요.',
+        );
         open(saved.id);
       }}
     />
@@ -90,7 +112,7 @@ export default function NoticePage({ rooms, toast }) {
         </button>
         <div className="nt-reader">
           <div className="nt-reader-main">
-            {!loaded ? (
+            {!loaded || sel === undefined ? (
               <p className="muted">불러오는 중…</p>
             ) : sel ? (
               <NoticeDetail key={sel.id} n={sel} token={token} toast={toast} onEdit={() => setEditor({ notice: sel })} onDeleted={back} />
@@ -195,9 +217,9 @@ export default function NoticePage({ rooms, toast }) {
               </section>
             );
           })}
-          {list.length > CARDS && (
+          {(list.length > CARDS || total > notices.length) && (
             <button type="button" className="nt-more" onClick={() => setArchive(true)}>
-              지난 공지 {list.length - CARDS}개 더 보기
+              모든 공지 보기 · {total}건
             </button>
           )}
         </>
