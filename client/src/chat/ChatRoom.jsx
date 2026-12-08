@@ -40,6 +40,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
     messages,
     hasMore,
     newAfterId,
+    readAtEntry,
     loadingOlder,
     error,
     connected,
@@ -334,6 +335,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         loadingOlder={loadingOlder}
         onLoadOlder={loadOlder}
         unreadCountOf={unreadCountOf}
+        readAtEntry={readAtEntry}
         ctx={messageCtx}
       />
       {notice && (

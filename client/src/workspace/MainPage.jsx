@@ -7,7 +7,7 @@ import Sidebar from './Sidebar.jsx';
 import { MENUS } from './menus.js';
 import Home from './Home.jsx';
 import DrivePanel from './DrivePanel.jsx';
-import RoomInfo from './RoomInfo.jsx';
+import RoomInfo, { RecentShared } from './RoomInfo.jsx';
 import { MeetingPage, CalendarPage, ReportPage, RequestPage } from './FeaturePages.jsx';
 import NoticePage from '../notices/NoticePage.jsx';
 import ApprovalPage from './ApprovalPage.jsx';
@@ -25,6 +25,8 @@ import './workspace.css';
 // 폴더 관리·편집기는 /drive 페이지 (거기서는 채팅이 오른쪽 아래 💬)
 const PAGES = { notice: NoticePage, approval: ApprovalPage, meeting: MeetingPage, calendar: CalendarPage, report: ReportPage, request: RequestPage, org: OrgPage };
 
+const PANEL_LABELS = { shared: '최근 공유', info: '대화방 정보', drive: '드라이브' };
+
 export default function MainPage() {
   const { roomId: roomParam, menu } = useParams();
   const roomId = roomParam ? Number(roomParam) : null;
@@ -33,7 +35,7 @@ export default function MainPage() {
   const roomsApi = useRooms();
   const { user } = useAuth();
   const { setInlineRoomId } = useChatWidget();
-  const [panel, setPanel] = useState('drive'); // 대화 오른쪽 패널: 'info' | 'drive' | null(닫힘)
+  const [panel, setPanel] = useState('drive'); // 대화 오른쪽 패널: 'shared'(최근 공유) | 'info' | 'drive' | null(닫힘)
   const [navOpen, setNavOpen] = useState(false); // 휴대폰: 왼쪽 메뉴 열림
   const [toastText, setToastText] = useState('');
   const timer = useRef(null);
@@ -127,15 +129,23 @@ export default function MainPage() {
       <Sidebar roomsApi={roomsApi} open={navOpen} onClose={() => setNavOpen(false)} />
       <main className="tt-main">{center}</main>
       {roomId && panel && !isBot && (
-        <aside className="tt-panel" aria-label={panel === 'drive' ? '드라이브' : '대화방 정보'}>
+        <aside className="tt-panel" aria-label={PANEL_LABELS[panel]}>
           <header>
             <div className="tt-tabs small">
+              {/* 첫 탭 = 최근 공유 (B안 · 2026-12-08 ch1) */}
+              <button type="button" className={panel === 'shared' ? 'active' : ''} onClick={() => setPanel('shared')}>최근 공유</button>
               <button type="button" className={panel === 'info' ? 'active' : ''} onClick={() => setPanel('info')}>정보</button>
               <button type="button" className={panel === 'drive' ? 'active' : ''} onClick={() => setPanel('drive')}>드라이브</button>
             </div>
             <button type="button" className="tt-icon-btn" onClick={() => setPanel(null)} aria-label="패널 닫기"><Icon name="close" size={20} /></button>
           </header>
-          {panel === 'drive' ? <DrivePanel roomId={roomId} roomName={room ? roomTitle(room) : ''} /> : <RoomInfo roomId={roomId} />}
+          {panel === 'drive' ? (
+            <DrivePanel roomId={roomId} roomName={room ? roomTitle(room) : ''} />
+          ) : panel === 'shared' ? (
+            <RecentShared roomId={roomId} />
+          ) : (
+            <RoomInfo roomId={roomId} />
+          )}
         </aside>
       )}
       {toastText && (

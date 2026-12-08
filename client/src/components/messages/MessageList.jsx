@@ -26,9 +26,24 @@ function isContinued(m, prev) {
 // - 이전 대화 불러오기: 보던 위치 그대로 유지
 // - 수정·반응처럼 메시지가 바뀌기만 했으면: 스크롤을 건드리지 않음 (맨 아래를 보고 있었으면 맨 아래 유지)
 // newAfterId: 방에 들어올 때 받은 마지막 메시지 id. 이보다 뒤에 온 것만 "새 메시지" 효과 (처음 화면·이전 대화는 효과 없음)
-export default function MessageList({ messages, newAfterId, hasMore, loadingOlder, onLoadOlder, unreadCountOf, ctx }) {
+// readAtEntry: 들어오기 전 내 책갈피(마지막으로 읽은 메시지 id) → 그 뒤 첫 남의 글 앞에 "여기까지 읽었어요" 선 (ch3, 2026-12-08)
+//   들어오면 선이 보이게 그 자리로 내려가고, 직접 아래 끝까지 스크롤하거나 내가 글을 보내면 사라진다
+export default function MessageList({ messages, newAfterId, hasMore, loadingOlder, onLoadOlder, unreadCountOf, readAtEntry, ctx }) {
   const { myId } = ctx;
   const boxRef = useRef(null);
+  const lineRef = useRef(null);
+  const jumpedAt = useRef(0);
+  // 선 자리: undefined = 아직 안 정함, null = 없음, 숫자 = 이 메시지 앞에 선
+  // 기억해 둔 화면이 아니라 서버에서 방 정보·최근 대화를 받은 뒤(readAtEntry 가 정해짐)에 한 번만 정한다
+  // 들어온 뒤에 온 글(newAfterId 보다 뒤)은 지금 보고 있는 것이라 빼고, 내 글도 뺀다
+  const [readLineBefore, setReadLineBefore] = useState(undefined);
+  if (readLineBefore === undefined && readAtEntry !== undefined) {
+    const first = readAtEntry ? messages.find((m) => m.id > readAtEntry && m.id <= (newAfterId ?? Infinity) && fromPerson(m) && m.user?.id !== myId && !m.pending) : null;
+    setReadLineBefore(first?.id ?? null);
+  }
+  // 내가 글을 보내면 다 읽은 것
+  const last = messages.at(-1);
+  if (readLineBefore && last && last.user?.id === myId && last.id > readLineBefore && !last.pending) setReadLineBefore(null);
   const prev = useRef({ firstId: null, lastId: null, scrollHeight: 0, nearBottom: true });
   const [menu, setMenu] = useState(null); // 열린 메시지 메뉴 { messageId, anchor }
   const [editingId, setEditingId] = useState(null); // 수정 중인 메시지
@@ -115,10 +130,24 @@ export default function MessageList({ messages, newAfterId, hasMore, loadingOlde
     for (const row of box.children) observer.observe(row);
   }, [messages]);
 
+  // 선이 처음 생기면 그 자리로 (선이 화면 위쪽에 오게). 맨 아래로 내린 다음에 실행된다
+  const hasLine = Boolean(readLineBefore);
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const line = lineRef.current;
+    if (!hasLine || !box || !line) return;
+    box.scrollTop = Math.max(0, box.scrollTop + line.getBoundingClientRect().top - box.getBoundingClientRect().top - 24);
+    jumpedAt.current = Date.now();
+    prev.current.nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  }, [hasLine]);
+
   const onScroll = () => {
     const box = boxRef.current;
-    prev.current.nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    const gap = box.scrollHeight - box.scrollTop - box.clientHeight;
+    prev.current.nearBottom = gap < 80;
     prev.current.scrollHeight = box.scrollHeight;
+    // 직접 아래 끝까지 읽으면 선을 지운다 (선 자리로 옮긴 직후 생기는 스크롤은 빼고)
+    if (readLineBefore && gap < 4 && Date.now() - jumpedAt.current > 600) setReadLineBefore(null);
   };
 
   return (
@@ -133,6 +162,11 @@ export default function MessageList({ messages, newAfterId, hasMore, loadingOlde
         <div key={m.id} className={newAfterId !== null && m.id > newAfterId ? 'msg-enter' : undefined}>
           {dateOf(m.createdAt) !== dateOf(messages[i - 1]?.createdAt) && (
             <div className="msg-date">{dateOf(m.createdAt)}</div>
+          )}
+          {m.id === readLineBefore && (
+            <div className="msg-read-line" ref={lineRef} role="separator">
+              <span>여기까지 읽었어요</span>
+            </div>
           )}
           <MessageItem
             message={m}

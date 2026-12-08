@@ -7,17 +7,24 @@ import FileCard from '../components/messages/FileCard.jsx';
 import FolderCard from '../components/messages/FolderCard.jsx';
 import WorkCard from '../components/messages/WorkCard.jsx';
 
-// 메인 화면 오른쪽 "정보" 탭 (TeamTalk 시안의 오른쪽 패널): 참여자 + 이 방에 공유된 파일·폴더·업무 카드 (최근 50개 안에서)
-export default function RoomInfo({ roomId }) {
+const SHARED_TYPES = ['file', 'folder', 'card'];
+const dateOf = (createdAt) => createdAt?.slice(0, 10) ?? '';
+const timeOf = (createdAt) => createdAt?.slice(11, 16) ?? ''; // "2026-11-27 13:19:58" → "13:19"
+
+// 오른쪽 패널 데이터: 참여자 + 이 방에 공유된 파일·폴더·업무 카드 (최근 50개 안에서, 새것부터)
+// 새 카드가 오거나 참여자가 바뀌면 다시 받는다. "정보" 탭과 "최근 공유" 탭이 같이 쓴다
+function useRoomPanelData(roomId) {
   const { token } = useAuth();
   const [members, setMembers] = useState([]);
   const [shared, setShared] = useState([]);
+  const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(() => {
     Promise.all([api(`/rooms/${roomId}`, { token }), api(`/rooms/${roomId}/messages`, { token })])
       .then(([detail, history]) => {
         setMembers(detail.members);
-        setShared(history.messages.filter((m) => ['file', 'folder', 'card'].includes(m.type) && !m.deletedAt).reverse());
+        setShared(history.messages.filter((m) => SHARED_TYPES.includes(m.type) && !m.deletedAt).reverse());
+        setLoaded(true);
       })
       .catch(() => {});
   }, [roomId, token]);
@@ -25,18 +32,32 @@ export default function RoomInfo({ roomId }) {
     load();
   }, [load]);
 
-  // 이 방에 새 카드가 오거나 참여자가 바뀌면 다시
   useEffect(() => {
-    const onNew = (m) => m.roomId === roomId && ['file', 'folder', 'card'].includes(m.type) && load();
+    const onNew = (m) => m.roomId === roomId && SHARED_TYPES.includes(m.type) && load();
+    const onUpdated = (m) => m.roomId === roomId && SHARED_TYPES.includes(m.type) && load(); // 지운 카드는 빠지게
     const onMembers = ({ roomId: id }) => id === roomId && load();
     socket.on('message:new', onNew);
+    socket.on('message:updated', onUpdated);
     socket.on('room:members', onMembers);
     return () => {
       socket.off('message:new', onNew);
+      socket.off('message:updated', onUpdated);
       socket.off('room:members', onMembers);
     };
   }, [roomId, load]);
 
+  return { members, shared, loaded };
+}
+
+function SharedCard({ m }) {
+  if (m.type === 'file') return <FileCard fileId={m.metadata?.fileId} />;
+  if (m.type === 'folder') return <FolderCard folderId={m.metadata?.folderId} />;
+  return <WorkCard card={m.metadata} />;
+}
+
+// 메인 화면 오른쪽 "정보" 탭: 참여자 (공유된 자료는 "최근 공유" 탭으로 옮김, 2026-12-08 ch1)
+export default function RoomInfo({ roomId }) {
+  const { members } = useRoomPanelData(roomId);
   return (
     <div className="room-info">
       <h3>참여자 {members.length}</h3>
@@ -45,19 +66,31 @@ export default function RoomInfo({ roomId }) {
           <PersonRow key={m.id} user={m} size={28} />
         ))}
       </div>
-      <h3>공유된 자료 {shared.length}</h3>
-      {shared.length === 0 && <p className="muted ri-empty">아직 공유된 파일·폴더·카드가 없어요. 드라이브 탭에서 끌어다 놓아 보세요.</p>}
-      <div className="ri-shared">
-        {shared.map((m) =>
-          m.type === 'file' ? (
-            <FileCard key={m.id} fileId={m.metadata?.fileId} />
-          ) : m.type === 'folder' ? (
-            <FolderCard key={m.id} folderId={m.metadata?.folderId} />
-          ) : (
-            <WorkCard key={m.id} card={m.metadata} />
-          ),
-        )}
-      </div>
+    </div>
+  );
+}
+
+// 오른쪽 패널 첫 탭 "최근 공유" (B안 · 2026-12-08 ch1): 방에 공유된 파일·폴더·업무 카드를 시간순 타임라인으로 (새것이 위)
+// 날짜마다 묶고, 줄마다 시각 · 올린 사람 · 카드
+export function RecentShared({ roomId }) {
+  const { shared, loaded } = useRoomPanelData(roomId);
+  return (
+    <div className="room-info rs-timeline">
+      {loaded && shared.length === 0 && <p className="muted ri-empty">아직 공유된 파일·폴더·카드가 없어요. 드라이브 탭에서 끌어다 놓아 보세요.</p>}
+      <ol className="rs-list">
+        {shared.map((m, i) => (
+          <li key={m.id} className="rs-item">
+            {dateOf(m.createdAt) !== dateOf(shared[i - 1]?.createdAt) && <h3 className="rs-date">{dateOf(m.createdAt)}</h3>}
+            <div className="rs-meta">
+              <time dateTime={m.createdAt}>{timeOf(m.createdAt)}</time>
+              <span>{m.user?.nickname ?? '알 수 없음'}</span>
+            </div>
+            <div className="rs-card">
+              <SharedCard m={m} />
+            </div>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
