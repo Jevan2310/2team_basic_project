@@ -92,18 +92,16 @@ export default function NoticeEditor({ notice, rooms, defaultRoomId = '', onClos
         </label>
 
         <div className="nt-options">
-          <label className="nt-check">
+          <label className="nt-check" title="누가 아직 안 읽었는지 보고, 다시 알릴 수 있어요">
             <input type="checkbox" checked={must} onChange={(e) => setMust(e.target.checked)} />
             <span>
               <strong>필독</strong>
-              <small>누가 아직 안 읽었는지 챙기고, 다시 알릴 수 있어요</small>
             </span>
           </label>
-          <label className="nt-check">
+          <label className="nt-check" title="게시판 맨 앞에 계속 보여요">
             <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
             <span>
               <strong>맨 위에 고정</strong>
-              <small>목록 맨 위에 계속 보여요</small>
             </span>
           </label>
         </div>

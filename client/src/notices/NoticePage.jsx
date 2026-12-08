@@ -6,6 +6,8 @@ import { useAuth } from '../auth/useAuth.js';
 import { dateLabel, todayKey } from '../workspace/demoData.js';
 import NoticeEditor from './NoticeEditor.jsx';
 import NoticeArchive from './NoticeArchive.jsx';
+import NoticeGuide from './NoticeGuide.jsx';
+import Icon from '../calendar/Icon.jsx';
 import UpcomingPager from '../calendar/UpcomingPager.jsx';
 import { Glyph } from '../components/drive/DriveIcon.jsx';
 import { useNotices, noticeApi, bodyOf, scopeLabel, cardSize, isNew } from './noticeStore.js';
@@ -49,6 +51,7 @@ export default function NoticePage({ rooms, toast }) {
   const [editor, setEditor] = useState(null); // { notice? }
   const [query, setQuery] = useState(''); // 공지 검색 (목록 패널에 결과)
   const [archive, setArchive] = useState(false); // 목록 패널 열림
+  const [guide, setGuide] = useState(false); // 사용법 창
   const toolsRef = useRef(null);
   const list = notices.filter(pick[tab]);
   const selId = Number(params.get('id')) || null;
@@ -117,9 +120,11 @@ export default function NoticePage({ rooms, toast }) {
   return (
     <div className={`tt-page nt-page ${returning ? 'nt-return' : ''}`} onAnimationEnd={(e) => returning && e.animationName === 'nt-back-board' && setReturning(false)}>
       <header className="nt-head">
-        <div>
+        <div className="nt-title">
           <h1>공지</h1>
-          <p className="muted">전체 공지는 관리자가, 부서 공지는 그 부서 사람이 써요.</p>
+          <button type="button" className="tt-iconbtn nt-help" onClick={() => setGuide(true)} aria-label="공지 사용법" data-tip="사용법">
+            <Icon name="help" size={18} />
+          </button>
         </div>
         <div className="nt-tools" ref={toolsRef}>
           <label className="nt-search">
@@ -199,6 +204,7 @@ export default function NoticePage({ rooms, toast }) {
           )}
         </>
       )}
+      {guide && <NoticeGuide onClose={() => setGuide(false)} />}
       {editorEl}
     </div>
   );
