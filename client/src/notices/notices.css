@@ -168,7 +168,7 @@ body .tt-page.nt-page button.nt-gcal:disabled { cursor: default; }
 
 /* 쓰기 창 */
 .nt-when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.nt-when input[type='date'], .nt-when input[type='time'] { height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
+.nt-when input[type='date'] { height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
 .nt-when-times { display: inline-flex; align-items: center; gap: 6px; }
 .nt-when-allday { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; cursor: pointer; }
 .nt-when-allday input { margin: 0; accent-color: var(--primary); }

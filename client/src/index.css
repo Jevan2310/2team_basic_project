@@ -571,3 +571,22 @@ button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.tt-org-person):act
   .fpick-folders { min-height: 0; max-height: 170px; padding: 0 0 10px; border-right: none; border-bottom: 1px solid var(--border); }
   .fpick-files { min-height: 180px; }
 }
+
+/* ── 시간 고르기 (components/common/TimePicker) — 버튼 + 30분 단위 목록 ── */
+.tpick-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 112px; height: 36px; padding: 0 10px 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font: inherit; font-size: 14px; color: var(--text); cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+.tpick-btn svg { color: var(--muted); transition: transform 0.15s; }
+.tpick-btn:hover:not(:disabled) { border-color: #c4c9d0; }
+.tpick-btn.open { border-color: var(--primary); box-shadow: 0 0 0 3px rgb(79 70 229 / 0.12); }
+.tpick-btn.open svg { transform: rotate(180deg); }
+.tpick-btn.empty { color: var(--muted); }
+.tpick-btn:focus { outline: none; }
+.tpick-btn:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 3px rgb(79 70 229 / 0.12); }
+.tpick-list { position: fixed; z-index: calc(var(--z-dialog) + 5); display: flex; flex-direction: column; gap: 1px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 12px 32px rgb(16 24 40 / 0.16); animation: tpick-in 0.12s ease-out; }
+@keyframes tpick-in { from { opacity: 0; transform: translateY(-4px); } }
+.tpick-list button { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; height: 32px; padding: 0 10px; border: none; border-radius: 8px; background: none; font: inherit; font-size: 13.5px; color: var(--text); text-align: left; cursor: pointer; }
+.tpick-list button small { font-size: 12px; color: var(--muted); }
+.tpick-list button:hover, .tpick-list button:focus { outline: none; background: #f4f5f7; }
+.tpick-list button[aria-selected='true'] { background: #eef2ff; color: var(--primary); font-weight: 600; }
+.tpick-list button[aria-selected='true'] small { color: var(--primary); }
+.tpick-list .tpick-none { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .tpick-list { animation: none; } .tpick-btn svg { transition: none; } }
