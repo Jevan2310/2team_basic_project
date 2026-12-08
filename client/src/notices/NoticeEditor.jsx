@@ -6,6 +6,7 @@ import { useAuth } from '../auth/useAuth.js';
 import { emitAck } from '../lib/socket.js';
 import { cleanName } from '../chat/roomTitle.js';
 import TimePicker from '../components/common/TimePicker.jsx';
+import DatePicker from '../components/common/DatePicker.jsx';
 import { useNotices, noticeApi, noticeCard, NOTICE_LIMITS } from './noticeStore.js';
 
 // 공지 쓰기·고치기 창
@@ -116,7 +117,7 @@ export default function NoticeEditor({ notice, rooms, defaultRoomId = '', onClos
         <div className="nt-field" title="날짜를 넣으면 공지 대상자의 캘린더에 보여요">
           <span>일시 <small>선택</small></span>
           <div className="nt-when">
-            <input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} aria-label="일시 날짜" />
+            <DatePicker value={eventDate} onChange={setEventDate} allowEmpty placeholder="날짜 고르기" ariaLabel="일시 날짜" />
             {eventDate && (
               <>
                 <label className="nt-when-allday">
@@ -136,9 +137,6 @@ export default function NoticeEditor({ notice, rooms, defaultRoomId = '', onClos
                     <TimePicker value={eventEnd} onChange={setEventEnd} from={eventStart} allowEmpty placeholder="끝 시각" ariaLabel="끝 시각 (선택)" />
                   </span>
                 )}
-                <button type="button" className="nt-when-clear" onClick={() => setEventDate('')}>
-                  일시 빼기
-                </button>
               </>
             )}
           </div>
