@@ -120,13 +120,11 @@ export default function NoticePage({ rooms, toast }) {
   return (
     <div className={`tt-page nt-page ${returning ? 'nt-return' : ''}`} onAnimationEnd={(e) => returning && e.animationName === 'nt-back-board' && setReturning(false)}>
       <header className="nt-head">
-        <div className="nt-title">
-          <h1>공지</h1>
-          <button type="button" className="tt-iconbtn nt-help" onClick={() => setGuide(true)} aria-label="공지 사용법" data-tip="사용법">
-            <Icon name="help" size={18} />
-          </button>
-        </div>
+        <h1>공지</h1>
         <div className="nt-tools" ref={toolsRef}>
+          <button type="button" className="tt-iconbtn nt-help" onClick={() => setGuide(true)} aria-label="공지 사용법" data-tip="사용법">
+            <Icon name="help" size={20} />
+          </button>
           <label className="nt-search">
             <Glyph name="search" size={18} />
             <input
