@@ -76,7 +76,7 @@ export default function MainPage() {
       <div className="tt-room-tools">
         {!isBot && (
           <>
-            <button type="button" className={panel === 'info' ? 'active' : ''} onClick={() => setPanel(panel === 'info' ? null : 'info')} aria-pressed={panel === 'info'} title="채널 정보" aria-label="채널 정보">
+            <button type="button" className={panel === 'info' ? 'active' : ''} onClick={() => setPanel(panel === 'info' ? null : 'info')} aria-pressed={panel === 'info'} title="대화방 정보" aria-label="대화방 정보">
               <Icon name="info" />
             </button>
             <button type="button" className={panel === 'drive' ? 'active' : ''} onClick={() => setPanel(panel === 'drive' ? null : 'drive')} aria-pressed={panel === 'drive'} title="드라이브" aria-label="드라이브">
@@ -128,7 +128,7 @@ export default function MainPage() {
       <Sidebar roomsApi={roomsApi} open={navOpen} onClose={() => setNavOpen(false)} />
       <main className="tt-main">{center}</main>
       {roomId && panel && !isBot && (
-        <aside className="tt-panel" aria-label={panel === 'drive' ? '드라이브' : '채널 정보'}>
+        <aside className="tt-panel" aria-label={panel === 'drive' ? '드라이브' : '대화방 정보'}>
           <header>
             <div className="tt-tabs small">
               <button type="button" className={panel === 'info' ? 'active' : ''} onClick={() => setPanel('info')}>정보</button>

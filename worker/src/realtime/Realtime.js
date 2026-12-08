@@ -20,10 +20,29 @@ import { usageToday } from '../modules/bot/budget.js';
 //
 // Hibernation: 할 일이 없으면 객체가 잠들어도 연결은 유지된다. 그래서 소켓마다 필요한 값
 // (누구인지 userId, 보고 있는 방 rooms, 소켓 id)은 serializeAttachment 로 소켓에 붙여 둔다 (2KB 까지)
+// 사람 정보를 기억해 두는 시간 (위 userCache 설명)
+const USER_CACHE_MS = 30_000;
+
 export class Realtime extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+    // 이벤트마다 DB 에서 사람 정보를 다시 읽던 것을 잠깐 기억해 둔다 (userId → { user, at }).
+    // 배포 환경은 DB 왕복이 느려서, 메시지 하나 보낼 때마다 한 번씩 더 기다리는 게 체감 지연이 됐다.
+    // - USER_CACHE_MS 가 지나면 다시 읽는다 (지워진 계정은 늦어도 그 시간 안에 끊김)
+    // - 프로필이 바뀌면 user:updated 를 이 객체가 뿌리므로 그때 바로 지운다 (broadcast 참고)
+    // - 객체가 잠들었다 깨면(Hibernation) 메모리가 비므로 그냥 다시 읽는다
+    this.userCache = new Map();
+  }
+
+  // 사람 정보 (짧게 기억해 둔 것이 있으면 그것, 없거나 오래됐으면 DB 에서)
+  async cachedUser(userId) {
+    const hit = this.userCache.get(userId);
+    if (hit && Date.now() - hit.at < USER_CACHE_MS) return hit.user;
+    const user = await findUserById(userId);
+    if (user) this.userCache.set(userId, { user, at: Date.now() });
+    else this.userCache.delete(userId);
+    return user;
   }
 
   // 같은 요청 안에서 getEnv()·getIo() 가 이 객체를 쓰게
@@ -84,7 +103,7 @@ export class Realtime extends DurableObject {
 
   // 화면이 보낸 이벤트 하나 처리. 핸들러 코드는 Socket.IO 때 모양 그대로 (socket.on / socket.join / ack)
   async dispatch(ws, att, msg) {
-    const user = await findUserById(att.userId); // 이름·부서가 바뀌었을 수 있어 매번 새로 (지워진 계정이면 끊음)
+    const user = await this.cachedUser(att.userId); // 이름·부서 변경은 user:updated 때 바로 반영, 지워진 계정은 USER_CACHE_MS 안에 끊음
     if (!user) return this.fail(ws, 'unauthorized');
 
     const handlers = new Map();
@@ -127,6 +146,7 @@ export class Realtime extends DurableObject {
 
   // targets: 'all' 또는 ['user:3', 'room:5', …]
   broadcast(targets, event, data) {
+    if (event === 'user:updated' && data?.id) this.userCache.delete(data.id); // 프로필이 바뀐 사람은 다음 이벤트 때 새로 읽기
     const frame = JSON.stringify({ t: 'event', e: event, d: data });
     const all = targets === 'all';
     const users = new Set();

@@ -3,7 +3,7 @@
 // 방을 볼 수 있는 조건 (SQL 조각). 쓰는 쪽에서 rooms 를 r, users 를 u 로 이름 붙여야 한다.
 //  - group      단체방   : 모두
 //  - bot        봇 방    : 방 주인만
-//  - direct     1:1 방   : 참여자로 등록된 두 사람만
+//  - direct     1:1 방   : 참여자로 등록된 두 사람만 (나가면 참여 기록이 빠져서 목록에서 사라짐. 대화는 남음 → direct.service.js)
 //  - department 부서방   : "지금" 그 부서인 사람만
 //    → 참여 기록(room_members)이 남아 있어도 부서가 바뀌면 바로 못 본다. 부서가 NULL 이면 비교 결과가 거짓이라 역시 못 본다.
 // 여기 없는 종류의 방은 아무에게도 안 보인다 (새 종류를 만들 때 실수로 공개되는 것 방지)
@@ -14,10 +14,10 @@ export const CAN_SEE_ROOM = `(
   OR (r.type = 'department' AND r.department = u.department)
 )`;
 
-// 나갈 수 없는 방과 안내 문구. 여기 없는 종류(group)는 나갈 수 있다.
+// 나갈 수 없는 방과 안내 문구. 여기 없는 종류(group, direct)는 나갈 수 있다.
+// 1:1 방은 나가도 대화를 지우지 않는다: 내 목록에서만 사라지고, 다시 대화를 시작하거나 상대가 메시지를 보내면 돌아온다
 const LEAVE_BLOCKED = {
   bot: '봇 방은 나갈 수 없어요.',
-  direct: '1:1 대화방은 나갈 수 없어요.',
   department: '부서방은 나갈 수 없어요.',
 };
 

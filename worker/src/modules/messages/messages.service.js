@@ -1,4 +1,5 @@
-import { pool, batch, NOW } from '../../lib/db.js';
+import { pool, batch, NOW, parseRow } from '../../lib/db.js';
+import { CAN_SEE_ROOM } from '../rooms/rooms.access.js';
 
 export const MESSAGE_MAX_LENGTH = 2000;
 
@@ -72,6 +73,34 @@ export async function saveMessage({ roomId, userId = null, type = 'text', conten
     [roomId, userId, type, content, metadata ? JSON.stringify(metadata) : null],
   );
   return findMessage(result.insertId);
+}
+
+// 채팅 입력칸에서 보낸 글 저장 (message:send 전용, 가장 자주 불리는 길이라 빠르게).
+// 예전: 참여 확인(isMember) → INSERT → 다시 읽기 → 반응 읽기 = DB 왕복 4번.
+// 배포 환경에서는 DB 한 번 다녀오는 데 수십~수백 ms 라 글이 화면에 뜨기까지 1초 가까이 걸렸다.
+// 지금: D1 batch 하나(= 왕복 1번, 한 트랜잭션)로
+//   ① 참여자일 때만 INSERT (INSERT … SELECT … WHERE EXISTS — isMember 와 같은 조건)
+//   ② 방금 넣은 글을 보낸 사람 정보와 함께 읽기. changes() = 1 (①이 실제로 넣었을 때)만 → 참여자가 아니면 빈 결과
+// 새 글이라 반응은 아직 없으므로 반응 조회는 하지 않는다.
+// 돌려주는 값: 메시지, 참여자가 아니면 null
+export async function saveMemberMessage({ roomId, userId, content }) {
+  const [, read] = await batch([
+    [
+      `INSERT INTO messages (room_id, user_id, type, content)
+       SELECT ?, ?, 'text', ?
+        WHERE EXISTS (
+          SELECT 1
+            FROM room_members m
+            JOIN rooms r ON r.id = m.room_id
+            JOIN users u ON u.id = m.user_id
+           WHERE m.room_id = ? AND m.user_id = ? AND ${CAN_SEE_ROOM}
+        )`,
+      [roomId, userId, content, roomId, userId],
+    ],
+    [`${SELECT_MESSAGE} WHERE m.id = last_insert_rowid() AND changes() = 1`],
+  ]);
+  const row = read.results[0];
+  return row ? toMessage(parseRow(row)) : null;
 }
 
 // 최근 메시지 limit개 (before 가 있으면 그 번호보다 이전 것). 화면에 그리기 좋게 오래된 것 → 최근 순으로 돌려준다.

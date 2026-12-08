@@ -138,7 +138,7 @@ export default function MessageList({ messages, newAfterId, hasMore, loadingOlde
             message={m}
             continued={isContinued(m, messages[i - 1])}
             mine={fromPerson(m) && m.user?.id === myId}
-            unread={m.deletedAt ? 0 : (unreadCountOf?.(m) ?? 0)}
+            unread={m.deletedAt || m.pending ? 0 : (unreadCountOf?.(m) ?? 0)} // 보내는 중인 글은 아직 숫자 없음
             selected={menu?.messageId === m.id}
             editing={editingId === m.id}
             ctx={itemCtx}

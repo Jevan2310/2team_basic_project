@@ -12,11 +12,12 @@ import { MENUS } from './menus.js';
 import { useApprovalCounts } from './approvalApi.js';
 import { cleanName } from '../chat/roomTitle.js';
 
-// 메인 화면 왼쪽 사이드바 (240px, 아이콘 없이 글자만): 이름 · 맨 위 고정(공지 · AI 봇) · 업무 · 채널(＋ 만들기) · 부서 · 1:1 대화 · 내 프로필
+// 메인 화면 왼쪽 사이드바 (240px, 아이콘 없이 글자만): 이름 · 맨 위 고정(공지 · AI 봇) · 업무 · 부서 · 단체 채팅(＋ 만들기) · 1:1 대화 · 내 프로필
+// (화면 이름 "단체 채팅" = 예전 "채널". 코드·API 에서는 방 종류 group)
 // 오늘·캘린더·조직도·드라이브는 왼쪽 아이콘 줄에서. 전체 검색(시연)은 2026-12-04 점검 때 바로가기와 함께 뺐다
-// "전체 공지" 채널은 맨 위 공지와 겹쳐서 채널 목록에서만 숨긴다 (2026-12-07 점검. DB 의 방은 그대로)
+// "전체 공지" 방은 맨 위 공지와 겹쳐서 단체 채팅 목록에서만 숨긴다 (2026-12-07 점검. DB 의 방은 그대로)
 const NOTICE_CHANNEL = '전체 공지';
-// ✅ 진짜로 동작: 채널 목록·만들기·안 읽은 수, 부서방(DepartmentList), 1:1 대화(DirectList), AI 봇, 드라이브·편집기
+// ✅ 진짜로 동작: 단체 채팅 목록·만들기·안 읽은 수, 부서방(DepartmentList), 1:1 대화(DirectList), AI 봇, 드라이브·편집기
 // 시연: 업무 메뉴(공지·결재·회의실·캘린더·주간보고·요청)는 예시 데이터, 검색·상태는 화면만
 export default function Sidebar({ roomsApi, open, onClose }) {
   const { user } = useAuth();
@@ -97,8 +98,11 @@ export default function Sidebar({ roomsApi, open, onClose }) {
           </Collapse>
         </section>
 
+        {/* 대화 칸 순서: 부서방 → 단체 채팅 → 1:1 대화 (회사에서 가장 자주 쓰는 내 부서를 맨 위로) */}
+        <DepartmentList rooms={rooms} loading={loading} />
+
         <section>
-          <GroupHead title="채널" count={`${joined.length}개`} open={showChannels} onToggle={() => setShowChannels((v) => !v)}>
+          <GroupHead title="단체 채팅" count={`${joined.length}개`} open={showChannels} onToggle={() => setShowChannels((v) => !v)}>
             <button
               type="button"
               className="tt-icon-btn small"
@@ -106,8 +110,8 @@ export default function Sidebar({ roomsApi, open, onClose }) {
                 setAdding((v) => !v);
                 setShowChannels(true);
               }}
-              title="채널 만들기"
-              aria-label="채널 만들기"
+              title="단체 채팅 만들기"
+              aria-label="단체 채팅 만들기"
               aria-expanded={adding}
             >
               ＋
@@ -115,7 +119,7 @@ export default function Sidebar({ roomsApi, open, onClose }) {
           </GroupHead>
           {adding && (
             <form className="tt-add" onSubmit={onCreate}>
-              <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="새 채널 이름" maxLength={30} autoFocus aria-label="새 채널 이름" />
+              <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="새 단체 채팅 이름" maxLength={30} autoFocus aria-label="새 단체 채팅 이름" />
               <button type="submit" disabled={!newName.trim()}>만들기</button>
             </form>
           )}
@@ -131,7 +135,7 @@ export default function Sidebar({ roomsApi, open, onClose }) {
               {others.length > 0 && (
                 <>
                   <button type="button" className="tt-nav tt-more" onClick={(e) => { e.stopPropagation(); setShowOthers((v) => !v); }} aria-expanded={showOthers}>
-                    <span>{showOthers ? '▾' : '▸'} 참여할 수 있는 채널 {others.length}</span>
+                    <span>{showOthers ? '▾' : '▸'} 참여할 수 있는 단체 채팅 {others.length}</span>
                   </button>
                   {showOthers &&
                     others.map((r) => (
@@ -144,8 +148,6 @@ export default function Sidebar({ roomsApi, open, onClose }) {
               )}
           </Collapse>
         </section>
-
-        <DepartmentList rooms={rooms} loading={loading} />
 
         <DirectList roomsApi={roomsApi} />
       </nav>

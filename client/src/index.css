@@ -98,6 +98,8 @@ a { color: var(--primary); text-decoration: none; }
 .load-older { align-self: center; margin-bottom: 8px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .msg-date { align-self: center; text-align: center; margin: 12px auto 6px; padding: 2px 12px; font-size: 12px; color: var(--muted); background: #e3e7ed; border-radius: 999px; width: fit-content; }
 .msg { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 2px; }
+/* 보내는 중인 내 글 (서버 응답 전에 먼저 보여 줌): 살짝 흐리게. 응답이 오면 진짜 글로 바뀌며 보통 0.1~0.3초 */
+.msg-pending .msg-bubble { opacity: 0.6; }
 .msg-continued { margin-top: 2px; }
 .msg-mine { justify-content: flex-end; }
 .msg-avatar { width: 36px; flex-shrink: 0; }

@@ -1,6 +1,7 @@
 import { isMember, markRead, listMemberIds, findRoom } from '../modules/rooms/rooms.service.js';
 import {
   saveMessage,
+  saveMemberMessage,
   findMessage,
   editMessage,
   deleteMessage,
@@ -12,6 +13,7 @@ import { toId } from '../lib/validate.js';
 import { findFile, getContents } from '../modules/drive/drive.service.js';
 import { isQuestionFor, handleQuestion, handleAgent, confirmAction, shareReply } from '../modules/bot/bot.service.js';
 import { waitUntil } from '../env.js';
+import { restoreDirectPartner, withPartner } from '../modules/rooms/direct.service.js';
 
 // Socket.IO 때 핸들러를 그대로 옮김. socket·io 는 Realtime.js 가 같은 모양으로 만들어 넘긴다
 // 방 하나 = 소켓 그룹 하나 ("room:3"). 그룹에 들어간 소켓에게만 그 방 메시지가 간다.
@@ -71,12 +73,22 @@ export function registerChatHandlers(io, socket) {
     io.to(`user:${user.id}`).emit('room:read', { roomId, lastReadMessageId: messageId });
   }
 
+  // 1:1 방에서 상대가 나가 있었으면 되돌리고, 상대 목록에 방이 다시 생기게 room:created (이름은 상대 기준 = 내 이름)
+  // 알림(notify:message)보다 먼저 해야 되돌린 상대에게도 알림이 간다
+  async function bringBackPartner(room, message) {
+    const partnerId = await restoreDirectPartner(room, user.id, message.id);
+    if (!partnerId) return;
+    const [theirs] = await withPartner([room], partnerId);
+    io.to(`user:${partnerId}`).emit('room:created', { ...theirs, memberCount: 2 });
+  }
+
   // 새 메시지를 방에 알리기: 방 전체에 message:new, 보낸 사람 읽음, 다른 참여자에게 알림
   async function announce(roomId, message, ack) {
     io.to(roomKey(roomId)).emit('message:new', message);
     reply(ack, { ok: true, message });
     await markMineRead(roomId, message.id);
     const room = await findRoom(roomId);
+    await bringBackPartner(room, message);
     const others = (await listMemberIds(roomId)).filter((uid) => uid !== user.id).map((uid) => `user:${uid}`);
     if (others.length) io.to(others).emit('notify:message', { roomId, roomName: room.name, message });
   }
@@ -140,9 +152,9 @@ export function registerChatHandlers(io, socket) {
       const text = String(content ?? '').trim();
       if (!text) return reply(ack, { ok: false, message: '내용을 입력해 주세요.' });
       if (text.length > MESSAGE_MAX_LENGTH) return reply(ack, { ok: false, message: `메시지는 ${MESSAGE_MAX_LENGTH}자까지예요.` });
-      if (!(await isMember(id, user.id))) return reply(ack, { ok: false, message: '참여한 방이 아니에요.' });
-
-      const message = await saveMessage({ roomId: id, userId: user.id, content: text });
+      // 참여 확인과 저장을 DB 한 번 왕복으로 (saveMemberMessage 설명 참고). 참여자가 아니면 null
+      const message = await saveMemberMessage({ roomId: id, userId: user.id, content: text });
+      if (!message) return reply(ack, { ok: false, message: '참여한 방이 아니에요.' });
       io.to(roomKey(id)).emit('message:new', message);
       reply(ack, { ok: true, message });
 
@@ -150,6 +162,7 @@ export function registerChatHandlers(io, socket) {
       await markMineRead(id, message.id);
       // 다른 참여자들에게 알림 (방 화면을 안 보고 있어도 받도록 user:N 그룹으로)
       const room = await findRoom(id);
+      await bringBackPartner(room, message); // 1:1 방에서 나가 있던 상대 되돌리기
       const others = (await listMemberIds(id)).filter((uid) => uid !== user.id).map((uid) => `user:${uid}`);
       if (others.length) io.to(others).emit('notify:message', { roomId: id, roomName: room.name, message });
 

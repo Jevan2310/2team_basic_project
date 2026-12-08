@@ -20,7 +20,8 @@
 | POST | `/api/rooms/direct` | ✅ | `{ userId }` 상대 | `{ room }` 둘의 1:1 방 (없으면 만들고 201 + 두 사람에게 소켓 `room:created`). `room.name`은 **보는 사람 기준 상대 이름**, `room.partner` = `{ id, nickname, department, role, avatarUrl }` (방 목록·방 정보도 같음) | 400 나 자신, 404 없는 사용자·봇 |
 | GET | `/api/rooms/:roomId` | ✅ | — | `{ room, members: [{ id, nickname, department, role, avatarUrl, joinedAt, lastReadMessageId }], joined }` | 404 없는 방·볼 수 없는 방 (아래 `:roomId` API 모두 같음) |
 | POST | `/api/rooms/:roomId/join` | ✅ | — | `{ joined: true, isNew }` + 처음이면 소켓 `room:members` | 404 |
-| POST | `/api/rooms/:roomId/leave` | ✅ | — | `{ left }` + 소켓 `room:members` | 400 봇 방·1:1 방·부서방 (나갈 수 없음), 404 |
+| POST | `/api/rooms/:roomId/leave` | ✅ | — | `{ left }` + 소켓 `room:members`. **1:1 방은 나가도 대화가 지워지지 않음**: 내 목록에서만 빠지고, `POST /api/rooms/direct` 로 다시 열거나 상대가 메시지를 보내면 (상대에게 `room:created` 와 함께) 돌아옴 | 400 봇 방·부서방 (나갈 수 없음), 404 |
+| DELETE | `/api/rooms/:roomId` | ✅ | — | `{ deleted: true }` + 접속한 모두에게 소켓 `room:deleted`. 단체 채팅을 **만든 사람만**. 메시지·참여 기록·반응이 함께 지워짐 (되돌릴 수 없음) | 400 단체 채팅이 아님, 403 만든 사람이 아님, 404 |
 | POST | `/api/bot/room` | ✅ | — | `{ room }` 내 봇 1:1 방 (없으면 만들고 봇 인사말) — 12단계 | — |
 | GET | `/api/bot/status` | ✅ | — | `{ ai, provider, model, files, usage }` — `ai`: 지금 AI 답을 쓸 수 있는지 (설정됨 + 오늘 사용량 남음), `provider`: `gemma`·`claude`·`null`, `files`: 봇이 읽어 둔 파일 수, `usage`: Gemma 일 때 오늘 사용량 `{ used, limit, exhausted }` (뉴런, UTC 0시 초기화) | — |
 | GET | `/api/bot/pending` | ✅ | — | `{ files: [{ id, name, size, version }] }` 봇이 아직 못 읽은 파일 중 **내가 편집 권한** 있는 것 (최대 5개) → 화면이 글을 뽑아 아래로 | — |

@@ -28,6 +28,8 @@ const DRAWN = {
   folder: <path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" />,
   'sign-out': <path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M16 8l4 4-4 4M9 12h11" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
+  // 휴지통 (단체 채팅 삭제 버튼 — 만든 사람에게만 보임). 같은 선 굵기로 그림
+  trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />,
   // 서류 (업무 메뉴)
   'file-text': <path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7zM14 3v4h4M9 12h6M9 16h6" />,
   // 말풍선 (채팅 바로가기, Phosphor ChatCircle 모양 — 피그마 시안에 없어서 같은 굵기로 그림)

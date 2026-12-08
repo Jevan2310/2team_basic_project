@@ -70,6 +70,8 @@ function Reactions({ reactions, myId, nameOf, onReact }) {
 // body: 말풍선 안에 글 대신 그릴 것 (파일 카드 등). 없으면 글
 function TextMessage({ message, mine, continued, unread, selected, editing, ctx, body }) {
   const deleted = Boolean(message.deletedAt);
+  // 보내는 중 (서버 응답 전에 먼저 보여 준 내 글): 흐리게, 메뉴(반응·수정·삭제)는 아직 못 엶
+  const pending = Boolean(message.pending);
   const react = (emoji) => ctx.onReact(message, emoji);
   const pointerType = useRef('mouse'); // 마우스로 눌렀는지, 손가락(터치)으로 눌렀는지
 
@@ -81,7 +83,7 @@ function TextMessage({ message, mine, continued, unread, selected, editing, ctx,
 
   // PC: 우클릭한 자리에 메뉴 (키보드 메뉴 키는 좌표가 0이라 말풍선 아래에)
   const onContextMenu = (e) => {
-    if (deleted) return; // 지운 글은 브라우저 기본 메뉴
+    if (deleted || pending) return; // 지운 글·보내는 중인 글은 브라우저 기본 메뉴
     e.preventDefault();
     if (e.clientX === 0 && e.clientY === 0) return openBelow(e.currentTarget);
     ctx.onOpenMenu(message, { x: e.clientX, y: e.clientY, aboveY: e.clientY, alignRight: false });
@@ -89,13 +91,13 @@ function TextMessage({ message, mine, continued, unread, selected, editing, ctx,
 
   // 휴대폰: 탭하면 메뉴 열기/닫기. 마우스 왼쪽 클릭은 글자 선택용으로 비워 둔다
   const onClick = (e) => {
-    if (deleted || pointerType.current === 'mouse') return;
+    if (deleted || pending || pointerType.current === 'mouse') return;
     if (selected) return ctx.onCloseMenu();
     openBelow(e.currentTarget);
   };
 
   return (
-    <div className={`msg ${mine ? 'msg-mine' : ''} ${continued ? 'msg-continued' : ''}`}>
+    <div className={`msg ${mine ? 'msg-mine' : ''} ${continued ? 'msg-continued' : ''} ${pending ? 'msg-pending' : ''}`} aria-busy={pending || undefined}>
       {/* 왼쪽에 프로필 (이어 보낸 글은 자리만 비워 둠).
           내 글의 프로필·이름은 메인 화면(피그마 시안: 모두 왼쪽 정렬)에서만 보이고, 채팅 팝업에서는 CSS 로 숨긴다 (index.css .msg-avatar-mine) */}
       <div className={`msg-avatar ${mine ? 'msg-avatar-mine' : ''}`}>{!continued && <Avatar user={message.user} size={ctx.avatarSize} />}</div>
@@ -128,7 +130,7 @@ function TextMessage({ message, mine, continued, unread, selected, editing, ctx,
               onClick={onClick}
               onContextMenu={onContextMenu}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
+                if (!pending && (e.key === 'Enter' || e.key === ' ')) {
                   e.preventDefault();
                   if (selected) ctx.onCloseMenu();
                   else openBelow(e.currentTarget);

@@ -135,7 +135,7 @@ export default function Home({ rooms }) {
         <h2>이 초안에서 해 볼 수 있는 것</h2>
         <ul>
           <li>
-            <span className="tt-real">실제</span> 왼쪽 <strong>채널</strong>에서 실시간 대화 · 읽음 숫자 · 반응 · 수정/삭제, <strong>AI 봇</strong> 질문
+            <span className="tt-real">실제</span> 왼쪽 <strong>부서방 · 단체 채팅 · 1:1 대화</strong>에서 실시간 대화 · 읽음 숫자 · 반응 · 수정/삭제, <strong>AI 봇</strong> 질문
           </li>
           <li>
             <span className="tt-real">실제</span> 대화 중 오른쪽 <strong>물풍선</strong> → 드라이브 패널에서 파일·폴더를 채팅창으로 <strong>끌어다 놓기</strong> (폴더 카드도 보는 사람 권한으로 확인)

@@ -14,7 +14,8 @@ function isViewing(activeRoomId, roomId) {
 }
 
 export function UnreadProvider({ children }) {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const myId = user?.id;
   const { activeRoomId } = useChatWidget();
   const activeRef = useRef(activeRoomId);
   const [counts, setCounts] = useState({}); // { 방 id: 안 읽은 개수 }
@@ -71,14 +72,29 @@ export function UnreadProvider({ children }) {
     const onRead = ({ roomId }) => setCounts((prev) => ({ ...prev, [roomId]: 0 }));
 
     socket.on('notify:message', onNotify);
+    // 방이 삭제됨 / 내가 방에서 나감 → 그 방 개수를 지운다
+    const onDeleted = ({ roomId }) =>
+      setCounts((prev) => {
+        if (!(roomId in prev)) return prev;
+        const next = { ...prev };
+        delete next[roomId];
+        return next;
+      });
     socket.on('room:read', onRead);
+    socket.on('room:deleted', onDeleted);
+    const onMembers = ({ roomId, change, user: who }) => {
+      if (change === 'leave' && who?.id === myId) onDeleted({ roomId });
+    };
+    socket.on('room:members', onMembers);
     socket.on('drive:file-added', onFileAdded);
     return () => {
       socket.off('notify:message', onNotify);
       socket.off('room:read', onRead);
+      socket.off('room:deleted', onDeleted);
+      socket.off('room:members', onMembers);
       socket.off('drive:file-added', onFileAdded);
     };
-  }, [dismiss]);
+  }, [dismiss, myId]);
 
   const total = useMemo(() => Object.values(counts).reduce((a, b) => a + b, 0), [counts]);
 
