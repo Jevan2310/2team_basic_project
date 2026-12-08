@@ -1,5 +1,5 @@
 /* ── 공지 (NoticePage · NoticeEditor) ──
-   목록: 가운데 정렬 · 고정 공지는 큰 카드(nt-hero) · 나머지는 한 줄씩(nt-list)
+   목록: 가운데 정렬 · 카드 게시판(nt-cards, 고정 먼저 최근 12개) · 지난 공지·검색은 목록 패널(nt-archive)
    공지 하나: 목록 없이 가운데 크게(nt-article) — 공지가 화면의 주인공
    .tt-page 의 공통 버튼 규칙(테두리)을 이기려고 버튼은 .tt-page.nt-page 로 시작 */
 .tt-page.nt-page { max-width: 980px; width: 100%; margin: 0 auto; }
@@ -10,29 +10,54 @@
 .nt-scope { font-size: 12px; font-weight: 600; color: var(--muted); }
 .nt-new { font-size: 12px; font-weight: 700; color: var(--primary); }
 
-/* 고정 공지: 큰 카드 */
-.nt-heroes { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
-.tt-page.nt-page .nt-heroes button.nt-hero { display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: 100%; padding: 22px 26px; text-align: left; border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--border)); border-radius: 18px; background: color-mix(in srgb, var(--primary) 4%, var(--surface)); color: var(--text); cursor: pointer; transition: box-shadow 0.15s, border-color 0.15s, transform 0.15s; }
-.tt-page.nt-page .nt-heroes button.nt-hero:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); box-shadow: 0 6px 20px rgb(16 24 40 / 0.08); transform: translateY(-1px); }
-.nt-hero-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.nt-hero-title { font-size: 21px; font-weight: 800; line-height: 1.35; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.nt-hero-body { font-size: 14.5px; line-height: 1.65; color: color-mix(in srgb, var(--text) 75%, transparent); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
-.nt-hero-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
-.nt-hero-read { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
-.nt-mini-bar { display: inline-block; width: 90px; height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 22%, transparent); overflow: hidden; }
-.nt-mini-bar span { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
+/* 위쪽: 제목 + 검색 · 목록 아이콘 · 쓰기 (목록 패널은 이 줄 오른쪽 아래로 열림) */
+.nt-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.nt-head h1 { margin: 0; font-size: 22px; }
+.nt-head p { margin: 4px 0 0; font-size: 13px; }
+.nt-tools { position: relative; display: flex; align-items: center; gap: 8px; }
+.nt-search { display: flex; align-items: center; gap: 6px; width: 240px; height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); transition: border-color 0.15s, box-shadow 0.15s, width 0.2s; }
+.nt-search:focus-within { width: 300px; border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); }
+.nt-search input { flex: 1; min-width: 0; border: none; outline: none; background: none; font: inherit; font-size: 14px; color: var(--text); }
+body .tt-page.nt-page button.nt-icon-btn { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--muted); }
+body .tt-page.nt-page button.nt-icon-btn:hover, body .tt-page.nt-page button.nt-icon-btn.on { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
+body .tt-page.nt-page button.nt-write { height: 38px; padding: 0 16px; border: none; border-radius: 999px; background: var(--primary); color: #fff; font-weight: 600; }
+body .tt-page.nt-page button.nt-write:hover { filter: brightness(0.95); }
 
-/* 나머지 공지: 한 줄씩 */
-.nt-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); overflow: hidden; }
-.nt-list li + li { border-top: 1px solid var(--border); }
-body .tt-page.nt-page .nt-list button { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; width: 100%; padding: 15px 20px; border: none; border-radius: 0; background: none; text-align: left; color: var(--text); cursor: pointer; }
-body .tt-page.nt-page .nt-list button:hover { background: color-mix(in srgb, var(--primary) 5%, transparent); }
-.nt-list-title { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 15px; font-weight: 500; }
-.nt-list-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nt-unread .nt-list-title { font-weight: 700; }
-.nt-clip { flex: none; font-size: 12px; }
-.nt-list-meta { display: grid; grid-template-columns: 76px 64px 44px 44px; gap: 10px; font-size: 13px; text-align: right; white-space: nowrap; }
-.nt-list-meta > span { overflow: hidden; text-overflow: ellipsis; }
+/* 카드 게시판 */
+.nt-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
+body .tt-page.nt-page button.nt-card { display: flex; flex-direction: column; align-items: stretch; gap: 10px; min-height: 196px; padding: 18px 20px 16px; text-align: left; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); cursor: pointer; transition: box-shadow 0.15s, border-color 0.15s, transform 0.15s; }
+body .tt-page.nt-page button.nt-card:hover { border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); box-shadow: 0 8px 22px rgb(16 24 40 / 0.08); transform: translateY(-2px); }
+body .tt-page.nt-page button.nt-card.pinned { border-color: color-mix(in srgb, var(--primary) 28%, var(--border)); background: color-mix(in srgb, var(--primary) 5%, var(--surface)); }
+.nt-card-tags { display: flex; align-items: center; gap: 6px; min-height: 18px; }
+.nt-card-tags .nt-dot { margin-left: auto; }
+.nt-card-title { font-size: 16.5px; font-weight: 800; line-height: 1.4; letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.nt-card-body { flex: 1; font-size: 13.5px; line-height: 1.6; color: color-mix(in srgb, var(--text) 70%, transparent); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; }
+.nt-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12.5px; }
+.nt-card-foot > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-card-read { display: inline-flex; flex: none; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.nt-mini-bar { display: inline-block; width: 54px; height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 22%, transparent); overflow: hidden; }
+.nt-mini-bar span { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
+body .tt-page.nt-page button.nt-more { display: block; margin: 18px auto 0; height: 38px; padding: 0 18px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-weight: 600; }
+body .tt-page.nt-page button.nt-more:hover { border-color: var(--primary); color: var(--primary); }
+
+/* 목록 패널 — 목록 아이콘 아래로 말풍선처럼 미끄러져 내려옴 */
+.nt-archive { position: absolute; top: calc(100% + 12px); right: 0; z-index: 40; display: flex; flex-direction: column; width: min(440px, calc(100vw - 32px)); max-height: min(560px, 72vh); border: 1px solid var(--border); border-radius: 18px; background: var(--surface); box-shadow: 0 18px 44px rgb(16 24 40 / 0.18); animation: nt-slide 0.2s ease-out; transform-origin: calc(100% - var(--tail, 24px)) 0; }
+.nt-archive::before { content: ''; position: absolute; top: -7px; right: var(--tail, 24px); width: 12px; height: 12px; background: var(--surface); border-left: 1px solid var(--border); border-top: 1px solid var(--border); transform: rotate(45deg); }
+@keyframes nt-slide { from { opacity: 0; transform: translateY(-8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .nt-archive { animation: none; } }
+.nt-archive-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 14px 18px 10px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.nt-archive-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 6px; }
+body .tt-page.nt-page .nt-archive-list button { display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; padding: 10px 12px; border: none; border-radius: 10px; background: none; text-align: left; color: var(--text); }
+body .tt-page.nt-page .nt-archive-list button:hover { background: color-mix(in srgb, var(--primary) 7%, transparent); }
+.nt-archive-title { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 14px; font-weight: 500; }
+.nt-archive-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-unread .nt-archive-title { font-weight: 700; }
+.nt-archive-meta { font-size: 12px; }
+.nt-archive-none { padding: 28px 12px; text-align: center; font-size: 13px; }
+.nt-pager { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 13px; }
+body .tt-page.nt-page .nt-pager button { height: 30px; padding: 0 12px; border: none; border-radius: 8px; background: none; font-size: 13px; font-weight: 600; color: var(--primary); }
+body .tt-page.nt-page .nt-pager button:disabled { color: var(--muted); opacity: 0.5; }
+body .tt-page.nt-page .nt-pager button:not(:disabled):hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
 
 /* 공지 하나: 가운데 크게 */
 body .tt-page.nt-page button.nt-back { align-self: flex-start; height: 32px; margin-bottom: 14px; padding: 0 10px; border: none; border-radius: 8px; background: none; font-size: 14px; font-weight: 600; color: var(--muted); }
@@ -57,9 +82,8 @@ body .tt-page.nt-page button.nt-back:hover { background: color-mix(in srgb, var(
   .nt-article { padding: 24px 20px; border-radius: 16px; }
   .nt-article h1 { font-size: 22px; }
   .nt-detail-head { flex-direction: column-reverse; }
-  body .tt-page.nt-page .nt-list button { grid-template-columns: 1fr; gap: 4px; }
-  .nt-list-meta { grid-template-columns: repeat(4, auto); justify-content: start; text-align: left; }
-  .nt-hero-title { font-size: 18px; }
+  .nt-tools { width: 100%; }
+  .nt-search, .nt-search:focus-within { flex: 1; width: auto; }
 }
 
 /* 쓰기 창 */

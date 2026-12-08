@@ -196,7 +196,7 @@
 
 | 메서드 | 주소 | 보내는 값 | 받는 값 | 오류 |
 |---|---|---|---|---|
-| GET | `/api/notices` | — | `{ notices: [notice], canWrite: { all, departments } }` 고정 먼저 최신순 100개, **내가 볼 수 있는 것만** | — |
+| GET | `/api/notices?q=&offset=&limit=` | — | `{ notices: [notice], total, unread, canWrite: { all, departments } }` 고정 먼저 최신순, **내가 볼 수 있는 것만**. `q`: 제목·내용·쓴 사람 이름 검색(띄어 쓴 단어 모두 포함), `limit` 1~100(기본 100), `total` 조건에 맞는 전체 수, `unread` 내가 대상인데 안 읽은 전체 수(검색과 무관) | — |
 | GET | `/api/notices/:id` | — | `{ notice }` — 쓴 사람·관리자면 `readers: { read: [{ id, nickname, department, readAt }], unread: [{ id, nickname, department }] }` 도 | 404 없거나 못 봄 |
 | POST | `/api/notices` | `{ scope: 'all'\|'department', department?, title, body, must, pinned, fileIds }` | 201 `{ notice }` | 400 값 / 403 권한 |
 | PATCH | `/api/notices/:id` | 위와 같음 (전체를 다시 보냄) | `{ notice }` | 403 쓴 사람·관리자 아님 |

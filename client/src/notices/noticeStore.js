@@ -4,12 +4,12 @@ import { socket } from '../lib/socket.js';
 import { useAuth } from '../auth/useAuth.js';
 
 // 공지 목록 (서버 /api/notices). 사이드바 숫자·홈·공지 화면이 같은 목록을 나눠 씀 → 한 번만 받음
-//   useNotices() → { notices, canWrite, error, loaded, unread }
-//     unread = 내가 대상인데 아직 안 읽은 공지 수 (사이드바·홈)
+//   useNotices() → { notices(최근 100개), total, canWrite, error, loaded, unread }
+//     unread = 내가 대상인데 아직 안 읽은 공지 수 (사이드바·홈, 서버가 전체에서 셈)
 //   noticeApi.* → 끝나면 목록을 다시 받음 (실시간 notice:changed 로 다른 사람 화면도)
 // 실시간: 서버는 "바뀌었다"(notice:changed)만 보냄 → 여기서 내 권한으로 다시 받음
 
-const EMPTY = { notices: [], canWrite: { all: false, departments: [] }, error: '', loaded: false, unread: 0 };
+const EMPTY = { notices: [], total: 0, canWrite: { all: false, departments: [] }, error: '', loaded: false, unread: 0 };
 let state = EMPTY;
 let token = null;
 let inflight = null;
@@ -31,7 +31,7 @@ function load() {
   inflight = api('/notices', { token: current })
     .then((d) => {
       if (current !== token) return;
-      setState({ notices: d.notices, canWrite: d.canWrite, error: '', loaded: true, unread: d.notices.filter((n) => n.forMe && !n.read).length });
+      setState({ notices: d.notices, total: d.total, canWrite: d.canWrite, error: '', loaded: true, unread: d.unread });
     })
     .catch((err) => current === token && setState({ ...state, error: err.message, loaded: true }))
     .finally(() => {
@@ -73,6 +73,8 @@ const change = async (fn) => {
 };
 
 export const noticeApi = {
+  // 목록 패널: 검색어 q, page(0부터) · size 개씩 → { notices, total }
+  search: (tk, { q = '', page = 0, size = 15 } = {}) => api(`/notices?q=${encodeURIComponent(q)}&offset=${page * size}&limit=${size}`, { token: tk }),
   get: (tk, id) => api(`/notices/${id}`, { token: tk }).then((d) => d.notice),
   create: (tk, body) => change(() => api('/notices', { method: 'POST', token: tk, body }).then((d) => d.notice)),
   update: (tk, id, body) => change(() => api(`/notices/${id}`, { method: 'PATCH', token: tk, body }).then((d) => d.notice)),

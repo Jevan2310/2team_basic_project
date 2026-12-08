@@ -5,7 +5,7 @@ import { cleanNotice, badRequest, forbidden, notFound, REMIND_GAP_MIN } from './
 
 // 공지 다루기. 화면(REST, notices.routes.js)과 봇 도구(bot/tools/notices.js)가 같은 함수를 쓴다.
 // 모든 함수는 "누가 하는지(user)"를 받는다 → 봇도 묻는 사람 권한을 넘지 못함
-//   listNotices(user)              → { notices, canWrite }
+//   listNotices(user, { q, offset, limit }) → { notices, total, unread, canWrite }  (검색·페이지)
 //   getNotice(user, id)            → notice (+ 고칠 수 있으면 readers: { read, unread })
 //   createNotice(user, input)      → notice     전체 공지는 관리자만, 부서 공지는 그 부서 사람 (관리자는 아무 부서)
 //   updateNotice(user, id, input)  → notice     쓴 사람·관리자만
@@ -156,10 +156,34 @@ async function checkFiles(user, fileIds, keep = []) {
 const fileRows = (noticeId, fileIds) => fileIds.map((fid, i) => ['INSERT INTO notice_files (notice_id, file_id, sort_order) VALUES (?, ?, ?)', [noticeId, fid, i]]);
 
 // ── 읽기 ──
-export async function listNotices(user) {
+// opts = { q, offset, limit } — q: 제목·내용·쓴 사람 이름에 든 글자 (공지 목록 패널의 검색·페이지)
+// → { notices, total(조건에 맞는 전체 수), unread(내가 대상인데 안 읽은 전체 수), canWrite }
+export async function listNotices(user, { q = '', offset = 0, limit = 100 } = {}) {
   const [where, params] = visible(user);
-  const [rows] = await pool.query(`${SELECT} WHERE ${where} ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT 100`, params);
-  return { notices: await decorate(user, rows), canWrite: await writeOptions(user) };
+  const conds = [where];
+  const args = [...params];
+  const words = String(q ?? '').trim().slice(0, 50).split(/\s+/).filter(Boolean).slice(0, 5);
+  for (const w of words) {
+    const like = `%${w.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+    conds.push(`(n.title LIKE ? ESCAPE '\\' OR n.body LIKE ? ESCAPE '\\' OR a.nickname LIKE ? ESCAPE '\\')`);
+    args.push(like, like, like);
+  }
+  const whereAll = conds.join(' AND ');
+  const size = Math.min(Math.max(Number(limit) || 100, 1), 100);
+  const from = Math.max(Number(offset) || 0, 0);
+  const [rows] = await pool.query(`${SELECT} WHERE ${whereAll} ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ? OFFSET ?`, [...args, size, from]);
+  const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM notices n LEFT JOIN users a ON a.id = n.author_id WHERE ${whereAll}`, args);
+  // 안 읽은 수는 검색과 상관없이 "내가 대상인 공지" 전체에서
+  const [[{ unread }]] =
+    user.role === 'bot'
+      ? [[{ unread: 0 }]]
+      : await pool.query(
+          `SELECT COUNT(*) AS unread FROM notices n
+            WHERE (n.scope = 'all' OR (n.scope = 'department' AND n.department = ?))
+              AND NOT EXISTS (SELECT 1 FROM notice_reads r WHERE r.notice_id = n.id AND r.user_id = ?)`,
+          [user.department ?? '', user.id],
+        );
+  return { notices: await decorate(user, rows), total, unread, canWrite: await writeOptions(user) };
 }
 
 export async function getNotice(user, id) {

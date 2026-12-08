@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Dialog from '../components/common/Dialog.jsx';
 import FileCard from '../components/messages/FileCard.jsx';
 import { useAuth } from '../auth/useAuth.js';
-import { PageHead } from '../workspace/FeaturePages.jsx';
 import { dateLabel, todayKey } from '../workspace/demoData.js';
 import NoticeEditor from './NoticeEditor.jsx';
+import NoticeArchive from './NoticeArchive.jsx';
+import { Glyph } from '../components/drive/DriveIcon.jsx';
 import { useNotices, noticeApi, bodyOf, scopeLabel } from './noticeStore.js';
 import './notices.css';
 
@@ -26,6 +27,7 @@ const pick = {
   dept: (n) => n.scope === 'department',
 };
 
+const CARDS = 12; // 첫 화면 카드 수 (그보다 지난 공지는 목록 패널에서)
 const day = (at) => at?.slice(0, 10) ?? '';
 const shortDate = (at) => {
   const d = day(at);
@@ -40,9 +42,10 @@ export default function NoticePage({ rooms, toast }) {
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState('all');
   const [editor, setEditor] = useState(null); // { notice? }
+  const [query, setQuery] = useState(''); // 공지 검색 (목록 패널에 결과)
+  const [archive, setArchive] = useState(false); // 목록 패널 열림
+  const toolsRef = useRef(null);
   const list = notices.filter(pick[tab]);
-  const pinned = list.filter((n) => n.pinned);
-  const rest = list.filter((n) => !n.pinned);
   const selId = Number(params.get('id')) || null;
   const sel = selId ? notices.find((n) => n.id === selId) : null;
   const canWriteAny = canWrite.all || canWrite.departments.length > 0;
@@ -84,16 +87,50 @@ export default function NoticePage({ rooms, toast }) {
     );
   }
 
-  // ── 목록: 고정 공지는 큰 카드, 나머지는 한 줄씩 ──
+  // ── 카드 게시판: 고정 먼저 최근 공지를 카드로 (CARDS 개까지). 더 지난 공지·검색은 목록 패널 ──
+  const cards = list.slice(0, CARDS);
   return (
     <div className="tt-page nt-page">
-      <PageHead title="공지" proto={false} sub="전체 공지는 관리자가, 부서 공지는 그 부서 사람이 써요. 필독 공지는 누가 아직 안 읽었는지 볼 수 있어요.">
-        {canWriteAny && (
-          <button type="button" className="primary" onClick={() => setEditor({})}>
-            ＋ 공지 쓰기
+      <header className="nt-head">
+        <div>
+          <h1>공지</h1>
+          <p className="muted">전체 공지는 관리자가, 부서 공지는 그 부서 사람이 써요.</p>
+        </div>
+        <div className="nt-tools" ref={toolsRef}>
+          <label className="nt-search">
+            <Glyph name="search" size={18} />
+            <input
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (e.target.value.trim()) setArchive(true);
+              }}
+              onFocus={() => query.trim() && setArchive(true)}
+              placeholder="공지 검색"
+              aria-label="공지 검색 (제목·내용·쓴 사람)"
+            />
+          </label>
+          <button type="button" className={`nt-icon-btn ${archive ? 'on' : ''}`} onClick={() => setArchive((v) => !v)} aria-expanded={archive} aria-label="모든 공지 목록" title="모든 공지 목록">
+            <Glyph name="menu" size={20} />
           </button>
-        )}
-      </PageHead>
+          {canWriteAny && (
+            <button type="button" className="nt-write" onClick={() => setEditor({})}>
+              ＋ 공지 쓰기
+            </button>
+          )}
+          {archive && (
+            <NoticeArchive
+              q={query.trim()}
+              anchorRef={toolsRef}
+              onClose={() => setArchive(false)}
+              onPick={(id) => {
+                setArchive(false);
+                open(id);
+              }}
+            />
+          )}
+        </div>
+      </header>
       <div className="tt-tabs">
         {TABS.map(([k, label]) => (
           <button key={k} type="button" className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
@@ -110,63 +147,42 @@ export default function NoticePage({ rooms, toast }) {
           <strong>아직 공지가 없어요</strong>
           <p className="muted">{canWriteAny ? '＋ 공지 쓰기로 첫 공지를 올려 보세요.' : '공지가 올라오면 여기에 보여요.'}</p>
         </div>
-      ) : list.length === 0 ? (
+      ) : cards.length === 0 ? (
         <div className="nt-empty">
           <strong>이 목록에는 공지가 없어요</strong>
         </div>
       ) : (
         <>
-          {pinned.length > 0 && (
-            <div className="nt-heroes">
-              {pinned.map((n) => (
-                <button key={n.id} type="button" className={`nt-hero ${n.forMe && !n.read ? 'nt-unread' : ''}`} onClick={() => open(n.id)}>
-                  <span className="nt-hero-tags">
-                    <small className="tt-tag">고정</small>
-                    {n.must && <small className="tt-tag red">필독</small>}
-                    <small className="nt-scope">{scopeLabel(n)} 공지</small>
-                    {n.forMe && !n.read && <small className="nt-new">안 읽음</small>}
+          <div className="nt-cards">
+            {cards.map((n) => (
+              <button key={n.id} type="button" className={`nt-card ${n.pinned ? 'pinned' : ''} ${n.forMe && !n.read ? 'nt-unread' : ''}`} onClick={() => open(n.id)}>
+                <span className="nt-card-tags">
+                  {n.pinned && <small className="tt-tag">고정</small>}
+                  {n.must && <small className="tt-tag red">필독</small>}
+                  <small className="nt-scope">{scopeLabel(n)}</small>
+                  {n.forMe && !n.read && <i className="nt-dot" aria-label="안 읽음" />}
+                </span>
+                <strong className="nt-card-title">{n.title}</strong>
+                <span className="nt-card-body">{n.body || '(내용 없음)'}</span>
+                <span className="nt-card-foot">
+                  <span className="muted">
+                    {n.author?.nickname ?? '(나간 사람)'} · {shortDate(n.createdAt)}
+                    {n.fileIds.length > 0 && ` · 첨부 ${n.fileIds.length}`}
                   </span>
-                  <strong className="nt-hero-title">{n.title}</strong>
-                  {n.body && <span className="nt-hero-body">{n.body}</span>}
-                  <span className="nt-hero-foot">
-                    <span className="muted">
-                      {n.author?.nickname ?? '(나간 사람)'} · {shortDate(n.createdAt)}
-                      {n.fileIds.length > 0 && ` · 첨부 ${n.fileIds.length}`}
+                  <span className="nt-card-read" title={`${n.readCount}/${n.total}명 읽음`}>
+                    <span className="nt-mini-bar">
+                      <span style={{ width: `${n.total ? (n.readCount / n.total) * 100 : 0}%` }} />
                     </span>
-                    <span className="nt-hero-read">
-                      <span className="nt-mini-bar">
-                        <span style={{ width: `${n.total ? (n.readCount / n.total) * 100 : 0}%` }} />
-                      </span>
-                      {n.readCount}/{n.total}명 읽음
-                    </span>
+                    {n.readCount}/{n.total}
                   </span>
-                </button>
-              ))}
-            </div>
-          )}
-          {rest.length > 0 && (
-            <ul className="nt-list">
-              {rest.map((n) => (
-                <li key={n.id}>
-                  <button type="button" className={n.forMe && !n.read ? 'nt-unread' : ''} onClick={() => open(n.id)}>
-                    <span className="nt-list-title">
-                      {n.forMe && !n.read ? <i className="nt-dot" aria-label="안 읽음" /> : <i className="nt-dot off" aria-hidden="true" />}
-                      {n.must && <small className="tt-tag red">필독</small>}
-                      <span>{n.title}</span>
-                      {n.fileIds.length > 0 && <small className="muted nt-clip">첨부 {n.fileIds.length}</small>}
-                    </span>
-                    <span className="nt-list-meta muted">
-                      <span>{scopeLabel(n)}</span>
-                      <span>{n.author?.nickname ?? '(나간 사람)'}</span>
-                      <span>{shortDate(n.createdAt)}</span>
-                      <span>
-                        {n.readCount}/{n.total}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+                </span>
+              </button>
+            ))}
+          </div>
+          {list.length > CARDS && (
+            <button type="button" className="nt-more" onClick={() => setArchive(true)}>
+              지난 공지 {list.length - CARDS}개 더 보기
+            </button>
           )}
         </>
       )}
@@ -215,7 +231,7 @@ function NoticeDetail({ n, token, toast, onEdit, onDeleted }) {
     <article className="nt-article">
       <div className="nt-detail-head">
         <div className="nt-article-titles">
-          <span className="nt-hero-tags">
+          <span className="nt-card-tags">
             {n.pinned && <small className="tt-tag">고정</small>}
             {n.must && <small className="tt-tag red">필독</small>}
             <small className="nt-scope">{scopeLabel(n)} 공지</small>
