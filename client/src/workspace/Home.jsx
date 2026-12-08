@@ -1,3 +1,4 @@
+import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { roomTitle } from '../chat/roomTitle.js';
@@ -9,14 +10,38 @@ import { FORMS, todoFor } from './approval.js';
 import { useNotices } from '../notices/noticeStore.js';
 
 const hh = (h) => `${String(h).padStart(2, '0')}:00`;
-const nowHm = () => new Date().toTimeString().slice(0, 5);
+const pad = (n) => String(n).padStart(2, '0');
+const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const isTime = (t) => /^\d{2}:\d{2}/.test(t ?? '');
+const md = (ymd) => (ymd ? `${Number(ymd.slice(5, 7))}/${Number(ymd.slice(8, 10))}` : '');
+const SOON_MIN = 30; // "지금 할 일"에 넣을 일정: 30분 안에 시작
+const TODO_MAX = 5; // 공지 · 결재 · 일정을 합쳐 위에서 5줄까지, 넘으면 "더 보기"
 
-// 메인 첫 화면 "오늘" (TeamTalk 시안의 홈 대시보드): 오늘 확인할 것을 한눈에
-// 안 읽은 대화는 진짜 숫자, 나머지 카드는 업무 메뉴 시연 데이터
+// 실제 / 시연 표시: 개발 서버에서만 (발표 · 배포 화면에서는 숨김)
+function Tag({ real }) {
+  if (!import.meta.env.DEV) return null;
+  return real ? <span className="tt-real">실제</span> : <span className="tt-proto">시연</span>;
+}
+
+// 1분마다 다시 그려서 "지금" 선 · 지난 일정 흐림 · "N분 뒤"를 맞춘다
+function useNow() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
+}
+
+// 메인 첫 화면 "오늘" (A안 · 2026-12-08 결정): 맨 위 "지금 할 일" → 얇은 숫자 줄 → 오늘 일정 | 대화 · 결재 · 공지
+// 안 읽은 대화 · 공지 · 캘린더는 실제, 결재 · 회의실은 업무 메뉴 시연 데이터
 export default function Home({ rooms }) {
   const { user } = useAuth();
   const { counts } = useUnread();
   const { state } = useDemo();
+  const now = useNow();
+  const nowHm = hm(now);
   const t = todayKey();
   const google = useGoogleEvents(t, t); // 구글 캘린더를 연결했으면 오늘 내 구글 일정도 (실제)
   const mine = useMyEvents(t, t); // 캘린더에 저장한 내 일정 (실제)
@@ -28,21 +53,94 @@ export default function Home({ rooms }) {
   const notices = noticeStore.notices.filter((n) => n.forMe && !n.read); // 확인 안 한 공지 (실제, 최근 100개 안)
   const noticeUnread = noticeStore.unread; // 숫자는 서버가 전체에서 센 값 (사이드바와 같음)
   const today = [
-    ...state.bookings.filter((b) => b.date === t).map((b) => ({ key: `b${b.id}`, time: hh(b.start), title: b.title, sub: `${MEETING_ROOMS.find((r) => r.id === b.room).name} · ${hh(b.start)}~${hh(b.end)}${b.mine ? ' · 내 예약' : ''}`, kind: '회의', past: b.end <= new Date().getHours() })),
-    ...state.events.filter((e) => (e.endDate ? e.date <= t && t <= e.endDate : e.date === t)).map((e) => ({ key: `e${e.id}`, time: e.time, title: e.title, sub: '', kind: '일정' })),
-    ...mine.events.map((e) => ({ key: `m${e.id}`, time: e.allDay ? '종일' : e.start, title: e.title, sub: `${e.mine ? '내 일정' : `${e.owner.nickname} 공유`}${e.allDay ? '' : ` · ~${e.end}`}`, kind: '일정', past: !e.allDay && e.end <= nowHm() })),
-    ...google.events.map((e) => ({ key: `g${e.id}`, time: e.time, title: e.title, sub: `Google${e.end ? ` · ~${e.end}` : ''}${e.location ? ` · ${e.location}` : ''}`, kind: 'Google', past: !e.allDay && Boolean(e.end) && e.end <= nowHm() })),
+    ...state.bookings.filter((b) => b.date === t).map((b) => ({ key: `b${b.id}`, time: hh(b.start), title: b.title, where: MEETING_ROOMS.find((r) => r.id === b.room).name, sub: `${MEETING_ROOMS.find((r) => r.id === b.room).name} · ${hh(b.start)}~${hh(b.end)}${b.mine ? ' · 내 예약' : ''}`, past: b.end <= now.getHours() })),
+    ...state.events.filter((e) => (e.endDate ? e.date <= t && t <= e.endDate : e.date === t)).map((e) => ({ key: `e${e.id}`, time: e.time, title: e.title, where: '', sub: '' })),
+    ...mine.events.map((e) => ({ key: `m${e.id}`, time: e.allDay ? '종일' : e.start, title: e.title, where: e.mine ? '내 일정' : `${e.owner.nickname} 공유`, sub: `${e.mine ? '내 일정' : `${e.owner.nickname} 공유`}${e.allDay ? '' : ` · ~${e.end}`}`, past: !e.allDay && e.end <= nowHm })),
+    ...google.events.map((e) => ({ key: `g${e.id}`, time: e.time, title: e.title, where: e.location || 'Google', sub: `Google${e.end ? ` · ~${e.end}` : ''}${e.location ? ` · ${e.location}` : ''}`, past: !e.allDay && Boolean(e.end) && e.end <= nowHm })),
   ].sort((a, b) => a.time.localeCompare(b.time));
-  const total = unreadRooms.length + todo.length + noticeUnread + today.length;
+
+  // "지금" 선 자리: 아직 시작 안 한 첫 시각 일정 앞 → 없으면 시각 없는 일정(종일) 앞 → 없으면 맨 뒤. 시각 일정이 없으면 선도 없음
+  const timed = today.filter((e) => isTime(e.time));
+  let lineAt = -1;
+  if (timed.length > 0) {
+    lineAt = today.findIndex((e) => isTime(e.time) && e.time >= nowHm);
+    if (lineAt < 0) lineAt = today.findIndex((e) => !isTime(e.time));
+    if (lineAt < 0) lineAt = today.length;
+  }
+
+  // 지금 할 일: 내 결재 차례 + 안 읽은 필독 공지 + 30분 안에 시작할 일정 (최대 5줄)
+  const nowMin = toMin(nowHm);
+  const soon = timed.filter((e) => {
+    const d = toMin(e.time) - nowMin;
+    return d >= 0 && d <= SOON_MIN;
+  });
+  // 순서: 공지(필독 먼저, 한 공지는 한 줄만) → 결재 → 곧 시작할 일정. 안 읽은 대화는 아래 "안 읽은 대화" 카드에서
+  const noticeRows = [...notices].sort((a, b) => Number(b.must) - Number(a.must));
+  const actions = [
+    ...noticeRows.map((n) => ({ key: `n${n.id}`, kind: n.must ? 'notice must' : 'notice', label: n.must ? '필독' : '공지', title: n.title, who: n.scope === 'all' ? '전체 공지' : n.department, when: n.author?.nickname ?? '', to: `/w/notice?id=${n.id}` })),
+    ...todo.map((a) => ({ key: `a${a.id}`, kind: 'approval', label: '결재', title: a.title, who: a.drafter, when: md(a.date), to: `/w/approval?doc=${a.id}` })),
+    ...soon.map((e) => {
+      const d = toMin(e.time) - nowMin;
+      return { key: `s${e.key}`, kind: 'event', label: '일정', title: e.title, who: e.where, when: d === 0 ? '지금 시작' : `${d}분 뒤`, soon: true, to: '/w/calendar', go: e.time };
+    }),
+  ];
+  const [showAll, setShowAll] = useState(false); // 8줄 넘으면 "더 보기"로 나머지까지
+  const hidden = Math.max(0, actions.length - TODO_MAX);
+  const shown = showAll ? actions : actions.slice(0, TODO_MAX);
 
   return (
     <div className="tt-page tt-home">
       <header className="tt-hello">
         <h1>좋은 하루예요, {user.nickname}님</h1>
         <p className="muted">
-          {dateLabel(t)} · 오늘 확인할 일이 <strong>{total}건</strong> 있어요
+          {dateLabel(t)} · 지금 처리할 일 <strong>{actions.length}건</strong>
         </p>
       </header>
+
+      <section className="tt-todo" aria-labelledby="tt-todo-title">
+        <h2 id="tt-todo-title">
+          지금 할 일 <span className="tt-todo-count">{actions.length}</span>
+        </h2>
+        {shown.length === 0 ? (
+          <p className="tt-todo-empty">오늘 급한 일은 없어요</p>
+        ) : (
+          <ul className="tt-todo-list">
+            {shown.map((x) => {
+              const isLink = x.kind !== 'event'; // 공지 · 결재: 줄 전체가 링크
+              const cells = (
+                <>
+                  <span className="tt-todo-cell">
+                    <b className={`tt-todo-kind ${x.kind}`}>{x.label}</b>
+                  </span>
+                  <span className="tt-todo-cell tt-todo-title">{x.title}</span>
+                  <span className="tt-todo-cell muted">{x.who}</span>
+                  <span className={`tt-todo-cell ${x.soon ? 'tt-todo-soon' : 'muted'}`}>{x.when}</span>
+                  <span className="tt-todo-cell tt-todo-go">
+                    {isLink ? null : <span className="muted">{x.go}</span>}
+                  </span>
+                </>
+              );
+              // 공지 · 결재: 버튼 없이 줄 전체를 눌러 그 공지 · 문서로
+              return isLink ? (
+                <li key={x.key}>
+                  <Link to={x.to} className="tt-todo-row tt-todo-link">
+                    {cells}
+                  </Link>
+                </li>
+              ) : (
+                <li key={x.key} className="tt-todo-row">
+                  {cells}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {hidden > 0 && (
+          <button type="button" className="tt-todo-more" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+            {showAll ? '접기' : `＋${hidden}개 더 보기`}
+          </button>
+        )}
+      </section>
 
       <div className="tt-stats">
         <Stat n={unreadTotal} label="안 읽은 메시지" tone="blue" real />
@@ -51,47 +149,8 @@ export default function Home({ rooms }) {
         <Stat n={today.length} label="오늘 일정" tone="green" to="/w/calendar" />
       </div>
 
-      <div className="tt-grid">
-        <section className="tt-card">
-          <h2>
-            안 읽은 대화 <span className="tt-real">실제</span>
-          </h2>
-          {unreadRooms.length === 0 ? (
-            <p className="muted tt-empty">모두 읽었어요</p>
-          ) : (
-            <ul className="tt-list">
-              {unreadRooms.map((r) => (
-                <li key={r.id}>
-                  <Link to={`/rooms/${r.id}`}>
-                    <span>{roomTitle(r)}</span>
-                    <span className="badge-unread">{counts[r.id]}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className="tt-card">
-          <h2>
-            내 결재 차례 <span className="tt-proto">시연</span> <Link to="/w/approval" className="tt-more-link">결재로 →</Link>
-          </h2>
-          <ul className="tt-list">
-            {todo.map((a) => (
-              <li key={a.id}>
-                <Link to={`/w/approval?doc=${a.id}`}>
-                  <span>
-                    <small className="tt-tag">{FORMS[a.form].label}</small> {a.title}
-                    <small className="muted"> · {a.drafter}</small>
-                  </span>
-                  <span className="tt-pill">진행</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="tt-card">
+      <div className="tt-home-grid">
+        <section className="tt-card tt-home-today">
           <h2>
             오늘 일정 <Link to="/w/calendar" className="tt-more-link">캘린더 →</Link>
           </h2>
@@ -99,62 +158,100 @@ export default function Home({ rooms }) {
             <p className="muted tt-empty">오늘 일정이 없어요</p>
           ) : (
             <ul className="tt-list tt-start">
-              {today.map((e) => (
-                <li key={e.key} className={e.past ? 'past' : ''}>
-                  <span className="tt-time">{e.time}</span>
-                  <span>
-                    {e.title}
-                    {e.sub && <small className="muted"> · {e.sub}</small>}
-                  </span>
-                </li>
+              {today.map((e, i) => (
+                <Fragment key={e.key}>
+                  {i === lineAt && <NowLine nowHm={nowHm} />}
+                  <li className={e.past ? 'past' : ''}>
+                    <span className="tt-time">{e.time}</span>
+                    <span>
+                      {e.title}
+                      {e.sub && <small className="muted"> · {e.sub}</small>}
+                    </span>
+                  </li>
+                </Fragment>
               ))}
+              {lineAt === today.length && <NowLine nowHm={nowHm} />}
             </ul>
           )}
         </section>
 
-        <section className="tt-card">
-          <h2>
-            확인 안 한 공지 <span className="tt-real">실제</span> <Link to="/w/notice" className="tt-more-link">공지로 →</Link>
-          </h2>
-          {notices.length === 0 && <p className="muted tt-empty">새 공지를 모두 읽었어요</p>}
-          <ul className="tt-list">
-            {notices.slice(0, 5).map((n) => (
-              <li key={n.id}>
-                <Link to={`/w/notice?id=${n.id}`}>
-                  <span>
-                    {n.must && <small className="tt-tag red">필독</small>} {n.title}
-                  </span>
-                  <small className="muted">
-                    {n.scope === 'all' ? '전체' : n.department} · {n.author?.nickname ?? ''}
-                  </small>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <div className="tt-home-side">
+          <section className="tt-card">
+            <h2>
+              안 읽은 대화 <Tag real />
+            </h2>
+            {unreadRooms.length === 0 ? (
+              <p className="muted tt-empty">모두 읽었어요</p>
+            ) : (
+              <ul className="tt-list">
+                {unreadRooms.map((r) => (
+                  <li key={r.id}>
+                    <Link to={`/rooms/${r.id}`}>
+                      <span>{roomTitle(r)}</span>
+                      <span className="badge-unread">{counts[r.id]}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="tt-card">
+            <h2>
+              내 결재 차례 <Tag /> <Link to="/w/approval" className="tt-more-link">결재로 →</Link>
+            </h2>
+            {todo.length === 0 ? (
+              <p className="muted tt-empty">결재할 문서가 없어요</p>
+            ) : (
+              <ul className="tt-list">
+                {todo.map((a) => (
+                  <li key={a.id}>
+                    <Link to={`/w/approval?doc=${a.id}`}>
+                      <span>
+                        <small className="tt-tag">{FORMS[a.form].label}</small> {a.title}
+                        <small className="muted"> · {a.drafter}</small>
+                      </span>
+                      <span className="tt-pill">진행</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+        </div>
       </div>
 
-      <section className="tt-card tt-guide">
-        <h2>이 초안에서 해 볼 수 있는 것</h2>
+      <details className="tt-card tt-guide">
+        <summary>처음이라면 — 이 초안에서 해 볼 수 있는 것</summary>
         <ul>
           <li>
-            <span className="tt-real">실제</span> 왼쪽 <strong>부서방 · 단체 채팅 · 1:1 대화</strong>에서 실시간 대화 · 읽음 숫자 · 반응 · 수정/삭제, <strong>AI 봇</strong> 질문
+            <Tag real /> 왼쪽 <strong>부서방 · 단체 채팅 · 1:1 대화</strong>에서 실시간 대화 · 읽음 숫자 · 반응 · 수정/삭제, <strong>AI 봇</strong> 질문
           </li>
           <li>
-            <span className="tt-real">실제</span> 대화 중 오른쪽 <strong>물풍선</strong> → 드라이브 패널에서 파일·폴더를 채팅창으로 <strong>끌어다 놓기</strong> (폴더 카드도 보는 사람 권한으로 확인)
+            <Tag real /> 대화 중 오른쪽 <strong>물풍선</strong> → 드라이브 패널에서 파일·폴더를 채팅창으로 <strong>끌어다 놓기</strong> (폴더 카드도 보는 사람 권한으로 확인)
           </li>
           <li>
-            <span className="tt-real">실제</span> 입력칸에 <strong>/</strong> → 휴가 신청 · 회의실 예약 · 주간보고 · 공지를 <strong>카드 메시지</strong>로 보내기
+            <Tag real /> 입력칸에 <strong>/</strong> → 휴가 신청 · 회의실 예약 · 주간보고 · 공지를 <strong>카드 메시지</strong>로 보내기
           </li>
           <li>
-            <span className="tt-proto">시연</span> 업무 메뉴(결재 · 회의실 · 주간보고 · 요청)는 예시 데이터 — 새로고침하면 처음으로 (공지 · 캘린더는 실제)
+            <Tag /> 업무 메뉴(결재 · 회의실 · 주간보고 · 요청)는 예시 데이터 — 새로고침하면 처음으로 (공지 · 캘린더는 실제)
           </li>
           <li>
-            <span className="tt-real">실제</span> 위쪽 <strong>드라이브 · 편집기</strong> 페이지로 가면 폴더 관리·편집, 채팅은 오른쪽 아래 말풍선 버튼
+            <Tag real /> 왼쪽 아이콘 줄의 <strong>드라이브 · 편집기</strong>로 가면 폴더 관리·편집, 채팅은 오른쪽 아래 말풍선 버튼
           </li>
         </ul>
-      </section>
+      </details>
     </div>
+  );
+}
+
+function NowLine({ nowHm }) {
+  return (
+    <li className="tt-now" aria-label={`지금 ${nowHm}`}>
+      <span className="tt-now-label">지금 {nowHm}</span>
+      <span className="tt-now-bar" aria-hidden="true" />
+    </li>
   );
 }
 
@@ -163,7 +260,7 @@ function Stat({ n, label, tone, to, real }) {
     <>
       <strong>{n}</strong>
       <span>
-        {label} {real ? <span className="tt-real">실제</span> : <span className="tt-proto">시연</span>}
+        {label} <Tag real={real} />
       </span>
     </>
   );

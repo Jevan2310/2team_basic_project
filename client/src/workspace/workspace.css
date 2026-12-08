@@ -155,13 +155,51 @@
 .tt-ghost { border: none !important; background: none !important; color: var(--primary) !important; padding: 4px 6px !important; font-size: 13px !important; }
 .tt-note { font-size: 13px; margin-top: 14px; }
 
-/* 홈 */
-.tt-hello h1 { margin: 0 0 4px; font-size: 24px; }
+/* 홈 (A안 · 2026-12-08): 바탕만 따뜻한 중립, 주 색은 인디고 그대로. 대시보드(.tt-home) 안에서만 */
+.tt-home { --home-bg: #faf9f7; background: var(--home-bg); }
+.tt-home > * { max-width: 1080px; margin-left: auto; margin-right: auto; }
+.tt-hello h1 { margin: 0 0 4px; font-size: 24px; letter-spacing: -0.4px; }
 .tt-hello p { margin: 0 0 18px; }
+/* 지금 할 일: 흰 띠 · 줄마다 테두리 칸 · 칸 사이 점선 보조선 (d3 예시 ② → 바탕 흰색으로) */
+.tt-todo { margin-bottom: 14px; padding: 12px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); }
+.tt-todo h2 { display: flex; align-items: center; gap: 8px; margin: 2px 4px 10px; font-size: 14px; color: var(--primary); }
+.tt-todo h2 small { font-size: 12.5px; font-weight: 500; }
+.tt-todo-count { min-width: 22px; padding: 0 7px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
+.tt-todo-empty { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--surface-2); font-size: 14px; color: var(--muted); }
+.tt-todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.tt-todo-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 160px 110px 112px; align-items: center; min-height: 46px; box-sizing: border-box; border: 1px solid #e0e7ff; border-radius: 10px; background: var(--surface); font-size: 14px; }
+a.tt-todo-link { color: var(--text); text-decoration: none; transition: background var(--motion) var(--ease), border-color var(--motion) var(--ease); }
+a.tt-todo-link:hover { background: var(--primary-soft); border-color: #c7d2fe; }
+a.tt-todo-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.tt-todo-cell { min-width: 0; padding: 0 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-todo-cell + .tt-todo-cell { border-left: 1px dashed #c7d2fe; }
+.tt-todo-title { font-weight: 500; }
+.tt-todo-soon { color: #b45309; font-weight: 700; }
+.tt-todo-go { text-align: center; font-size: 13px; font-weight: 700; }
+.tt-todo-more { display: block; width: 100%; margin-top: 6px; padding: 9px; border: 1px dashed #c7d2fe; border-radius: 10px; background: var(--surface); color: var(--primary); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.tt-todo-more:hover { background: var(--primary-soft); }
+.tt-todo-more:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.tt-todo-kind { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+.tt-todo-kind.approval { background: var(--primary-soft); color: var(--primary); }
+.tt-todo-kind.notice { background: #fef3c7; color: #b45309; }
+.tt-todo-kind.notice.must { background: #ffe4e6; color: #be123c; }.tt-todo-kind.event { background: #dcfce7; color: #15803d; }
+/* 숫자 줄: 높이 48px (색은 팀원과 상의 후 — 그전까지 지금 색) */
 .tt-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
-.tt-stat { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 12px; color: var(--text); border: 1px solid var(--border); background: var(--surface); }
-.tt-stat strong { font-size: 28px; line-height: 1; }
-.tt-stat span { font-size: 13px; color: var(--muted); }
+.tt-stat { display: flex; flex-direction: row; align-items: baseline; gap: 8px; box-sizing: border-box; height: 48px; padding: 12px 16px; border-radius: 12px; color: var(--text); border: 1px solid var(--border); background: var(--surface); }
+.tt-stat strong { font-size: 22px; line-height: 1; }
+.tt-stat span { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 아래 2단: 오늘 일정(넓게) | 대화 · 결재 · 공지 */
+.tt-home-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; align-items: start; }
+.tt-home-side { display: flex; flex-direction: column; gap: 16px; }
+.tt-home .tt-card { border-radius: 12px; padding: 16px 20px; }
+.tt-home .tt-card h2 { font-size: 14px; color: var(--text-2); }
+/* 지금 시각 선 */
+.tt-list li.tt-now { justify-content: flex-start; gap: 8px; padding: 2px 4px; border-bottom: none; }
+.tt-now-label { flex-shrink: 0; font-size: 12px; font-weight: 700; color: var(--primary); }
+.tt-now-bar { flex: 1; height: 2px; border-radius: 2px; background: var(--primary); }
+/* 처음이라면: 접어 둔 안내 */
+.tt-guide summary { cursor: pointer; font-size: 14px; font-weight: 700; color: var(--text-2); }
+.tt-guide[open] summary { margin-bottom: 10px; }
 .tt-stat.tone-blue strong { color: var(--primary); }
 .tt-stat.tone-rose strong { color: #e11d48; }
 .tt-stat.tone-amber strong { color: #d97706; }
@@ -522,7 +560,11 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
   .tt-panel { position: fixed; left: 0; right: 0; bottom: 0; height: 60dvh; z-index: 40; border-left: none; border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; box-shadow: 0 -10px 30px rgb(0 0 0 / 0.2); animation: slide-up-in 0.2s ease-out; }
   .dp-share { visibility: visible; }
   .tt-page { padding: 16px; }
-  .tt-split, .tt-grid { grid-template-columns: 1fr; }
+  .tt-split, .tt-grid, .tt-home-grid { grid-template-columns: 1fr; }
+  /* 지금 할 일: 좁으면 종류 | 할 일 | 바로가기만 */
+  .tt-todo-row { grid-template-columns: 76px minmax(0, 1fr) auto; }
+  .tt-todo-cell { padding: 0 10px; }
+  .tt-todo-row .tt-todo-cell:nth-child(3), .tt-todo-row .tt-todo-cell:nth-child(4) { display: none; }
   .tt-leave { grid-template-columns: repeat(3, auto); }
   .tt-leave-bar { grid-column: 1 / -1; }
   .room-header.room-header-main { padding: 12px 16px; gap: 8px; }
