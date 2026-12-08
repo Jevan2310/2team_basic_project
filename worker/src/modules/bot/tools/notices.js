@@ -10,6 +10,7 @@ const brief = (n) => ({
   must: n.must,
   pinned: n.pinned,
   read: n.read,
+  starred: n.starred,
   forMe: n.forMe,
   author: n.author?.nickname ?? null,
   createdAt: n.createdAt,

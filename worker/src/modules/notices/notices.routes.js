@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { toId } from '../../lib/validate.js';
-import { listNotices, getNotice, createNotice, updateNotice, deleteNotice, markRead, remindUnread, notFound } from './notices.service.js';
+import { listNotices, getNotice, createNotice, updateNotice, deleteNotice, markRead, setStar, remindUnread, notFound } from './notices.service.js';
 
 // /api/notices — 공지 (실제 저장). 실제 처리는 notices.service.js
 //   GET    /?q=&offset=&limit= → { notices, total, unread, canWrite: { all, departments } }  q: 제목·내용·쓴 사람 검색, limit 1~100 (기본 100)
@@ -11,6 +11,7 @@ import { listNotices, getNotice, createNotice, updateNotice, deleteNotice, markR
 //   DELETE /:id              → { ok }
 //   POST   /:id/read         → { ok }           공지를 열면
 //   POST   /:id/remind       → { sent }         안 읽은 사람에게 다시 알림 (10분에 한 번)
+//   PUT    /:id/star         → { starred }      { on: true|false } 내 ★ 중요 표시 (나만 보임)
 const router = new Hono();
 router.use(requireAuth);
 
@@ -33,6 +34,7 @@ router.post('/:id/read', async (c) => {
   await markRead(c.get('user'), idOf(c));
   return c.json({ ok: true });
 });
+router.put('/:id/star', async (c) => c.json({ starred: await setStar(c.get('user'), idOf(c), Boolean((await body(c)).on)) }));
 router.post('/:id/remind', async (c) => c.json(await remindUnread(c.get('user'), idOf(c))));
 
 export default router;

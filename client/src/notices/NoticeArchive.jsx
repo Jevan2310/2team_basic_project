@@ -89,6 +89,7 @@ export default function NoticeArchive({ q, onPick, onClose, anchorRef }) {
             <button type="button" className={n.forMe && !n.read ? 'nt-unread' : ''} onClick={() => onPick(n.id)}>
               <span className="nt-archive-title">
                 {n.forMe && !n.read && <i className="nt-dot" aria-label="안 읽음" />}
+                {n.starred && <b className="nt-star-mark" aria-label="중요 표시">★</b>}
                 {n.pinned && <small className="tt-tag">고정</small>}
                 {n.must && <small className="tt-tag red">필독</small>}
                 <span>{n.title}</span>

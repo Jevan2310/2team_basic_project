@@ -1,5 +1,5 @@
 /* ── 공지 (NoticePage · NoticeEditor) ──
-   목록: 가운데 정렬 · 카드 게시판(nt-cards, 고정 먼저 최근 12개) · 지난 공지·검색은 목록 패널(nt-archive)
+   목록: 가운데 정렬 · 카드 게시판(nt-cards big·mid·small, 12개까지) · 지난 공지·검색은 목록 패널(nt-archive)
    공지 하나: 목록 없이 가운데 크게(nt-article) — 공지가 화면의 주인공
    .tt-page 의 공통 버튼 규칙(테두리)을 이기려고 버튼은 .tt-page.nt-page 로 시작 */
 .tt-page.nt-page { max-width: 980px; width: 100%; margin: 0 auto; }
@@ -23,18 +23,45 @@ body .tt-page.nt-page button.nt-icon-btn:hover, body .tt-page.nt-page button.nt-
 body .tt-page.nt-page button.nt-write { height: 38px; padding: 0 16px; border: none; border-radius: 999px; background: var(--primary); color: #fff; font-weight: 600; }
 body .tt-page.nt-page button.nt-write:hover { filter: brightness(0.95); }
 
-/* 카드 게시판 */
-.nt-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
-body .tt-page.nt-page button.nt-card { display: flex; flex-direction: column; align-items: stretch; gap: 10px; min-height: 196px; padding: 18px 20px 16px; text-align: left; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); cursor: pointer; transition: box-shadow 0.15s, border-color 0.15s, transform 0.15s; }
-body .tt-page.nt-page button.nt-card:hover { border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); box-shadow: 0 8px 22px rgb(16 24 40 / 0.08); transform: translateY(-2px); }
-body .tt-page.nt-page button.nt-card.pinned { border-color: color-mix(in srgb, var(--primary) 28%, var(--border)); background: color-mix(in srgb, var(--primary) 5%, var(--surface)); }
-.nt-card-tags { display: flex; align-items: center; gap: 6px; min-height: 18px; }
-.nt-card-tags .nt-dot { margin-left: auto; }
+/* 카드 게시판 — 크기 셋: big(★·안 읽은 필독·고정, 한 줄에 2장) · mid(안 읽은 공지, 3장) · small(읽은 공지, 4장·제목과 날짜만) */
+.nt-group + .nt-group { margin-top: 14px; }
+.nt-group-title { margin: 26px 0 10px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.nt-cards { display: grid; gap: 14px; }
+.nt-cards.big { grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); }
+.nt-cards.mid { grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); }
+.nt-cards.small { grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 10px; }
+.nt-card { position: relative; display: flex; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); transition: box-shadow 0.15s, border-color 0.15s, transform 0.15s; }
+.nt-card:hover { border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); box-shadow: 0 8px 22px rgb(16 24 40 / 0.08); transform: translateY(-2px); }
+.nt-card.pinned { border-color: color-mix(in srgb, var(--primary) 28%, var(--border)); background: color-mix(in srgb, var(--primary) 5%, var(--surface)); }
+body .tt-page.nt-page button.nt-card-open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 10px; min-height: 196px; padding: 18px 20px 16px; text-align: left; border: none; border-radius: inherit; background: none; color: var(--text); cursor: pointer; }
+.nt-card-tags { display: flex; align-items: center; gap: 6px; min-height: 18px; padding-right: 30px; }
 .nt-card-title { font-size: 16.5px; font-weight: 800; line-height: 1.4; letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .nt-card-body { flex: 1; font-size: 13.5px; line-height: 1.6; color: color-mix(in srgb, var(--text) 70%, transparent); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; }
 .nt-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12.5px; }
 .nt-card-foot > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nt-card-read { display: inline-flex; flex: none; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+/* big: 더 크게 — 큰 제목, 본문 네 줄, 굵은 테두리 */
+.nt-card.big { border-width: 1.5px; box-shadow: 0 4px 14px rgb(16 24 40 / 0.06); }
+.nt-card.big:not(.pinned) { border-color: color-mix(in srgb, var(--primary) 22%, var(--border)); }
+body .tt-page.nt-page .nt-card.big button.nt-card-open { min-height: 236px; padding: 22px 24px 18px; gap: 12px; }
+.nt-card.big .nt-card-title { font-size: 21px; line-height: 1.35; }
+.nt-card.big .nt-card-body { font-size: 14.5px; -webkit-line-clamp: 4; }
+/* small: 읽은 공지 — 작고 흐리게, 제목 한 줄 + 쓴 사람·날짜 */
+.nt-card.small { border-radius: 12px; background: color-mix(in srgb, var(--muted) 4%, var(--surface)); }
+body .tt-page.nt-page .nt-card.small button.nt-card-open { min-height: 0; padding: 12px 14px; gap: 6px; }
+.nt-card.small .nt-card-title { font-size: 14px; font-weight: 600; -webkit-line-clamp: 1; color: color-mix(in srgb, var(--text) 82%, transparent); }
+.nt-card.small .nt-card-tags { min-height: 0; }
+.nt-card.small .nt-card-tags:not(:has(.tt-tag)) { display: none; }
+.nt-card.small .nt-card-foot { padding-top: 0; border-top: none; font-size: 12px; }
+.tt-tag.nt-new { background: color-mix(in srgb, #f59e0b 16%, transparent); color: #b45309; }
+/* ☆ 중요 표시 (나만) */
+body .tt-page.nt-page button.nt-star { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 30px; min-width: 30px; padding: 0 6px; border: none; border-radius: 8px; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+body .tt-page.nt-page button.nt-star:hover { background: color-mix(in srgb, #f59e0b 12%, transparent); color: #d97706; }
+body .tt-page.nt-page button.nt-star.on { color: #f59e0b; }
+.nt-card > button.nt-star { position: absolute; top: 12px; right: 12px; }
+.nt-card.small > button.nt-star { top: 6px; right: 6px; font-size: 16px; }
+.nt-actions button.nt-star span + span { font-size: 13px; font-weight: 600; }
+.nt-star-mark { color: #f59e0b; font-size: 13px; }
 .nt-mini-bar { display: inline-block; width: 54px; height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 22%, transparent); overflow: hidden; }
 .nt-mini-bar span { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
 body .tt-page.nt-page button.nt-more { display: block; margin: 18px auto 0; height: 38px; padding: 0 18px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-weight: 600; }

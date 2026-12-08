@@ -81,6 +81,7 @@ export const noticeApi = {
   remove: (tk, id) => change(() => api(`/notices/${id}`, { method: 'DELETE', token: tk })),
   read: (tk, id) => change(() => api(`/notices/${id}/read`, { method: 'POST', token: tk })),
   remind: (tk, id) => api(`/notices/${id}/remind`, { method: 'POST', token: tk }),
+  star: (tk, id, on) => change(() => api(`/notices/${id}/star`, { method: 'PUT', token: tk, body: { on } })),
 };
 
 // 공지 → PATCH 로 다시 보낼 값 (고정만 바꿀 때 등)
@@ -94,6 +95,19 @@ export const bodyOf = (n, patch = {}) => ({
   fileIds: n.fileIds,
   ...patch,
 });
+
+// 카드 크기 — 중요하고 아직 안 읽은 공지는 크게, 읽으면 작게
+//   big   : ★ 내가 중요 표시 (읽어도 계속 크게) · 안 읽은 필독·고정
+//   mid   : 안 읽은 공지 · 읽은 고정 공지
+//   small : 읽은 공지 (내 대상이 아닌 공지 포함)
+export function cardSize(n) {
+  if (n.starred) return 'big';
+  if (n.forMe && !n.read) return n.must || n.pinned ? 'big' : 'mid';
+  return n.pinned ? 'mid' : 'small';
+}
+const NEW_DAYS = 3;
+// 올린 지 3일이 안 된 공지 (created_at 은 한국 시각 'YYYY-MM-DD HH:MM:SS')
+export const isNew = (n, now = Date.now()) => now - Date.parse(`${n.createdAt.replace(' ', 'T')}+09:00`) < NEW_DAYS * 86400000;
 
 export const scopeLabel = (n) => (n.scope === 'all' ? '전체' : n.department);
 export const NOTICE_LIMITS = { title: 80, body: 2000, files: 5 };

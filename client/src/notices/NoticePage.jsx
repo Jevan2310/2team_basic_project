@@ -7,14 +7,15 @@ import { dateLabel, todayKey } from '../workspace/demoData.js';
 import NoticeEditor from './NoticeEditor.jsx';
 import NoticeArchive from './NoticeArchive.jsx';
 import { Glyph } from '../components/drive/DriveIcon.jsx';
-import { useNotices, noticeApi, bodyOf, scopeLabel } from './noticeStore.js';
+import { useNotices, noticeApi, bodyOf, scopeLabel, cardSize, isNew } from './noticeStore.js';
 import './notices.css';
 
-// 공지 (실제 저장) — 전체 공지(관리자) · 부서 공지(그 부서 사람). 필독·고정·첨부·읽음 확인·다시 알리기
+// 공지 (실제 저장) — 전체 공지(관리자) · 부서 공지(그 부서 사람). 필독·고정·첨부·읽음 확인·다시 알리기·★ 중요 표시(나만)
 // 주소 ?id=3 이면 그 공지를 열어 둠 (채팅 카드·알림에서 넘어올 때). 내가 대상인 공지를 열면 읽음으로
 const TABS = [
   ['all', '모두'],
   ['unread', '안 읽음'],
+  ['star', '★ 중요'],
   ['must', '필독'],
   ['company', '전체 공지'],
   ['dept', '부서 공지'],
@@ -22,12 +23,14 @@ const TABS = [
 const pick = {
   all: () => true,
   unread: (n) => n.forMe && !n.read,
+  star: (n) => n.starred,
   must: (n) => n.must,
   company: (n) => n.scope === 'all',
   dept: (n) => n.scope === 'department',
 };
 
 const CARDS = 12; // 첫 화면 카드 수 (그보다 지난 공지는 목록 패널에서)
+const SIZES = ['big', 'mid', 'small']; // 큰 카드 → 보통 → 작은 카드 순서로 (같은 크기 안에서는 고정 먼저 최신순)
 const day = (at) => at?.slice(0, 10) ?? '';
 const shortDate = (at) => {
   const d = day(at);
@@ -87,8 +90,15 @@ export default function NoticePage({ rooms, toast }) {
     );
   }
 
-  // ── 카드 게시판: 고정 먼저 최근 공지를 카드로 (CARDS 개까지). 더 지난 공지·검색은 목록 패널 ──
-  const cards = list.slice(0, CARDS);
+  // ── 카드 게시판: 중요·안 읽은 공지는 크게, 읽은 공지는 작게 (CARDS 개까지). 더 지난 공지·검색은 목록 패널 ──
+  const sorted = SIZES.flatMap((size) => list.filter((n) => cardSize(n) === size));
+  const cards = sorted.slice(0, CARDS);
+  const group = (size) => cards.filter((n) => cardSize(n) === size);
+  const star = (n) =>
+    noticeApi
+      .star(token, n.id, !n.starred)
+      .then(() => toast(n.starred ? '중요 표시를 뺐어요.' : '중요 표시했어요. 읽은 뒤에도 크게 보여요.'))
+      .catch((err) => toast(err.message));
   return (
     <div className="tt-page nt-page">
       <header className="nt-head">
@@ -153,32 +163,20 @@ export default function NoticePage({ rooms, toast }) {
         </div>
       ) : (
         <>
-          <div className="nt-cards">
-            {cards.map((n) => (
-              <button key={n.id} type="button" className={`nt-card ${n.pinned ? 'pinned' : ''} ${n.forMe && !n.read ? 'nt-unread' : ''}`} onClick={() => open(n.id)}>
-                <span className="nt-card-tags">
-                  {n.pinned && <small className="tt-tag">고정</small>}
-                  {n.must && <small className="tt-tag red">필독</small>}
-                  <small className="nt-scope">{scopeLabel(n)}</small>
-                  {n.forMe && !n.read && <i className="nt-dot" aria-label="안 읽음" />}
-                </span>
-                <strong className="nt-card-title">{n.title}</strong>
-                <span className="nt-card-body">{n.body || '(내용 없음)'}</span>
-                <span className="nt-card-foot">
-                  <span className="muted">
-                    {n.author?.nickname ?? '(나간 사람)'} · {shortDate(n.createdAt)}
-                    {n.fileIds.length > 0 && ` · 첨부 ${n.fileIds.length}`}
-                  </span>
-                  <span className="nt-card-read" title={`${n.readCount}/${n.total}명 읽음`}>
-                    <span className="nt-mini-bar">
-                      <span style={{ width: `${n.total ? (n.readCount / n.total) * 100 : 0}%` }} />
-                    </span>
-                    {n.readCount}/{n.total}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
+          {SIZES.map((size) => {
+            const items = group(size);
+            if (!items.length) return null;
+            return (
+              <section key={size} className="nt-group">
+                {size === 'small' && <h2 className="nt-group-title">읽은 공지</h2>}
+                <div className={`nt-cards ${size}`}>
+                  {items.map((n) => (
+                    <NoticeCard key={n.id} n={n} size={size} onOpen={() => open(n.id)} onStar={() => star(n)} />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
           {list.length > CARDS && (
             <button type="button" className="nt-more" onClick={() => setArchive(true)}>
               지난 공지 {list.length - CARDS}개 더 보기
@@ -188,6 +186,50 @@ export default function NoticePage({ rooms, toast }) {
       )}
       {editorEl}
     </div>
+  );
+}
+
+// 카드 하나 — 크기(big·mid·small)에 따라 보이는 내용이 다름. 오른쪽 위 ☆ 은 나만 보는 중요 표시
+function NoticeCard({ n, size, onOpen, onStar }) {
+  const unread = n.forMe && !n.read;
+  return (
+    <div className={`nt-card ${size} ${n.pinned ? 'pinned' : ''} ${unread ? 'nt-unread' : ''}`}>
+      <button type="button" className="nt-card-open" onClick={onOpen}>
+        <span className="nt-card-tags">
+          {unread && <i className="nt-dot" aria-label="안 읽음" />}
+          {n.pinned && <small className="tt-tag">고정</small>}
+          {n.must && <small className="tt-tag red">필독</small>}
+          {isNew(n) && size !== 'small' && <small className="tt-tag nt-new">NEW</small>}
+          <small className="nt-scope">{scopeLabel(n)}</small>
+        </span>
+        <strong className="nt-card-title">{n.title}</strong>
+        {size !== 'small' && <span className="nt-card-body">{n.body || '(내용 없음)'}</span>}
+        <span className="nt-card-foot">
+          <span className="muted">
+            {n.author?.nickname ?? '(나간 사람)'} · {shortDate(n.createdAt)}
+            {n.fileIds.length > 0 && ` · 첨부 ${n.fileIds.length}`}
+          </span>
+          {size !== 'small' && (
+            <span className="nt-card-read" title={`${n.readCount}/${n.total}명 읽음`}>
+              <span className="nt-mini-bar">
+                <span style={{ width: `${n.total ? (n.readCount / n.total) * 100 : 0}%` }} />
+              </span>
+              {n.readCount}/{n.total}
+            </span>
+          )}
+        </span>
+      </button>
+      <StarButton on={n.starred} onClick={onStar} />
+    </div>
+  );
+}
+
+function StarButton({ on, onClick, label }) {
+  return (
+    <button type="button" className={`nt-star ${on ? 'on' : ''}`} onClick={onClick} aria-pressed={on} aria-label={on ? '중요 표시 빼기' : '중요 표시 (나만 보여요)'} title={on ? '중요 표시 빼기' : '중요 표시 — 나만 보여요, 읽어도 크게'}>
+      <span aria-hidden="true">{on ? '★' : '☆'}</span>
+      {label && <span>{label}</span>}
+    </button>
   );
 }
 
@@ -238,19 +280,26 @@ function NoticeDetail({ n, token, toast, onEdit, onDeleted }) {
           </span>
           <h1>{n.title}</h1>
         </div>
-        {n.canEdit && (
-          <div className="nt-actions">
-            <button type="button" className="nt-act" disabled={busy} onClick={() => run(() => noticeApi.update(token, n.id, bodyOf(n, { pinned: !n.pinned })), n.pinned ? '고정을 풀었어요.' : '맨 위에 고정했어요.')}>
-              {n.pinned ? '고정 해제' : '고정'}
-            </button>
-            <button type="button" className="nt-act" disabled={busy} onClick={onEdit}>
-              고치기
-            </button>
-            <button type="button" className="nt-act danger" disabled={busy} onClick={() => setConfirming(true)}>
-              지우기
-            </button>
-          </div>
-        )}
+        <div className="nt-actions">
+          <StarButton
+            on={n.starred}
+            label={n.starred ? '중요' : '중요 표시'}
+            onClick={() => run(() => noticeApi.star(token, n.id, !n.starred), n.starred ? '중요 표시를 뺐어요.' : '중요 표시했어요. 읽은 뒤에도 크게 보여요.')}
+          />
+          {n.canEdit && (
+            <>
+              <button type="button" className="nt-act" disabled={busy} onClick={() => run(() => noticeApi.update(token, n.id, bodyOf(n, { pinned: !n.pinned })), n.pinned ? '고정을 풀었어요.' : '맨 위에 고정했어요.')}>
+                {n.pinned ? '고정 해제' : '고정'}
+              </button>
+              <button type="button" className="nt-act" disabled={busy} onClick={onEdit}>
+                고치기
+              </button>
+              <button type="button" className="nt-act danger" disabled={busy} onClick={() => setConfirming(true)}>
+                지우기
+              </button>
+            </>
+          )}
+        </div>
       </div>
       <p className="muted nt-meta">
         {n.author ? `${n.author.nickname}${n.author.department ? ` · ${n.author.department}` : ''}` : '(나간 사람)'} · {dateLabel(day(n.createdAt))} {n.createdAt.slice(11, 16)}

@@ -54,6 +54,8 @@ async function decorate(user, rows) {
   const readCount = new Map(reads.map((r) => [r.id, r.n]));
   const [mine] = await pool.query('SELECT notice_id AS id FROM notice_reads WHERE user_id = ? AND notice_id IN (?)', [user.id, ids]);
   const myRead = new Set(mine.map((r) => r.id));
+  const [stars] = await pool.query('SELECT notice_id AS id FROM notice_stars WHERE user_id = ? AND notice_id IN (?)', [user.id, ids]);
+  const myStar = new Set(stars.map((r) => r.id));
   const [files] = await pool.query('SELECT notice_id AS id, file_id AS fileId FROM notice_files WHERE notice_id IN (?) ORDER BY sort_order, file_id', [ids]);
   return rows.map((n) => ({
     id: n.id,
@@ -69,6 +71,7 @@ async function decorate(user, rows) {
     remindedAt: n.remindedAt,
     forMe: forUser(user, n),
     read: myRead.has(n.id),
+    starred: myStar.has(n.id),
     readCount: readCount.get(n.id) ?? 0,
     total: n.scope === 'all' ? all.n : (deptTotal.get(n.department) ?? 0),
     fileIds: files.filter((f) => f.id === n.id).map((f) => f.fileId),
@@ -275,6 +278,15 @@ export async function markRead(user, id) {
     getIo().to([...rooms]).emit('notice:changed', {});
   }
   return true;
+}
+
+// ★ 중요 표시 (나만 보는 표시, 볼 수 있는 공지면 누구나). on: true 켜기 / false 끄기
+export async function setStar(user, id, on) {
+  await visibleRow(user, id);
+  if (on) await pool.query('INSERT OR IGNORE INTO notice_stars (notice_id, user_id) VALUES (?, ?)', [id, user.id]);
+  else await pool.query('DELETE FROM notice_stars WHERE notice_id = ? AND user_id = ?', [id, user.id]);
+  getIo().to(`user:${user.id}`).emit('notice:changed', {}); // 내 다른 탭만
+  return Boolean(on);
 }
 
 export async function remindUnread(user, id) {
