@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { syncPending } from '../bot/botIndex.js';
 import { useAuth } from '../auth/useAuth.js';
 import { api } from '../lib/api.js';
@@ -18,6 +18,7 @@ import NoticeEditor from '../notices/NoticeEditor.jsx';
 import { SLASH_COMMANDS, buildCard } from '../workspace/cards.js';
 import { useDemo } from '../workspace/demoData.js';
 import Icon from '../components/common/Icon.jsx';
+import ContextMenu from '../components/common/ContextMenu.jsx';
 
 // 채팅 팝업 안의 대화 화면. 방이 바뀌면 부모가 key 를 바꿔 화면 상태를 처음부터 새로 만든다.
 // 데이터(불러오기·실시간·읽음·보내기)는 useRoomMessages 가 맡고, 여기서는 그리기와 창·안내만.
@@ -60,6 +61,8 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
     removeRoom,
   } = useRoomMessages(id, { onGone: onBack });
   const [showMembers, setShowMembers] = useState(false);
+  const [menuAt, setMenuAt] = useState(null); // 위젯 헤더 ⋯ 메뉴 자리
+  const closeMenu = useCallback(() => setMenuAt(null), []);
   const [readersOf, setReadersOf] = useState(null); // 읽음 확인 창을 연 메시지
   const [notice, setNotice] = useState(''); // 수정·삭제·반응 실패 안내
   const readers = useMemo(() => (readersOf ? readersFor(readersOf) : null), [readersOf, readersFor]);
@@ -218,7 +221,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
               ? '여기에 놓으면 이 방에 공유해요'
               : dropHint === 'folder'
                 ? '여기에 놓으면 폴더 카드로 공유해요'
-                : '⬆ 여기에 놓으면 올릴 폴더를 고른 뒤 공유해요'}
+                : '여기에 놓으면 올릴 폴더를 고른 뒤 공유해요'}
           </span>
         </div>
       )}
@@ -238,15 +241,35 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
           </div>
         ) : (
           <>
-            <h1>{roomTitle(room)}</h1>
+            {/* 위젯 (B안 · 2026-12-08): 방 이름 아래 "3명 · 가나님 입력 중", 나가기 · 삭제는 ⋯ 메뉴로 */}
+            {isBotRoom ? (
+              <div className="widget-room-title">
+                <h1>{roomTitle(room)}</h1>
+                <span className="widget-room-sub">나만 보는 방</span>
+              </div>
+            ) : (
+              <button type="button" className="widget-room-title" onClick={() => setShowMembers((v) => !v)} aria-expanded={showMembers} title="참여자 보기">
+                <h1>{roomTitle(room)}</h1>
+                <span className={`widget-room-sub ${typingNames.length ? 'typing' : ''}`}>
+                  {members.length}명{typingNames.length > 0 && ` · ${typingText(typingNames)}`}
+                </span>
+              </button>
+            )}
             {!isBotRoom && (
-              <>
-                <button type="button" className="link-button" onClick={() => setShowMembers((v) => !v)} aria-expanded={showMembers}>
-                  참여자 {members.length}명
-                </button>
-                {canLeave && <button type="button" className="link-button danger" onClick={() => setConfirmLeave(true)}>나가기</button>}
-                {canDelete && <button type="button" className="link-button danger" onClick={() => setConfirmDelete(true)}>삭제</button>}
-              </>
+              <button
+                type="button"
+                className="widget-icon-button"
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setMenuAt({ x: r.right, y: r.bottom + 4, aboveY: r.top - 4, alignRight: true });
+                }}
+                aria-label="채팅방 메뉴"
+                aria-haspopup="menu"
+                aria-expanded={Boolean(menuAt)}
+                title="더 보기"
+              >
+                <Icon name="more" size={20} />
+              </button>
             )}
           </>
         )}
@@ -267,8 +290,29 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
             {headerRight}
           </div>
         )}
-        {!embedded && <button type="button" className="widget-icon-button" onClick={onMinimize} aria-label="채팅 창 내리기">—</button>}
+        {!embedded && (
+          <button type="button" className="widget-icon-button" onClick={onMinimize} aria-label="채팅 창 내리기" title="창 내리기">
+            <Icon name="minus" size={20} />
+          </button>
+        )}
       </header>
+      {menuAt && (
+        <ContextMenu anchor={menuAt} onClose={closeMenu} label="채팅방 메뉴">
+          <button type="button" role="menuitem" onClick={() => { closeMenu(); setShowMembers((v) => !v); }}>
+            {showMembers ? '참여자 닫기' : `참여자 보기 (${members.length}명)`}
+          </button>
+          {canLeave && (
+            <button type="button" role="menuitem" className="danger" onClick={() => { closeMenu(); setConfirmLeave(true); }}>
+              <Icon name="sign-out" size={18} /> 채팅방 나가기
+            </button>
+          )}
+          {canDelete && (
+            <button type="button" role="menuitem" className="danger" onClick={() => { closeMenu(); setConfirmDelete(true); }}>
+              <Icon name="trash" size={18} /> 단체 채팅 삭제
+            </button>
+          )}
+        </ContextMenu>
+      )}
 
       {/* 참여자 목록: 항상 그려 두고 높이만 0 ↔ 내용 높이로 바꿔서 열고 닫을 때 부드럽게 미끄러지게 */}
       <div className={`members-drawer ${showMembers ? 'open' : ''}`} inert={!showMembers}>
@@ -315,7 +359,8 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         </p>
       )}
       {botTyping && <p className="bot-typing" role="status">봇이 답을 만드는 중 <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span></p>}
-      {typingNames.length > 0 && (
+      {/* 위젯은 헤더 부제에 "입력 중"을 보여 주므로 아래 줄은 메인 화면에서만 */}
+      {embedded && typingNames.length > 0 && (
         <p className="user-typing" role="status" aria-live="polite">
           {typingText(typingNames)}
           <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span>
@@ -326,7 +371,13 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         onTyping={botActive ? undefined : notifyTyping} // 봇 방·나만 보는 질문은 남에게 "입력 중"을 안 보냄
         disabled={!connected}
         onAttach={() => setSharing({ mode: 'pick', files: [] })}
-        placeholder={isBotRoom ? '봇에게 질문하기 (클립으로 파일을 붙여 "드라이브에 저장해줘")' : botMode ? '봇에게 묻기 — 답은 나만 보여요' : '메시지 입력 ( /기안명 · @봇 질문 · 나만 보는 질문)'}
+        placeholder={
+          isBotRoom
+            ? embedded ? '봇에게 질문하기 (클립으로 파일을 붙여 "드라이브에 저장해줘")' : '봇에게 질문하기'
+            : botMode
+              ? '봇에게 묻기 — 답은 나만 보여요'
+              : embedded ? '메시지 입력 ( /기안명 · @봇 질문 · 나만 보는 질문)' : '메시지 입력 ( / 명령)' // 위젯은 칸이 좁아 짧게
+        }
         commands={botActive ? [] : SLASH_COMMANDS}
         onCommand={setComposer}
         botMode={botMode}
