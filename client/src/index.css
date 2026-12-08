@@ -518,14 +518,24 @@ button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.tt-org-person):act
 .fpick-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; min-height: 280px; flex: 1; min-height: 0; }
 .fpick-folders, .fpick-files { display: flex; flex-direction: column; gap: 1px; max-height: 340px; min-height: 260px; overflow-y: auto; }
 .fpick-folders { padding-right: 12px; border-right: 1px solid var(--border); }
-.fpick-label { margin: 0 0 4px !important; padding-left: 8px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.fpick-label { margin: 0 0 4px !important; padding-left: 4px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .fpick-hint { padding: 8px 10px; font-size: 13px; color: var(--muted); }
 .dialog.fpick-dialog .fpick-folder, .dialog.fpick-dialog .fpick-file { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 4px 8px; border: none; border-radius: 8px; background: none; font: inherit; font-size: 14px; color: var(--text); text-align: left; cursor: pointer; }
 .dialog.fpick-dialog .fpick-folder .drive-glyph { color: #8b8d98; flex: none; }
 .dialog.fpick-dialog .fpick-folder:hover:not(:disabled), .dialog.fpick-dialog .fpick-file:hover { background: #f4f5f7; }
 .dialog.fpick-dialog .fpick-folder.selected { background: #eef2ff; color: var(--primary); font-weight: 600; }
 .dialog.fpick-dialog .fpick-folder.selected .drive-glyph { color: var(--primary); }
-.dialog.fpick-dialog .fpick-folder:focus, .dialog.fpick-dialog .fpick-file:focus { outline: none; }
+.fpick-row { display: flex; align-items: center; gap: 2px; }
+.fpick-row .fpick-folder { flex: 1; min-width: 0; }
+.dialog.fpick-dialog .fpick-twist { display: grid; place-items: center; flex: none; width: 20px; height: 26px; padding: 0; border: none; border-radius: 6px; background: none; color: #9aa0a6; cursor: pointer; }
+.dialog.fpick-dialog button.fpick-twist:hover { background: #f1f3f5; color: var(--text); }
+.fpick-twist svg { transition: transform 0.15s; }
+.fpick-twist.open svg { transform: rotate(90deg); }
+.fpick-search { display: flex; align-items: center; gap: 6px; flex: none; height: 32px; margin-bottom: 6px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; color: var(--muted); }
+.fpick-search:focus-within { border-color: var(--primary); }
+.fpick-search input { flex: 1; min-width: 0; border: none; outline: none; background: none; font: inherit; font-size: 13.5px; color: var(--text); }
+.dialog.fpick-dialog .fpick-folder:focus, .dialog.fpick-dialog .fpick-file:focus, .dialog.fpick-dialog .fpick-twist:focus { outline: none; }
+.dialog.fpick-dialog .fpick-twist:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); }
 .dialog.fpick-dialog .fpick-folder:focus-visible, .dialog.fpick-dialog .fpick-file:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); }
 .dialog.fpick-dialog .fpick-folder:disabled { color: #b0b5bd; cursor: default; }
 .fpick-lock { color: #b0b5bd; flex: none; }
@@ -555,7 +565,7 @@ button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.tt-org-person):act
 .dialog.fpick-dialog .fpick-primary { border: none; background: var(--primary); color: #fff; }
 .dialog.fpick-dialog .fpick-primary:hover:not(:disabled) { filter: brightness(0.95); }
 .dialog.fpick-dialog .fpick-primary:disabled { opacity: 0.45; cursor: default; }
-@media (prefers-reduced-motion: reduce) { .fpick-seg::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .fpick-seg::before, .fpick-twist svg { transition: none; } }
 @media (max-width: 560px) {
   .fpick-body { grid-template-columns: 1fr; }
   .fpick-folders { min-height: 0; max-height: 170px; padding: 0 0 10px; border-right: none; border-bottom: 1px solid var(--border); }

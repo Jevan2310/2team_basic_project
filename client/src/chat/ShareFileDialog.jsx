@@ -24,6 +24,15 @@ export default function ShareFileDialog({ onShare, onClose, initialMode = 'pick'
   const [error, setError] = useState('');
   const fileInputRef = useRef(null);
   const [dragOver, setDragOver] = useState(false);
+  const [open, setOpen] = useState(() => new Set()); // 펼친 폴더 (처음엔 맨 위 폴더만 보이고 모두 접힘)
+  const [fileQuery, setFileQuery] = useState(''); // 파일이 많을 때 이름으로 찾기
+  const toggle = (id, on) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (on ?? !next.has(id)) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
   useEffect(() => {
     driveApi
@@ -47,32 +56,47 @@ export default function ShareFileDialog({ onShare, onClose, initialMode = 'pick'
 
   const children = useMemo(() => groupByParent(folders ?? []), [folders]);
   const canUpload = (f) => rankOf(f.level) >= 2;
+  // 폴더 나무: 하위 폴더가 있으면 ▸ 로 접고 펴기 (폴더 이름을 누르면 고르면서 펼침)
   const folderOptions = (parentId, depth) =>
     (children.get(parentId) ?? []).flatMap((f) => {
       const disabled = mode === 'upload' && !canUpload(f);
+      const kids = (children.get(f.id) ?? []).length > 0;
+      const isOpen = open.has(f.id);
       return [
-        <button
-          type="button"
-          key={f.id}
-          className={`fpick-folder ${folderId === f.id ? 'selected' : ''}`}
-          style={{ paddingLeft: 8 + depth * 16 }}
-          disabled={disabled}
-          title={disabled ? '이 폴더에는 올릴 권한이 없어요' : f.name}
-          onClick={() => {
-            setFolderId(f.id);
-            setPicked(null);
-            setError('');
-          }}
-        >
-          <Glyph name="folder" size={17} />
-          <span className="fpick-name">{f.name}</span>
-          {f.locked && <Glyph name="lock" size={14} className="fpick-lock" />}
-        </button>,
-        ...folderOptions(f.id, depth + 1),
+        <div key={f.id} className="fpick-row" style={{ paddingLeft: depth * 14 }}>
+          {kids ? (
+            <button type="button" className={`fpick-twist ${isOpen ? 'open' : ''}`} onClick={() => toggle(f.id)} aria-label={`${f.name} ${isOpen ? '접기' : '펼치기'}`} aria-expanded={isOpen}>
+              <Glyph name="chevron" size={16} />
+            </button>
+          ) : (
+            <span className="fpick-twist" aria-hidden="true" />
+          )}
+          <button
+            type="button"
+            className={`fpick-folder ${folderId === f.id ? 'selected' : ''}`}
+            disabled={disabled}
+            title={disabled ? '이 폴더에는 올릴 권한이 없어요' : f.name}
+            onClick={() => {
+              setFolderId(f.id);
+              setPicked(null);
+              setFileQuery('');
+              setError('');
+              if (kids) toggle(f.id, true);
+            }}
+          >
+            <Glyph name="folder" size={17} />
+            <span className="fpick-name">{f.name}</span>
+            {f.locked && <Glyph name="lock" size={14} className="fpick-lock" />}
+          </button>
+        </div>,
+        ...(kids && isOpen ? folderOptions(f.id, depth + 1) : []),
       ];
     });
 
-  const files = contents.folderId === folderId ? contents.files : null;
+  const allFiles = contents.folderId === folderId ? contents.files : null;
+  const q = fileQuery.trim().toLowerCase();
+  const files = allFiles && q ? allFiles.filter((f) => f.name.toLowerCase().includes(q)) : allFiles;
+  const FILE_SEARCH_FROM = 8; // 파일이 이만큼 넘으면 이름 찾기 칸
 
   const sharePicked = async () => {
     setBusy(true);
@@ -143,9 +167,15 @@ export default function ShareFileDialog({ onShare, onClose, initialMode = 'pick'
         {mode === 'pick' ? (
           <div className="fpick-files" aria-label="파일">
             {!folderId && empty('folder', '왼쪽에서 폴더를 고르세요')}
+            {allFiles && allFiles.length > FILE_SEARCH_FROM && (
+              <label className="fpick-search">
+                <Glyph name="search" size={16} />
+                <input value={fileQuery} onChange={(e) => setFileQuery(e.target.value)} placeholder={`파일 ${allFiles.length}개에서 찾기`} aria-label="파일 이름으로 찾기" />
+              </label>
+            )}
             {folderId && !files && <p className="fpick-hint">불러오는 중…</p>}
             {contents.error && contents.folderId === folderId && <p className="form-error">{contents.error}</p>}
-            {files && !files.length && !contents.error && empty('file', '이 폴더에는 파일이 없어요')}
+            {files && !files.length && !contents.error && empty(q ? 'search' : 'file', q ? '맞는 파일이 없어요' : '이 폴더에는 파일이 없어요')}
             {files?.map((f) => (
               <button key={f.id} type="button" className={`fpick-file ${picked?.id === f.id ? 'selected' : ''}`} onClick={() => setPicked(f)} aria-pressed={picked?.id === f.id}>
                 <FileIcon name={f.name} size={18} />
