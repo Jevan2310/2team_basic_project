@@ -38,7 +38,7 @@ export default function CalendarGuide({ onClose }) {
         </section>
         <section>
           <h3>색 구분</h3>
-          <p className="muted">내 일정·공유 일정은 직접 고른 색, Google 은 청록, 회의실·휴가·공지는 아직 시연 데이터예요.</p>
+          <p className="muted">내 일정·공유 일정은 직접 고른 색, Google 은 청록, 공지는 주황(일시를 넣은 공지 — 누르면 공지 화면), 회의실·휴가는 아직 시연 데이터예요.</p>
         </section>
       </div>
     </Dialog>

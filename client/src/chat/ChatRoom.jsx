@@ -14,6 +14,7 @@ import { roomTitle } from './roomTitle.js';
 import { useRoomMessages } from './useRoomMessages.js';
 import { DRAG_FILE, DRAG_FOLDER, dragKindOf } from '../lib/drag.js';
 import CardComposer from '../workspace/CardComposer.jsx';
+import NoticeEditor from '../notices/NoticeEditor.jsx';
 import { SLASH_COMMANDS, buildCard } from '../workspace/cards.js';
 import { useDemo } from '../workspace/demoData.js';
 import Icon from '../components/common/Icon.jsx';
@@ -339,7 +340,9 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         }
         allowFiles={botActive}
       />
-      {composer && <CardComposer kind={composer} onSubmit={submitCard} onClose={() => setComposer(null)} />}
+      {/* /공지 는 실제 공지로 저장하고 이 방에 카드 (나머지 카드는 아직 시연) */}
+      {composer === 'notice' && room && <NoticeEditor rooms={[{ id, name: roomTitle(room) }]} defaultRoomId={id} onClose={() => setComposer(null)} />}
+      {composer && composer !== 'notice' && <CardComposer kind={composer} onSubmit={submitCard} onClose={() => setComposer(null)} />}
       {sharing && <ShareFileDialog initialMode={sharing.mode} initialFiles={sharing.files} onShare={shareFile} onClose={() => setSharing(null)} />}
       {readers && <ReadersDialog readers={readers} onClose={() => setReadersOf(null)} />}
       {confirmLeave && (

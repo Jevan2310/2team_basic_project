@@ -403,6 +403,8 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
 .tt-upcoming .tt-pager-page li.tt-up-item:first-child .tt-up-day { padding-top: 0; }
 .tt-upcoming .tt-dv-row { grid-template-columns: 54px 3px minmax(0, 1fr); gap: 10px; padding: 7px 6px; border-radius: 8px; }
 .tt-upcoming .tt-dv-row:hover { background: #f6f7f9; }
+/* 링크 줄(공지·Google 일정): .tt-list a 의 flex 가 칸 배치를 덮지 않게 */
+.tt-upcoming .tt-list a.tt-dv-row { display: grid; justify-content: normal; align-items: stretch; color: var(--text); }
 .tt-upcoming .tt-dv-when { font-size: 13px; }
 .tt-upcoming .tt-dv-when i { font-size: 11px; }
 .tt-upcoming .tt-dv-bar { width: 3px; }
