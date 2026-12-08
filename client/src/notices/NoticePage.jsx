@@ -344,13 +344,13 @@ function GoogleAdd({ n, token, toast }) {
           }
         }}
       >
-        {added ? '✓ Google 캘린더에 넣음' : busy ? '넣는 중…' : 'Google 캘린더에 추가'}
+        {added ? '✓ Google 캘린더에 넣음' : busy ? '넣는 중…' : '＋ Google 캘린더'}
       </button>
     );
   }
   return (
     <a className="nt-gcal" href={googleTemplateUrl(g)} target="_blank" rel="noreferrer" title="Google 캘린더가 새 탭에서 열려요. 저장을 누르면 추가돼요">
-      Google 캘린더에 추가 ↗
+      ＋ Google 캘린더
     </a>
   );
 }
@@ -429,13 +429,10 @@ function NoticeDetail({ n, token, toast, onEdit, onDeleted }) {
       </p>
       {n.eventDate && (
         <div className="nt-when-box">
-          <span className="nt-when-icon" aria-hidden="true">
+          <span className="nt-when-icon" aria-hidden="true" title="캘린더에도 보여요">
             <RailIcon name="calendar" />
           </span>
-          <span className="nt-when-text">
-            <strong>{whenLabel(n)}</strong>
-            <small className="muted">{n.forMe || n.canEdit ? '캘린더에 공지로 표시돼요' : '대상자 캘린더에 표시돼요'}</small>
-          </span>
+          <span className="nt-when-text">{whenLabel(n)}</span>
           <GoogleAdd n={n} token={token} toast={toast} />
         </div>
       )}

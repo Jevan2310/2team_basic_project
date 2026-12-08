@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Dialog from '../components/common/Dialog.jsx';
 import { useAuth } from '../auth/useAuth.js';
-import { driveApi, fileIcon, formatSize, groupByParent, rankOf, uploadToFolder } from '../lib/drive.js';
+import { driveApi, formatSize, groupByParent, rankOf, uploadToFolder } from '../lib/drive.js';
+import { FileIcon, Glyph } from '../components/drive/DriveIcon.jsx';
+import { displayName } from '../lib/fileKind.js';
 
 // 채팅방에 파일 공유하기 (11단계)
 // - 드라이브에서 고르기: 내가 볼 수 있는 폴더 → 파일을 골라 카드로 보냄
@@ -21,6 +23,7 @@ export default function ShareFileDialog({ onShare, onClose, initialMode = 'pick'
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState('');
   const fileInputRef = useRef(null);
+  const [dragOver, setDragOver] = useState(false);
 
   useEffect(() => {
     driveApi
@@ -51,8 +54,8 @@ export default function ShareFileDialog({ onShare, onClose, initialMode = 'pick'
         <button
           type="button"
           key={f.id}
-          className={`move-option ${folderId === f.id ? 'selected' : ''}`}
-          style={{ paddingLeft: 10 + depth * 16 }}
+          className={`fpick-folder ${folderId === f.id ? 'selected' : ''}`}
+          style={{ paddingLeft: 10 + depth * 18 }}
           disabled={disabled}
           title={disabled ? '이 폴더에는 올릴 권한이 없어요' : f.name}
           onClick={() => {
@@ -61,8 +64,9 @@ export default function ShareFileDialog({ onShare, onClose, initialMode = 'pick'
             setError('');
           }}
         >
-          📁 {f.name}
-          {f.locked && ' 🔒'}
+          <Glyph name="folder" size={18} />
+          <span className="fpick-name">{f.name}</span>
+          {f.locked && <Glyph name="lock" size={14} className="fpick-lock" />}
         </button>,
         ...folderOptions(f.id, depth + 1),
       ];
@@ -96,13 +100,20 @@ export default function ShareFileDialog({ onShare, onClose, initialMode = 'pick'
     }
   };
 
+  const empty = (icon, text) => (
+    <div className="fpick-empty">
+      <Glyph name={icon} size={28} />
+      <p>{text}</p>
+    </div>
+  );
+
   return (
-    <Dialog title={title} onClose={onClose} wide>
-      <div className="share-tabs" role="tablist">
+    <Dialog title={title} onClose={onClose} wide className="fpick-dialog">
+      <div className="fpick-seg" role="tablist" data-mode={mode}>
         {[
-          ['pick', '📁 드라이브에서 고르기'],
-          ['upload', `⬆ 컴퓨터에서 올려서 ${verb}`],
-        ].map(([m, label]) => (
+          ['pick', 'folder', '드라이브에서'],
+          ['upload', 'upload', '내 컴퓨터에서'],
+        ].map(([m, icon, label]) => (
           <button
             key={m}
             type="button"
@@ -115,68 +126,95 @@ export default function ShareFileDialog({ onShare, onClose, initialMode = 'pick'
               if (m === 'upload' && folderId && folders && !canUpload(folders.find((f) => f.id === folderId) ?? {})) setFolderId(null);
             }}
           >
+            <Glyph name={icon} size={17} />
             {label}
           </button>
         ))}
       </div>
 
-      <div className="share-body">
-        <div className="share-folders move-list" aria-label="폴더">
-          {!folders && !error && <p className="muted">불러오는 중…</p>}
-          {folders && !folders.length && <p className="muted">볼 수 있는 폴더가 없어요.</p>}
+      <div className="fpick-body">
+        <div className="fpick-folders" aria-label={mode === 'upload' ? '올릴 폴더' : '폴더'}>
+          <p className="fpick-label">{mode === 'upload' ? '올릴 폴더' : '폴더'}</p>
+          {!folders && !error && <p className="fpick-hint">불러오는 중…</p>}
+          {folders && !folders.length && <p className="fpick-hint">볼 수 있는 폴더가 없어요</p>}
           {folders && folderOptions(null, 0)}
         </div>
 
         {mode === 'pick' ? (
-          <div className="share-files" aria-label="파일">
-            {!folderId && <p className="muted">왼쪽에서 폴더를 고르세요.</p>}
-            {folderId && !files && <p className="muted">불러오는 중…</p>}
+          <div className="fpick-files" aria-label="파일">
+            {!folderId && empty('folder', '왼쪽에서 폴더를 고르세요')}
+            {folderId && !files && <p className="fpick-hint">불러오는 중…</p>}
             {contents.error && contents.folderId === folderId && <p className="form-error">{contents.error}</p>}
-            {files && !files.length && !contents.error && <p className="muted">이 폴더에는 파일이 없어요.</p>}
+            {files && !files.length && !contents.error && empty('file', '이 폴더에는 파일이 없어요')}
             {files?.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                className={`share-file ${picked?.id === f.id ? 'selected' : ''}`}
-                onClick={() => setPicked(f)}
-              >
-                <span aria-hidden="true">{fileIcon(f.name)}</span>
-                <span className="share-file-name">{f.name}</span>
-                <small className="muted">{formatSize(f.size)}</small>
+              <button key={f.id} type="button" className={`fpick-file ${picked?.id === f.id ? 'selected' : ''}`} onClick={() => setPicked(f)} aria-pressed={picked?.id === f.id}>
+                <FileIcon name={f.name} size={20} />
+                <span className="fpick-name">{displayName(f.name)}</span>
+                <small>{formatSize(f.size)}</small>
+                <span className="fpick-check" aria-hidden="true">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 12.5l4.5 4.5L19 7.5" />
+                  </svg>
+                </span>
               </button>
             ))}
           </div>
         ) : (
-          <div className="share-files">
-            <p className="muted">올릴 폴더를 왼쪽에서 고르고(편집 권한이 있는 폴더만), 파일을 고르세요.</p>
+          <div className="fpick-files">
             <input ref={fileInputRef} type="file" multiple hidden onChange={(e) => setLocalFiles([...e.target.files])} />
-            <button type="button" onClick={() => fileInputRef.current?.click()} disabled={busy}>
-              컴퓨터에서 파일 고르기
+            <button
+              type="button"
+              className={`fpick-drop ${dragOver ? 'over' : ''}`}
+              onClick={() => fileInputRef.current?.click()}
+              disabled={busy}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                if (e.dataTransfer.files.length) setLocalFiles([...e.dataTransfer.files]);
+              }}
+            >
+              <Glyph name="upload" size={26} />
+              <strong>파일을 끌어다 놓거나 눌러서 고르기</strong>
+              <small>{folderId ? '고른 폴더에 올린 뒤 ' + verb + '해요' : '왼쪽에서 올릴 폴더를 먼저 골라 주세요 (편집 권한이 있는 폴더만)'}</small>
             </button>
             {localFiles.length > 0 && (
-              <ul className="share-local">
+              <ul className="fpick-local">
                 {localFiles.map((f) => (
                   <li key={`${f.name}-${f.size}`}>
-                    {fileIcon(f.name)} {f.name} <small className="muted">{formatSize(f.size)}</small>
+                    <FileIcon name={f.name} size={18} />
+                    <span className="fpick-name">{f.name}</span>
+                    <small>{formatSize(f.size)}</small>
                   </li>
                 ))}
               </ul>
             )}
-            {progress !== null && <p className="muted">올리는 중… {Math.round(progress * 100)}%</p>}
+            {progress !== null && (
+              <div className="fpick-progress" aria-label={`올리는 중 ${Math.round(progress * 100)}%`}>
+                <span style={{ width: `${Math.round(progress * 100)}%` }} />
+              </div>
+            )}
           </div>
         )}
       </div>
 
       {error && <p className="form-error">{error}</p>}
-      <div className="dialog-buttons">
-        <button type="button" onClick={onClose}>취소</button>
+      <div className="fpick-footer">
+        <span className="fpick-picked">{mode === 'pick' && picked ? displayName(picked.name) : mode === 'upload' && localFiles.length ? `${localFiles.length}개 파일` : ''}</span>
+        <button type="button" className="fpick-cancel" onClick={onClose}>
+          취소
+        </button>
         {mode === 'pick' ? (
-          <button type="button" className="primary" onClick={sharePicked} disabled={busy || !picked}>
-            {picked ? `"${picked.name}" ${verb}` : verb}
+          <button type="button" className="fpick-primary" onClick={sharePicked} disabled={busy || !picked}>
+            {verb}
           </button>
         ) : (
-          <button type="button" className="primary" onClick={uploadAndShare} disabled={busy || !folderId || !localFiles.length}>
-            올리고 {verb}
+          <button type="button" className="fpick-primary" onClick={uploadAndShare} disabled={busy || !folderId || !localFiles.length}>
+            {busy ? '올리는 중…' : `올리고 ${verb}`}
           </button>
         )}
       </div>
