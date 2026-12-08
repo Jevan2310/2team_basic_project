@@ -15,7 +15,7 @@ import './notices.css';
 const TABS = [
   ['all', '모두'],
   ['unread', '안 읽음'],
-  ['star', '★ 중요'],
+  ['star', '중요'],
   ['must', '필독'],
   ['company', '전체 공지'],
   ['dept', '부서 공지'],
