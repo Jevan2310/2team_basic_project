@@ -11,7 +11,7 @@ import { useNotices, noticeApi, bodyOf, scopeLabel, cardSize, isNew } from './no
 import './notices.css';
 
 // 공지 (실제 저장) — 전체 공지(관리자) · 부서 공지(그 부서 사람). 필독·고정·첨부·읽음 확인·다시 알리기·★ 중요 표시(나만)
-// 주소 ?id=3 이면 그 공지를 열어 둠 (채팅 카드·알림에서 넘어올 때). 내가 대상인 공지를 열면 읽음으로
+// 카드를 누르면 게시판이 오른쪽으로 밀려 '다른 공지' 목록이 되고, 왼쪽에 그 공지가 크게 열림. 주소 ?id=3 이면 그 공지를 열어 둠 (채팅 카드·알림에서 넘어올 때). 내가 대상인 공지를 열면 읽음으로
 const TABS = [
   ['all', '모두'],
   ['unread', '안 읽음'],
@@ -68,23 +68,36 @@ export default function NoticePage({ rooms, toast }) {
     />
   );
 
-  // ── 공지 하나 (가운데 크게) ──
+  // 공지를 보다가 게시판으로 돌아올 때만 게시판이 오른쪽에서 돌아오는 움직임 (그리는 중에 상태를 맞춤)
+  const [prevSel, setPrevSel] = useState(selId);
+  const [returning, setReturning] = useState(false);
+  if (prevSel !== selId) {
+    setPrevSel(selId);
+    setReturning(prevSel !== null && selId === null);
+  }
+
+  // ── 공지 보기: 왼쪽 공지 크게 + 오른쪽 다른 공지 목록 (게시판이 오른쪽으로 밀려난 모양) ──
   if (selId) {
     return (
-      <div className="tt-page nt-page">
+      <div className="tt-page nt-page reading">
         <button type="button" className="nt-back" onClick={back}>
-          ← 공지 목록
+          ← 게시판으로
         </button>
-        {!loaded ? (
-          <p className="muted">불러오는 중…</p>
-        ) : sel ? (
-          <NoticeDetail key={sel.id} n={sel} token={token} toast={toast} onEdit={() => setEditor({ notice: sel })} onDeleted={back} />
-        ) : (
-          <div className="nt-empty">
-            <strong>없거나 볼 수 없는 공지예요</strong>
-            <p className="muted">지워졌거나, 다른 부서 공지일 수 있어요.</p>
+        <div className="nt-reader">
+          <div className="nt-reader-main">
+            {!loaded ? (
+              <p className="muted">불러오는 중…</p>
+            ) : sel ? (
+              <NoticeDetail key={sel.id} n={sel} token={token} toast={toast} onEdit={() => setEditor({ notice: sel })} onDeleted={back} />
+            ) : (
+              <div className="nt-empty">
+                <strong>없거나 볼 수 없는 공지예요</strong>
+                <p className="muted">지워졌거나, 다른 부서 공지일 수 있어요.</p>
+              </div>
+            )}
           </div>
-        )}
+          <NoticeSide notices={notices} selId={selId} onPick={open} />
+        </div>
         {editorEl}
       </div>
     );
@@ -100,7 +113,7 @@ export default function NoticePage({ rooms, toast }) {
       .then(() => toast(n.starred ? '중요 표시를 뺐어요.' : '중요 표시했어요. 읽은 뒤에도 크게 보여요.'))
       .catch((err) => toast(err.message));
   return (
-    <div className="tt-page nt-page">
+    <div className={`tt-page nt-page ${returning ? 'nt-return' : ''}`} onAnimationEnd={(e) => returning && e.animationName === 'nt-back-board' && setReturning(false)}>
       <header className="nt-head">
         <div>
           <h1>공지</h1>
@@ -186,6 +199,42 @@ export default function NoticePage({ rooms, toast }) {
       )}
       {editorEl}
     </div>
+  );
+}
+
+// 공지를 볼 때 오른쪽의 다른 공지 목록 (고정 먼저 최신순, 지금 보는 공지는 강조). 누르면 그 공지로 바뀜
+function NoticeSide({ notices, selId, onPick }) {
+  const listRef = useRef(null);
+  useEffect(() => {
+    listRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [selId]);
+  return (
+    <aside className="nt-side" aria-label="다른 공지">
+      <div className="nt-side-head">
+        <strong>공지 목록</strong>
+        <span className="muted">{notices.length}건</span>
+      </div>
+      <ul className="nt-side-list" ref={listRef}>
+        {notices.map((n) => {
+          const unread = n.forMe && !n.read;
+          return (
+            <li key={n.id}>
+              <button type="button" className={`${n.id === selId ? 'on' : ''} ${unread ? 'nt-unread' : ''}`} aria-current={n.id === selId} onClick={() => onPick(n.id)}>
+                <span className="nt-side-title">
+                  {unread && <i className="nt-dot" aria-label="안 읽음" />}
+                  {n.starred && <b className="nt-star-mark" aria-label="중요 표시">★</b>}
+                  {n.must && <small className="tt-tag red">필독</small>}
+                  <span>{n.title}</span>
+                </span>
+                <span className="nt-side-meta muted">
+                  {scopeLabel(n)} · {n.author?.nickname ?? '(나간 사람)'} · {shortDate(n.createdAt)}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
   );
 }
 
