@@ -3,7 +3,8 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { emitAck } from '../lib/socket.js';
 import { PageHead } from './FeaturePages.jsx';
-import ApprovalForm, { LeaveBand } from './ApprovalForm.jsx';
+import ApprovalForm from './ApprovalForm.jsx';
+import { useDemo } from './demoData.js';
 import PdfPreviewDialog from './PdfPreview.jsx';
 import { SignatureDialog, SignatureImage } from './Signature.jsx';
 import { BOXES, FORMS, boxOf, approvalCard, docFields, statusLabel, lineResults } from './approval.js';
@@ -246,16 +247,12 @@ export default function ApprovalPage({ rooms, toast }) {
               <small className="ap-detail-kind">{FORMS[sel.form].category} · {FORMS[sel.form].label} · {sel.id}</small>
               <button type="button" className="ap-close" onClick={close} aria-label="문서 닫기" title="닫기 (Esc)">✕</button>
             </div>
-            <h2>
-              {sel.title}{' '}
-              <span className={`ap-badge ap-badge-${sel.status}${sel.final === '전결' ? ' ap-badge-전결' : ''}`}>{statusLabel(sel)}</span>
-            </h2>
+            <h2>{sel.title}</h2>
+            {sel.form === 'vacation' && <LeaveLine />}
 
-            <p className={`ap-summary ap-summary-${sel.status}`}>{summaryText(sel, remain, can.approve)}</p>
+            <Summary doc={sel} remain={remain} myTurn={can.approve} />
 
             {sel.status !== '임시' && <StepDots doc={sel} />}
-
-            {sel.form === 'vacation' && <LeaveBand />}
 
             <dl className="tt-fields">
               <dt>기안자</dt>
@@ -295,10 +292,9 @@ export default function ApprovalPage({ rooms, toast }) {
             {can.approve && (
               <div className="ap-decide">
                 <label>
-                  의견 <small>(반려 · 전결할 때는 꼭 적어 주세요)</small>
+                  의견 <small>반려할 때는 꼭 적어 주세요</small>
                   <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={2} maxLength={200} />
                 </label>
-                {can.delegate && <p className="ap-form-note">팀장 전결 가능: 전결하면 남은 {remain}단계를 생략하고 바로 완료돼요.</p>}
                 {error && <p className="form-error">{error}</p>}
                 <div className="tt-actions ap-bar">
                   <span className="muted ap-sig-note">
@@ -312,7 +308,11 @@ export default function ApprovalPage({ rooms, toast }) {
                       </>
                     )}
                   </span>
-                  {can.delegate && <button type="button" onClick={() => decide('전결')} disabled={busy}>전결</button>}
+                  {can.delegate && (
+                    <button type="button" onClick={() => decide('전결')} disabled={busy} title={`팀장 전결: 남은 ${remain}단계를 생략하고 바로 완료돼요 (의견 필요)`}>
+                      전결
+                    </button>
+                  )}
                   <button type="button" className="ap-reject" onClick={() => decide('반려')} disabled={busy}>반려</button>
                   <button type="button" className="primary" onClick={() => decide('승인')} disabled={busy}>
                     {sel.step === sel.line.length - 1 ? '최종 승인' : '승인'}
@@ -334,9 +334,7 @@ export default function ApprovalPage({ rooms, toast }) {
             )}
             {!can.approve && error && <p className="form-error">{error}</p>}
           </article>
-        ) : (
-          <div className="ap-placeholder muted">{docId && !missing ? '불러오는 중…' : '왼쪽 목록에서 문서를 고르세요'}</div>
-        )}
+        ) : null /* 고른 문서가 없으면 목록이 오른쪽 끝까지 (2026-12-08) */}
       </div>
 
       {editing && (
@@ -348,13 +346,34 @@ export default function ApprovalPage({ rooms, toast }) {
   );
 }
 
-// 상세 맨 위 한 줄 요약 (연보라 띠)
-function summaryText(doc, remain, myTurn) {
-  if (doc.status === '진행') return `진행 중 · ${doc.step}차 ${doc.line[doc.step]}${myTurn ? '(나)' : ''} 차례${remain > 0 ? ` · 남은 ${remain}단계` : ' · 마지막 단계'}`;
-  if (doc.status === '승인') return doc.final === '전결' ? `전결 완료 · 남은 ${doc.skipped?.length ?? 0}단계 생략` : '최종 승인 완료';
-  if (doc.status === '반려') return `반려 · ${doc.line[doc.step]}`;
-  if (doc.status === '회수') return '회수한 문서 · 고쳐서 다시 상신할 수 있어요';
-  return '임시저장한 문서 · 아직 상신하지 않았어요';
+// 연차 한 줄 (A안 모양 · 2026-12-08 결정): 휴가 신청 문서일 때만 문서 제목 아래에. 연차 수는 아직 시연 값
+function LeaveLine() {
+  const { state } = useDemo();
+  const { total, used } = state.leave;
+  return (
+    <p className="ap-leave-line muted">
+      남은 연차 <b className="ap-leave-left">{total - used}일</b> / {total}일
+      {import.meta.env.DEV && <span className="tt-proto">시연</span>}
+    </p>
+  );
+}
+
+// 상세 맨 위 한 줄 요약 띠 (A안): 앞의 상태만 굵게 색, 나머지는 회색
+function summaryParts(doc, remain, myTurn) {
+  if (doc.status === '진행') return ['진행 중', `${doc.step}차 ${doc.line[doc.step]}${myTurn ? '(나)' : ''} 차례${remain > 0 ? ` · 남은 ${remain}단계` : ' · 마지막 단계'}`];
+  if (doc.status === '승인') return doc.final === '전결' ? ['전결 완료', `남은 ${doc.skipped?.length ?? 0}단계 생략`] : ['최종 승인 완료', ''];
+  if (doc.status === '반려') return ['반려', doc.line[doc.step]];
+  if (doc.status === '회수') return ['회수', '고쳐서 다시 상신할 수 있어요'];
+  return ['임시저장', '아직 상신하지 않았어요'];
+}
+function Summary({ doc, remain, myTurn }) {
+  const [head, rest] = summaryParts(doc, remain, myTurn);
+  return (
+    <p className={`ap-summary ap-summary-${doc.status}`}>
+      <b>{head}</b>
+      {rest && <span> · {rest}</span>}
+    </p>
+  );
 }
 
 // 내 기안 · 완료 문서 아래 버튼 줄의 안내

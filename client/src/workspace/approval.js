@@ -284,7 +284,7 @@ export function docFields(form, v) {
 
 // ── 결재함 ──
 export const BOXES = [
-  { key: 'todo', label: '내 결재 대기' },
+  { key: 'todo', label: '결재할 문서' },
   { key: 'mine', label: '내 기안' },
   { key: 'draft', label: '임시 · 회수' },
   { key: 'progress', label: '진행 중' },
@@ -328,7 +328,7 @@ export function lineResults(doc) {
     if (did && finished) {
       return { ...base, result: i === 0 ? '기안' : did.action, at: did.at, comment: did.comment, signature: did.signature ?? null, state: rejected ? 'rejected' : 'done' };
     }
-    if (i === doc.step && doc.status === '진행') return { ...base, result: '결재 대기', at: '', comment: '', signature: null, state: 'now' };
+    if (i === doc.step && doc.status === '진행') return { ...base, result: '대기 중', at: '', comment: '', signature: null, state: 'now' };
     return { ...base, result: '-', at: '', comment: '', signature: null, state: '' };
   });
 }

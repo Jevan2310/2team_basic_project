@@ -690,7 +690,6 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
 .ap-row-kind { font-size: 11.5px; font-weight: 700; color: var(--muted); }
 .ap-row-title { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ap-rows .ap-badge { flex-shrink: 0; margin-left: 0; }
-.ap-placeholder { display: grid; place-items: center; min-height: 240px; border: 1px dashed var(--border); border-radius: 12px; font-size: 14px; }
 .ap-detail { position: relative; animation: ap-slide-in var(--ap-motion) var(--ease) both; }
 @keyframes ap-slide-in { from { transform: translateX(28px); opacity: 0; } to { transform: none; opacity: 1; } }
 .ap-detail-top { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
@@ -699,10 +698,13 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
 .ap-close:hover { background: var(--surface-2) !important; color: var(--text); }
 .ap-back { display: none; }
 .ap-summary { margin: 12px 0 4px; padding: 10px 14px; border-radius: 10px; background: var(--primary-soft); color: var(--text-2); font-size: 13.5px; }
-.ap-summary-진행 { color: var(--primary); font-weight: 600; }
-.ap-summary-승인 { background: #f0fdf4; color: #15803d; font-weight: 600; }
-.ap-summary-반려 { background: #fef2f2; color: #c81e1e; font-weight: 600; }
+.ap-summary b { font-weight: 700; color: var(--primary); }   /* A안: 상태만 굵게 색, 나머지는 회색 */
+.ap-summary-승인 { background: #f0fdf4; }
+.ap-summary-승인 b { color: #15803d; }
+.ap-summary-반려 { background: #fef2f2; }
+.ap-summary-반려 b { color: #c81e1e; }
 .ap-summary-회수, .ap-summary-임시 { background: var(--surface-2); }
+.ap-summary-회수 b, .ap-summary-임시 b { color: var(--text); }
 /* 결재선 점 (A안): 점 사이를 선으로 잇고, 끝난 칸까지는 초록 선 */
 .ap-dots { list-style: none; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: 16px 0 6px; padding: 0; }
 .ap-dotcell { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding-top: 22px; text-align: center; font-size: 12.5px; }
@@ -718,8 +720,8 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
 .ap-dotcell.now .ap-dotcell-who { color: var(--primary); font-weight: 700; }
 .ap-dotcell-result { color: var(--muted); font-size: 11.5px; }
 .ap-dotcell.now .ap-dotcell-result { color: var(--primary); font-weight: 700; }
-.ap-leave { margin: 12px 0 4px; padding: 10px 14px; gap: 18px; }
-.ap-leave strong { font-size: 18px; }
+.ap-leave-line { margin: 2px 0 0; font-size: 13.5px; }   /* 휴가 신청 문서 제목 아래 "남은 연차 12일 / 15일" */
+.ap-leave-left { color: #15803d; }
 /* 아래 버튼 줄: 왼쪽 서명 안내, 오른쪽 전결 · 반려 · 승인 */
 .ap-bar { padding-top: 12px; border-top: 1px solid var(--border); }
 .ap-sig-note { display: inline-flex; align-items: center; gap: 6px; }
@@ -727,10 +729,22 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
 .ap-reject { color: #c81e1e !important; border-color: #fecaca !important; }
 .ap-reject:hover:not(:disabled) { background: #fef2f2 !important; }
 @media (prefers-reduced-motion: reduce) { .ap-detail { animation: none; } }
+/* 넓은 화면 (A안): 목록 · 상세가 화면 아래까지, 버튼 줄은 상세 맨 아래에 고정 (구분선 위). 고른 문서가 없으면 목록이 오른쪽 끝까지 */
+@media (min-width: 861px) {
+  .tt-page.ap-page { display: flex; flex-direction: column; padding-bottom: 20px; overflow: hidden; }
+  .ap-split { flex: 1; min-height: 0; align-items: stretch; }
+  .ap-split:not(.open) { grid-template-columns: minmax(0, 1fr); }
+  .ap-split.open { grid-template-columns: 340px minmax(0, 1fr); gap: 16px; }
+  .ap-rows { min-height: 0; overflow-y: auto; align-content: start; }
+  .ap-detail { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding-bottom: 0; }
+  .ap-detail > .ap-decide { display: contents; }
+  .ap-detail > .ap-decide > label { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--border); }
+  .ap-detail .ap-bar { position: sticky; bottom: 0; z-index: 2; margin: auto -20px 0; padding: 14px 20px; border-top: 1px solid var(--border); background: var(--surface); }
+  .ap-detail > :last-child:not(.ap-bar):not(.ap-decide) { margin-bottom: 18px; }
+}
 
 /* 좁은 화면: 목록 → 상세가 전체 화면으로 0.15초 밀려 들어옴 → ← 목록 (점검표 a10) */
 @media (max-width: 860px) {
-  .ap-placeholder { display: none; }
   .ap-split.open .ap-detail { position: fixed; inset: 0; z-index: 60; overflow-y: auto; margin: 0; padding: 14px 16px 0; border: none; border-radius: 0; animation-name: ap-cover-in; }
   @keyframes ap-cover-in { from { transform: translateX(100%); } to { transform: none; } }
   .ap-back { display: inline-flex; align-items: center; padding: 6px 10px !important; border: none !important; background: transparent !important; color: var(--text); font-weight: 700; cursor: pointer; }
