@@ -168,12 +168,9 @@ body .tt-page.nt-page button.nt-gcal:disabled { cursor: default; }
 
 /* 쓰기 창 */
 .nt-when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.nt-when input[type='date'], .nt-when input[type='time'] { height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
 .nt-when-times { display: inline-flex; align-items: center; gap: 6px; }
 .nt-when-allday { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; cursor: pointer; }
 .nt-when-allday input { margin: 0; accent-color: var(--primary); }
-.dialog.nt-editor .nt-when button.nt-when-clear { height: 30px; padding: 0 10px; border: none; border-radius: 8px; background: none; color: var(--muted); font-size: 13px; }
-.dialog.nt-editor .nt-when button.nt-when-clear:hover { background: #f1f3f5; color: var(--text); }
 .dialog.dialog-wide.nt-editor { width: min(560px, 100%); max-height: 90vh; }
 .nt-form { display: flex; flex-direction: column; gap: 14px; }
 .nt-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
