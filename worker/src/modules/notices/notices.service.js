@@ -209,11 +209,19 @@ export async function updateNotice(user, id, input) {
   if (!canEditOf(user, before)) throw forbidden('쓴 사람과 관리자만 고칠 수 있어요.');
   // 쓴 사람이 관리자가 아니면 대상 확인은 "고치는 사람" 기준 (관리자가 쓴 전체 공지를 일반 직원이 고칠 일은 없음 — 쓴 사람·관리자만)
   const v = await checkTarget(user, cleanNotice(input));
-  const [kept] = await pool.query('SELECT file_id AS id FROM notice_files WHERE notice_id = ?', [id]);
+  const [kept] = await pool.query('SELECT file_id AS id FROM notice_files WHERE notice_id = ? ORDER BY sort_order, file_id', [id]);
   await checkFiles(user, v.fileIds, kept.map((k) => k.id));
+  // "수정됨"은 내용이 바뀔 때만 (고정만 켜고 끄는 건 수정이 아님)
+  const edited =
+    v.scope !== before.scope ||
+    (v.department ?? null) !== (before.department ?? null) ||
+    v.title !== before.title ||
+    v.body !== before.body ||
+    v.must !== Boolean(before.must) ||
+    v.fileIds.join(',') !== kept.map((k) => k.id).join(',');
   await batch([
     [
-      `UPDATE notices SET scope = ?, department = ?, title = ?, body = ?, must = ?, pinned = ?, updated_at = datetime('now', '+9 hours') WHERE id = ?`,
+      `UPDATE notices SET scope = ?, department = ?, title = ?, body = ?, must = ?, pinned = ?${edited ? `, updated_at = datetime('now', '+9 hours')` : ''} WHERE id = ?`,
       [v.scope, v.department, v.title, v.body, v.must ? 1 : 0, v.pinned ? 1 : 0, id],
     ],
     ['DELETE FROM notice_files WHERE notice_id = ?', [id]],
