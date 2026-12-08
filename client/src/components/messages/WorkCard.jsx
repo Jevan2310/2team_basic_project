@@ -2,6 +2,9 @@ import { Link } from 'react-router-dom';
 import { docIdOf, statusLabel } from '../../workspace/approval.js';
 import { useApprovalDoc } from '../../workspace/approvalApi.js';
 
+// 공지 카드: fields 의 "공지번호"로 공지 화면에 (못 보는 공지면 공지 화면이 "볼 수 없는 공지"로 안내)
+const NOTICE_FIELD = '공지번호';
+
 // 업무 카드 (초안): 휴가 신청·회의실 예약·주간보고·공지·결재를 채팅에 남긴 카드.
 // 내용은 메시지 metadata 에 { kind, title, fields: [[이름, 값]], note } 로 들어 있다.
 // 결재 카드·휴가 카드는 fields 의 "문서번호"로 결재 화면에 가고, 상태는 서버에서 지금 값을 받아 보여 준다
@@ -22,15 +25,17 @@ export default function WorkCard({ card }) {
   if (!style) return <span className="file-card muted">알 수 없는 카드</span>;
   const fields = Array.isArray(card.fields) ? card.fields : [];
   const hasStatusField = fields.some(([k]) => k === '상태');
+  const noticeId = card.kind === 'notice' ? fields.find(([k]) => k === NOTICE_FIELD)?.[1] : null;
+  const shown = noticeId ? fields.filter(([k]) => k !== NOTICE_FIELD) : fields;
   return (
     <span className={`work-card tone-${style.tone}`}>
       <span className="work-card-head">
         <span className="work-card-kind">{style.label}</span>
       </span>
       <strong className="work-card-title">{card.title}</strong>
-      {fields.length > 0 && (
+      {shown.length > 0 && (
         <span className="work-card-fields">
-          {fields.map(([k, v]) => (
+          {shown.map(([k, v]) => (
             <span key={k} className="work-card-row">
               <span className="work-card-k">{k}</span>
               <span className="work-card-v">{k === '상태' && doc ? <span className={`tt-status-${doc.status}`}>{statusLabel(doc)}</span> : v}</span>
@@ -47,6 +52,11 @@ export default function WorkCard({ card }) {
         </span>
       )}
       {card.note && <span className="work-card-note">{card.note}</span>}
+      {noticeId && (
+        <Link className="work-card-link" to={`/w/notice?id=${encodeURIComponent(noticeId)}`}>
+          공지 열기 →
+        </Link>
+      )}
       {docId && (
         <Link className="work-card-link" to={`/w/approval?doc=${encodeURIComponent(docId)}`}>
           결재 문서 열기 →

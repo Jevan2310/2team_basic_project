@@ -403,22 +403,9 @@ a { color: var(--primary); text-decoration: none; }
 .msg-input button.msg-attach { display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; padding: 0; border: none; border-radius: 999px; background: none; cursor: pointer; }
 .msg-input button.msg-attach:hover { background: #f1f5f9; }
 .msg-input button.msg-attach:disabled { opacity: 0.4; cursor: default; }
-.share-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
-.share-tabs button { flex: 1; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font: inherit; font-size: 13px; cursor: pointer; }
-.share-tabs button.active { border-color: var(--primary); background: #eef2ff; color: var(--primary); font-weight: 600; }
-.share-body { display: grid; grid-template-columns: minmax(140px, 1fr) 1.4fr; gap: 10px; min-height: 240px; }
-.share-folders { max-height: 320px; overflow: auto; }
-.share-files { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow: auto; align-items: stretch; }
-.share-file { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid transparent; border-radius: 8px; background: none; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-.share-file:hover { background: #f3f5f8; }
-.share-file.selected { border-color: var(--primary); background: #eef2ff; }
-.share-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.share-local { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
 .row-flash td { animation: row-flash 2.4s ease-out; }
 @keyframes row-flash { 0%, 40% { background: #fff4c2; } 100% { background: transparent; } }
 @media (max-width: 767px) {
-  .share-body { grid-template-columns: 1fr; }
-  .share-folders { max-height: 160px; }
 }
 /* 채팅방에 파일을 끌고 들어왔을 때 */
 .chat-drop-overlay { position: absolute; inset: 6px; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; border: 2px dashed var(--primary); border-radius: 12px; background: rgb(238 242 255 / 0.88); color: var(--primary); font-weight: 700; pointer-events: none; animation: fade-in 0.12s ease-out; }
@@ -517,3 +504,124 @@ button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.tt-org-person):act
 .auth-logo { display: flex; width: fit-content; margin: 8px auto 12px; }
 .auth-page > h1.auth-brand { margin: 8px 0 24px; } /* 로그인: 제목 글자 없이 로고만 */
 .auth-brand .auth-logo { margin: 0 auto; }
+
+/* ── 파일 고르기·올리기 창 (ShareFileDialog — 채팅 파일 공유·공지 첨부) — 드라이브 편집기 공유 창처럼 심플하게 ── */
+.dialog.fpick-dialog { width: min(620px, 100%); max-height: 86vh; display: flex; flex-direction: column; padding: 18px 22px 16px; border-radius: 18px; }
+.dialog.fpick-dialog header { margin-bottom: 14px; }
+.dialog.fpick-dialog header h2 { font-size: 18px; font-weight: 700; }
+.dialog.fpick-dialog .dialog-close:focus-visible { box-shadow: none; background: #f1f3f5; }
+.fpick-seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 4px; margin-bottom: 14px; border-radius: 12px; background: #f1f3f5; }
+.fpick-seg::before { content: ''; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 9px; background: var(--surface); box-shadow: 0 1px 3px rgb(16 24 40 / 0.12); transition: transform 0.2s var(--ease, ease); }
+.fpick-seg[data-mode='upload']::before { transform: translateX(100%); }
+.dialog.fpick-dialog .fpick-seg button { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; border: none; border-radius: 9px; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.dialog.fpick-dialog .fpick-seg button.active { color: var(--text); }
+.fpick-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; min-height: 280px; flex: 1; min-height: 0; }
+.fpick-folders, .fpick-files { display: flex; flex-direction: column; gap: 1px; max-height: 340px; min-height: 260px; overflow-y: auto; }
+.fpick-folders { padding-right: 12px; border-right: 1px solid var(--border); }
+.fpick-label { margin: 0 0 4px !important; padding-left: 4px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.fpick-hint { padding: 8px 10px; font-size: 13px; color: var(--muted); }
+.dialog.fpick-dialog .fpick-folder, .dialog.fpick-dialog .fpick-file { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 4px 8px; border: none; border-radius: 8px; background: none; font: inherit; font-size: 14px; color: var(--text); text-align: left; cursor: pointer; }
+.dialog.fpick-dialog .fpick-folder .drive-glyph { color: #8b8d98; flex: none; }
+.dialog.fpick-dialog .fpick-folder:hover:not(:disabled), .dialog.fpick-dialog .fpick-file:hover { background: #f4f5f7; }
+.dialog.fpick-dialog .fpick-folder.selected { background: #eef2ff; color: var(--primary); font-weight: 600; }
+.dialog.fpick-dialog .fpick-folder.selected .drive-glyph { color: var(--primary); }
+.fpick-row { display: flex; align-items: center; gap: 2px; }
+.fpick-row .fpick-folder { flex: 1; min-width: 0; }
+.dialog.fpick-dialog .fpick-twist { display: grid; place-items: center; flex: none; width: 20px; height: 26px; padding: 0; border: none; border-radius: 6px; background: none; color: #9aa0a6; cursor: pointer; }
+.dialog.fpick-dialog button.fpick-twist:hover { background: #f1f3f5; color: var(--text); }
+.fpick-twist svg { transition: transform 0.15s; }
+.fpick-twist.open svg { transform: rotate(90deg); }
+.fpick-search { display: flex; align-items: center; gap: 6px; flex: none; height: 32px; margin-bottom: 6px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; color: var(--muted); }
+.fpick-search:focus-within { border-color: var(--primary); }
+.fpick-search input { flex: 1; min-width: 0; border: none; outline: none; background: none; font: inherit; font-size: 13.5px; color: var(--text); }
+.dialog.fpick-dialog .fpick-folder:focus, .dialog.fpick-dialog .fpick-file:focus, .dialog.fpick-dialog .fpick-twist:focus { outline: none; }
+.dialog.fpick-dialog .fpick-twist:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); }
+.dialog.fpick-dialog .fpick-folder:focus-visible, .dialog.fpick-dialog .fpick-file:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); }
+.dialog.fpick-dialog .fpick-folder:disabled { color: #b0b5bd; cursor: default; }
+.fpick-lock { color: #b0b5bd; flex: none; }
+.fpick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dialog.fpick-dialog .fpick-file .drive-icon { flex: none; color: #6b7280; }
+.dialog.fpick-dialog .fpick-file small { flex: none; font-size: 12px; color: var(--muted); }
+.fpick-check { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border: 1.5px solid #d0d5dd; border-radius: 50%; color: transparent; transition: background-color 0.15s, border-color 0.15s; }
+.dialog.fpick-dialog .fpick-file.selected { background: #eef2ff; }
+.dialog.fpick-dialog .fpick-file.selected .fpick-check { border-color: var(--primary); background: var(--primary); color: #fff; }
+.fpick-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #b0b5bd; }
+.fpick-empty p { font-size: 13.5px; color: var(--muted); }
+.dialog.fpick-dialog .fpick-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 150px; padding: 18px; border: 1.5px dashed #d0d5dd; border-radius: 14px; background: #fafbfc; font: inherit; color: var(--muted); cursor: pointer; transition: border-color 0.15s, background-color 0.15s; }
+.dialog.fpick-dialog .fpick-drop strong { font-size: 14px; color: var(--text); }
+.dialog.fpick-dialog .fpick-drop small { font-size: 12.5px; text-align: center; }
+.dialog.fpick-dialog .fpick-drop:hover:not(:disabled), .dialog.fpick-dialog .fpick-drop.over { border-color: var(--primary); background: #f5f7ff; color: var(--primary); }
+.fpick-local { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.fpick-local li { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; background: #f6f7f9; font-size: 14px; }
+.fpick-local li .drive-icon { color: #6b7280; flex: none; }
+.fpick-local small { color: var(--muted); font-size: 12px; }
+.fpick-progress { height: 6px; margin-top: 10px; border-radius: 999px; background: #eceef1; overflow: hidden; }
+.fpick-progress span { display: block; height: 100%; border-radius: inherit; background: var(--primary); transition: width 0.2s; }
+.fpick-footer { display: flex; align-items: center; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.fpick-picked { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
+.dialog.fpick-dialog .fpick-cancel, .dialog.fpick-dialog .fpick-primary { height: 38px; padding: 0 18px; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.dialog.fpick-dialog .fpick-cancel { border: none; background: none; color: var(--muted); }
+.dialog.fpick-dialog .fpick-cancel:hover { background: #f1f3f5; color: var(--text); }
+.dialog.fpick-dialog .fpick-primary { border: none; background: var(--primary); color: #fff; }
+.dialog.fpick-dialog .fpick-primary:hover:not(:disabled) { filter: brightness(0.95); }
+.dialog.fpick-dialog .fpick-primary:disabled { opacity: 0.45; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .fpick-seg::before, .fpick-twist svg { transition: none; } }
+@media (max-width: 560px) {
+  .fpick-body { grid-template-columns: 1fr; }
+  .fpick-folders { min-height: 0; max-height: 170px; padding: 0 0 10px; border-right: none; border-bottom: 1px solid var(--border); }
+  .fpick-files { min-height: 180px; }
+}
+
+/* ── 날짜 고르기 (components/common/DatePicker) — 버튼 + 작은 달력 ── */
+.dpick-btn { display: inline-flex; align-items: center; gap: 8px; min-width: 132px; height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font: inherit; font-size: 14px; color: var(--text); cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+.dpick-btn svg { flex: none; color: var(--muted); }
+.dpick-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tpick-btn { white-space: nowrap; }
+.dpick-btn:hover:not(:disabled) { border-color: #c4c9d0; }
+.dpick-btn.open, .dpick-btn:focus-visible { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgb(79 70 229 / 0.12); }
+.dpick-btn:focus { outline: none; }
+.dpick-btn.empty { color: var(--muted); }
+.dpick-btn:disabled { opacity: 0.6; cursor: default; }
+.dpick-pop { position: fixed; z-index: calc(var(--z-dialog) + 5); padding: 12px 12px 8px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 32px rgb(16 24 40 / 0.16); animation: tpick-in 0.12s ease-out; }
+.dpick-head { display: flex; align-items: center; gap: 2px; margin: 0 0 8px; padding-left: 6px; }
+.dpick-head strong { flex: 1; font-size: 14.5px; font-weight: 700; }
+.dpick-head button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.dpick-head button:hover { background: #f1f3f5; color: var(--text); }
+.dpick-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.dpick-dow { display: grid; place-items: center; height: 26px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.dpick-day { display: grid; place-items: center; width: 32px; height: 32px; margin: 0 auto; padding: 0; border: none; border-radius: 50%; background: none; font: inherit; font-size: 13px; color: var(--text); cursor: pointer; transition: background-color 0.12s; }
+.dpick-dow.sun, .dpick-day.sun { color: #e5484d; }
+.dpick-dow.sat, .dpick-day.sat { color: #3e63dd; }
+.dpick-day.out { opacity: 0.35; }
+.dpick-day:hover:not(:disabled), .dpick-day:focus-visible { outline: none; background: #f1f3f5; }
+.dpick-day:focus { outline: none; }
+.dpick-day.today { box-shadow: inset 0 0 0 1.5px var(--primary); font-weight: 700; }
+.dpick-day.sel, .dpick-day.sel:hover { background: var(--primary); color: #fff; font-weight: 700; box-shadow: none; }
+.dpick-day:disabled { opacity: 0.25; cursor: default; }
+.dpick-foot { display: flex; justify-content: space-between; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.dpick-foot button { height: 28px; padding: 0 10px; border: none; border-radius: 8px; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--primary); cursor: pointer; }
+.dpick-foot button:first-child { color: var(--muted); }
+.dpick-foot button:hover:not(:disabled) { background: #f1f3f5; }
+.dpick-foot button:disabled { opacity: 0.4; cursor: default; }
+/* 캘린더 일정 창의 칸 안에서는 칸 너비만큼 */
+.composer-row .dpick-btn, .composer-row .tpick-btn { width: 100%; min-width: 0; }
+
+/* ── 시간 고르기 (components/common/TimePicker) — 버튼 + 30분 단위 목록 ── */
+.tpick-btn:disabled { opacity: 0.6; cursor: default; }
+.tpick-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 112px; height: 36px; padding: 0 10px 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font: inherit; font-size: 14px; color: var(--text); cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+.tpick-btn svg { color: var(--muted); transition: transform 0.15s; }
+.tpick-btn:hover:not(:disabled) { border-color: #c4c9d0; }
+.tpick-btn.open { border-color: var(--primary); box-shadow: 0 0 0 3px rgb(79 70 229 / 0.12); }
+.tpick-btn.open svg { transform: rotate(180deg); }
+.tpick-btn.empty { color: var(--muted); }
+.tpick-btn:focus { outline: none; }
+.tpick-btn:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 3px rgb(79 70 229 / 0.12); }
+.tpick-list { position: fixed; z-index: calc(var(--z-dialog) + 5); display: flex; flex-direction: column; gap: 1px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 12px 32px rgb(16 24 40 / 0.16); animation: tpick-in 0.12s ease-out; }
+@keyframes tpick-in { from { opacity: 0; transform: translateY(-4px); } }
+.tpick-list button { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; height: 32px; padding: 0 10px; border: none; border-radius: 8px; background: none; font: inherit; font-size: 13.5px; color: var(--text); text-align: left; cursor: pointer; }
+.tpick-list button small { font-size: 12px; color: var(--muted); }
+.tpick-list button:hover, .tpick-list button:focus { outline: none; background: #f4f5f7; }
+.tpick-list button[aria-selected='true'] { background: #eef2ff; color: var(--primary); font-weight: 600; }
+.tpick-list button[aria-selected='true'] small { color: var(--primary); }
+.tpick-list .tpick-none { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .tpick-list, .dpick-pop { animation: none; } .tpick-btn svg, .dpick-day { transition: none; } }

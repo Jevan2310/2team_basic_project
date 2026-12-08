@@ -1,4 +1,4 @@
-import { pool, batch } from '../../lib/db.js';
+import { pool, batch, queryIn } from '../../lib/db.js';
 import { getIo } from '../../realtime/io.js';
 import { MAX_EVENTS_PER_USER, badRequest, checkRange, cleanEvent } from './calendar.rules.js';
 
@@ -68,11 +68,12 @@ async function attachShares(events, userId) {
   for (const e of events) e.mine = e.owner.id === userId;
   if (mine.length === 0) return events;
   const ids = mine.map((e) => e.id);
-  const [people] = await pool.query(
+  // 내 일정이 100개를 넘을 수 있어서 나눠 물음 (D1 값 100개 한도)
+  const people = await queryIn(
     'SELECT s.event_id AS eventId, u.id, u.nickname, u.department FROM calendar_event_users s JOIN users u ON u.id = s.user_id WHERE s.event_id IN (?) ORDER BY u.nickname',
-    [ids],
+    ids,
   );
-  const [teams] = await pool.query('SELECT event_id AS eventId, department FROM calendar_event_departments WHERE event_id IN (?) ORDER BY department', [ids]);
+  const teams = await queryIn('SELECT event_id AS eventId, department FROM calendar_event_departments WHERE event_id IN (?) ORDER BY department', ids);
   for (const e of mine) {
     e.shareUsers = people.filter((p) => p.eventId === e.id).map(({ eventId, ...u }) => u);
     e.shareTeams = teams.filter((t) => t.eventId === e.id).map((t) => t.department);

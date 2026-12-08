@@ -6,7 +6,7 @@ export const SLASH_COMMANDS = [
   { id: 'vacation', cmd: '/휴가', label: '휴가 신청', icon: '', desc: '휴가 신청서 → 결재 + 이 방에 카드' },
   { id: 'meeting', cmd: '/회의실', label: '회의실 예약', icon: '', desc: '빈 회의실 예약 → 이 방에 알림 카드' },
   { id: 'report', cmd: '/주간보고', label: '주간보고', icon: '', desc: '이번 주 보고 쓰고 이 방에 공유' },
-  { id: 'notice', cmd: '/공지', label: '공지', icon: '', desc: '공지 등록 + 이 방에 카드' },
+  { id: 'notice', cmd: '/공지', label: '공지', icon: '', desc: '공지 올리기 (실제 저장) + 이 방에 카드' },
   { id: 'bot', cmd: '/봇', label: '봇에게 묻기', icon: '', desc: '"@봇 질문" — 드라이브 문서에서 찾아 답해요', insert: '@봇 ' },
 ];
 
@@ -75,7 +75,7 @@ export function checkValues(kind, v) {
 }
 
 // 시연 데이터에도 반영 (결재함·회의실 시간표·캘린더·주간보고 현황·공지 목록이 같이 바뀌게)
-export function applyToDemo(demo, kind, v, me) {
+export function applyToDemo(demo, kind, v, _me) {
   const n = Date.now();
   // 휴가는 서버에 휴가신청서로 상신한다 (prepareCard, 최종 승인되면 서버가 캘린더에 넣음) → 시연 데이터는 그대로
   if (kind === 'meeting') {
@@ -83,12 +83,6 @@ export function applyToDemo(demo, kind, v, me) {
   }
   if (kind === 'report') {
     return { ...demo, reports: demo.reports.map((r) => (r.who === '나' ? { ...r, submitted: true, done: v.done, next: v.next } : r)) };
-  }
-  if (kind === 'notice') {
-    return {
-      ...demo,
-      notices: [{ id: n, scope: '전체', must: v.must, title: v.title, author: `${me.nickname}`, date: todayKey(), read: 1, total: 32, unread: ['아직 31명'], body: v.body, mine: true }, ...demo.notices],
-    };
   }
   return demo;
 }

@@ -11,6 +11,7 @@ import { STATUSES, useDemo } from './demoData.js';
 import { MENUS } from './menus.js';
 import { useApprovalCounts } from './approvalApi.js';
 import { cleanName } from '../chat/roomTitle.js';
+import { useNotices } from '../notices/noticeStore.js';
 
 // 메인 화면 왼쪽 사이드바 (240px, 아이콘 없이 글자만): 이름 · 맨 위 고정(공지 · AI 봇) · 업무 · 부서 · 단체 채팅(＋ 만들기) · 1:1 대화 · 내 프로필
 // (화면 이름 "단체 채팅" = 예전 "채널". 코드·API 에서는 방 종류 group)
@@ -37,7 +38,7 @@ export default function Sidebar({ roomsApi, open, onClose }) {
   const others = channels.filter((r) => !r.joined);
   const botRoom = rooms.find((r) => r.type === 'bot');
 
-  const noticeCount = demo.state.notices.filter((n) => !n.mine).length;
+  const { unread: noticeCount } = useNotices(); // 내가 대상인데 안 읽은 공지 (실제)
   const approvalCounts = useApprovalCounts();
   const badge = { approval: approvalCounts.todo }; // 내 결재 대기 (실제, 서버)
 

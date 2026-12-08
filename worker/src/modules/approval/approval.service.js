@@ -2,7 +2,7 @@ import { pool, batch, NOW } from '../../lib/db.js';
 import { getIo } from '../../realtime/io.js';
 import { createEvent } from '../calendar/calendar.service.js';
 
-// 전자결재 (표: migrations/0006_approval.sql, 주소: approval.routes.js)
+// 전자결재 (표: migrations/0007_approval.sql, 주소: approval.routes.js)
 // 모든 함수는 "누가 하는지(me = 로그인한 사람)"를 받아 권한을 서버에서 확인한다.
 //   보이는 사람: 기안자 + 결재선에 든 사람 (임시 · 회수 문서는 기안자만). 그 밖의 사람에게는 "없는 문서"
 //   상태: 임시 → (상신) 진행 → 승인(최종 승인 | 전결) / 반려 / 회수 → (재상신) 진행 …

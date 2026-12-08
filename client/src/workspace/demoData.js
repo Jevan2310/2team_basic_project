@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 
 // 업무 메뉴 시연 데이터 (초안).
-// 결재·공지·회의실·캘린더·주간보고·요청은 아직 서버가 없는 "화면만" 기능이라 예시 데이터로 보여 준다.
+// 결재·회의실·캘린더·주간보고·요청은 아직 서버가 없는 "화면만" 기능이라 예시 데이터로 보여 준다. (공지는 실제 저장 → notices/)
 // 새로 만든 것(예약·휴가 신청·공지·보고)은 이 브라우저 화면에만 잠깐 남고 새로고침하면 처음으로 돌아간다.
 // 채팅으로 보내는 카드는 진짜 메시지로 저장된다.
 // 모든 이름과 내용은 예시다.
@@ -37,7 +37,7 @@ export const EVENT_KINDS = {
   mine: { label: '내 일정', color: '#3e63dd' }, // 실제 저장 (일정마다 색은 사용자가 고름)
   shared: { label: '공유 일정', color: '#64748b' }, // 남이 부서·전체에 공개한 일정 (실제, 보기만)
   meeting: { label: '회의', color: '#3b6fd8' },
-  notice: { label: '공지', color: '#d97706' },
+  notice: { label: '공지', color: '#d97706' }, // 일시가 있는 실제 공지 (누르면 공지 화면)
   vacation: { label: '휴가', color: '#16a34a' },
   personal: { label: '개인', color: '#9333ea' },
   google: { label: 'Google', color: '#0891b2' }, // 연결한 내 구글 캘린더 (실제)
@@ -48,12 +48,7 @@ export const EVENT_KINDS = {
 export function initialDemo() {
   const t = todayKey();
   return {
-    notices: [
-      { id: 1, scope: '전체', must: true, title: '12월 전사 정보보안 교육 안내', author: '최유나 · 인사팀', date: shiftDay(t, -2), read: 18, total: 32, unread: ['박민수', '정우진', '외 12명'], body: '전 직원 대상 정보보안 교육이 진행됩니다.\n· 일시: 이번 주 목요일 오후 3시\n· 장소: 3층 대회의실 (화상 참여 가능)\n· 대상: 전 직원 (필수)', mine: false },
-      { id: 2, scope: '전체', must: false, title: '사내 메신저 정기 점검 안내 (금 22:00~24:00)', author: '윤가영 · 경영지원팀', date: shiftDay(t, -3), read: 27, total: 32, unread: ['한지호', '외 4명'], body: '점검 시간에는 메시지가 잠시 늦게 도착할 수 있어요.', mine: true },
-      { id: 3, scope: '팀', must: false, title: '프론트엔드팀 코드 리뷰 규칙 변경', author: '한지호 · 프론트엔드팀', date: shiftDay(t, -5), read: 4, total: 4, unread: [], body: 'PR 하나에 리뷰어 2명 이상 승인 후 합치기.', mine: true },
-    ],
-    // 전자결재 문서 · 서명은 서버(D1)에 있다 (approvalApi.js). 연차 수는 아직 시연 값
+    // 전자결재 문서 · 서명은 서버(D1)에 있다 (approvalApi.js). 공지도 서버 (noticeStore.js). 연차 수는 아직 시연 값
     leave: { total: 15, used: 4.5 },
     bookings: [
       { id: 1, room: 'big', date: t, start: 10, end: 11, title: '주간 전체 회의', who: '정우진', mine: false },
@@ -62,7 +57,6 @@ export function initialDemo() {
     ],
     events: [
       { id: 1, date: shiftDay(t, 1), time: '11:00', title: '협력사 화상 미팅 (화상회의실)', kind: 'meeting' },
-      { id: 2, date: shiftDay(t, 1), time: '15:00', title: '전사 정보보안 교육', kind: 'notice' },
       { id: 3, date: shiftDay(t, 5), time: '종일', title: '한지호 연차', kind: 'vacation' },
       { id: 4, date: shiftDay(t, 8), time: '19:00', title: '팀 송년회', kind: 'personal' },
     ],

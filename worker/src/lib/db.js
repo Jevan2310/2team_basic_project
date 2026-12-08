@@ -85,6 +85,19 @@ async function query(sql, params = []) {
 
 export const pool = { query };
 
+// D1 은 쿼리 하나에 값(?) 100개까지 → 긴 id 목록은 IN_CHUNK 개씩 나눠 묻고 줄을 합친다 (한 번에 넣으면 "too many SQL variables" 500)
+//   const rows = await queryIn('SELECT … WHERE user_id = ? AND notice_id IN (?)', ids, [userId]);
+//   before: IN (?) 앞에 오는 값들. 결과 순서는 묶음 순서대로 (같은 id 의 줄은 한 묶음 안에 있음)
+export const IN_CHUNK = 90;
+export async function queryIn(sql, ids, before = []) {
+  const out = [];
+  for (let i = 0; i < ids.length; i += IN_CHUNK) {
+    const [rows] = await query(sql, [...before, ids.slice(i, i + IN_CHUNK)]);
+    out.push(...rows);
+  }
+  return out;
+}
+
 // 여러 쿼리를 한 번에 (D1 batch 는 하나라도 실패하면 모두 되돌림 = 진짜 트랜잭션)
 // 앞 결과를 보고 다음 쿼리를 정해야 하는 경우에는 못 쓴다 → 그때는 withTx
 export async function batch(list) {

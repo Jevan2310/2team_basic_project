@@ -4,5 +4,6 @@ import './drive.js';
 import './calendar.js';
 import './chat.js';
 import './people.js';
+import './notices.js';
 
 export { getTool, allTools, specsOf, checkArgs } from './registry.js';
