@@ -23,7 +23,7 @@ export async function getOrCreateDirectRoom(userId, partnerId) {
   const key = directKey(userId, partnerId);
   const lastId = '(SELECT MAX(id) FROM messages WHERE room_id = rooms.id)';
   // name 은 알림에 쓰는 공통 이름. 화면에 보이는 이름(상대 이름)은 withPartner 가 채운다
-  const [made, , , found] = await batch([
+  const [made, , me, found] = await batch([
     ["INSERT OR IGNORE INTO rooms (name, type, created_by, direct_key) VALUES ('1:1 대화', 'direct', ?, ?)", [userId, key]],
     // 상대는 "방을 방금 만들었을 때만" 넣는다. changes() = 바로 앞 문장(방 만들기)이 바꾼 줄 수 → 1 이면 새 방
     [
@@ -39,7 +39,9 @@ export async function getOrCreateDirectRoom(userId, partnerId) {
     ],
     ['SELECT id FROM rooms WHERE direct_key = ?', [key]],
   ]);
-  return { room: await findRoom(found.results[0].id), isNew: made.meta.changes === 1 };
+  // rejoined: 방은 있었는데 내가 나가 있다가 지금 다시 들어온 경우 (내 목록에 방을 다시 보여 줘야 함)
+  const isNew = made.meta.changes === 1;
+  return { room: await findRoom(found.results[0].id), isNew, rejoined: !isNew && me.meta.changes === 1 };
 }
 
 // 1:1 방에 메시지가 왔는데 상대가 나가 있으면 되돌린다 → 상대 목록에 대화가 다시 보이고 알림도 간다

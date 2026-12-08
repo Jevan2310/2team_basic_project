@@ -1,4 +1,4 @@
-import { Routes, Route, Link, NavLink, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './auth/useAuth.js';
 import RequireAuth from './auth/RequireAuth.jsx';
 import Toasts from './notifications/Toasts.jsx';
@@ -13,6 +13,7 @@ import MainPage from './workspace/MainPage.jsx';
 import AppRail from './workspace/AppRail.jsx';
 import Logo from './components/common/Logo.jsx';
 import DemoProvider from './workspace/DemoProvider.jsx';
+import { ProfileCardProvider } from './components/users/ProfileCard.jsx';
 import { isMessengerPath } from './workspace/paths.js';
 
 export default function App() {
@@ -32,6 +33,8 @@ export default function App() {
 
   return (
     <DemoProvider>
+      {/* 사진·이름을 누르면 뜨는 프로필 카드 (로그인했을 때만 — 로그인 전에는 누를 사람이 없음) */}
+      <ProfileCardProvider enabled={Boolean(user)}>
       {/* 로그인하면 왼쪽 아이콘 줄(피그마 시안) + 오른쪽 화면, 로그인 전에는 위쪽에 얇은 메뉴 */}
       <div className={`app-shell ${user ? 'with-rail' : ''}`}>
         {user ? (
@@ -40,10 +43,7 @@ export default function App() {
           <nav className="topnav">
             <NavLink to="/" end className="brand" aria-label="TAVO 처음으로"><Logo size={28} /></NavLink>
             <NavLink to="/status" className="topnav-tab">상태</NavLink>
-            <span className="topnav-right">
-              <Link to="/login">로그인</Link>
-              <Link to="/signup">회원가입</Link>
-            </span>
+            {/* 로그인·회원가입 바로가기는 두 화면 아래쪽 "계정이 없나요? / 이미 계정이 있나요?" 링크와 겹쳐서 뺐다 */}
           </nav>
         )}
         <div className="app-content">
@@ -67,6 +67,7 @@ export default function App() {
       {user && <Toasts />}
       {/* 메인(메신저)에서는 채팅이 가운데에 있으니 팝업을 띄우지 않는다 */}
       {!messenger && <ChatWidget />}
+      </ProfileCardProvider>
     </DemoProvider>
   );
 }

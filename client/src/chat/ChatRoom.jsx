@@ -8,6 +8,7 @@ import ReadersDialog from '../components/messages/ReadersDialog.jsx';
 import Dialog from '../components/common/Dialog.jsx';
 import PersonRow from '../components/users/PersonRow.jsx';
 import ShareFileDialog from './ShareFileDialog.jsx';
+import InviteDialog from './InviteDialog.jsx';
 import BotPanel from './BotPanel.jsx';
 import { useBotAssistant } from './useBotAssistant.js';
 import { roomTitle } from './roomTitle.js';
@@ -31,9 +32,11 @@ function typingText(names) {
 }
 
 // onBack: 방 목록으로, onMinimize: 팝업 내리기
-// embedded (초안): 메인(메신저) 화면 가운데에 그릴 때 — ← · — 버튼 대신 headerExtra(가운데: 정보·드라이브 패널)와 headerRight(오른쪽)를 둔다
-//   피그마 시안 헤더: 왼쪽 "방 이름 ▾"(누르면 참여자) · 가운데 토글 · 오른쪽 동그란 버튼
-export default function ChatRoom({ id, onBack, onMinimize, embedded = false, headerExtra = null, headerRight = null }) {
+// embedded (초안): 메인(메신저) 화면 가운데에 그릴 때 — ← · — 버튼 대신 headerExtra(정보·드라이브 패널 버튼)와 headerRight(오른쪽)를 둔다
+//   헤더: 왼쪽 "방 이름 ▾"(누르면 참여자, 남는 폭을 다 씀) · 오른쪽에 패널 버튼 + 동그란 버튼.
+//   (예전 피그마 시안은 패널 버튼을 가운데에 뒀는데, 3등분이라 긴 방 이름이 일찍 잘리고 휴대폰에서 버튼이 겹쳐서 2026-12-08 오른쪽으로 모음)
+// headerLead: 헤더 맨 왼쪽에 둘 것 (휴대폰에서 왼쪽 메뉴를 여는 ☰ — 메인 화면이 넘겨 줌, PC 에서는 CSS 로 숨김)
+export default function ChatRoom({ id, onBack, onMinimize, embedded = false, headerExtra = null, headerRight = null, headerLead = null }) {
   const { user, token } = useAuth();
   const {
     room,
@@ -61,6 +64,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
     loadOlder: fetchOlder,
     leave,
     removeRoom,
+    invite,
   } = useRoomMessages(id, { onGone: onBack });
   const [showMembers, setShowMembers] = useState(false);
   const [menuAt, setMenuAt] = useState(null); // 위젯 헤더 ⋯ 메뉴 자리
@@ -76,6 +80,9 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
   const isDirect = room?.type === 'direct';
   // 삭제는 단체 채팅을 만든 사람만 (서버도 같은 규칙으로 거절함)
   const canDelete = room?.type === 'group' && room.createdBy === user.id;
+  // 초대: 단체 채팅의 참여자만 (서버도 같은 규칙). 참여 전에 들여다보는 중이면 버튼 없음
+  const canInvite = room?.type === 'group' && members.some((m) => m.id === user.id);
+  const [inviting, setInviting] = useState(false);
 
   // 챗봇 확장: 다른 방에서 🤖 를 켜면 봇에게 나만 보는 질문 (답은 아래 BotPanel, 방 사람들에게는 안 보임)
   const assistant = useBotAssistant(id);
@@ -231,6 +238,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
       )}
       <header className={`room-header ${embedded ? 'room-header-main' : ''}`}>
         {!embedded && <button type="button" className="back-link" onClick={onBack} aria-label="채팅방 목록으로">←</button>}
+        {embedded && headerLead}
         {embedded ? (
           <div className="room-title">
             {isBotRoom ? (
@@ -280,6 +288,11 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         {headerExtra}
         {embedded && (
           <div className="room-header-right">
+            {canInvite && (
+              <button type="button" className="tt-circle-btn" onClick={() => setInviting(true)} title="단체 채팅 초대" aria-label="단체 채팅 초대">
+                <Icon name="user-plus" className="tt-drawn" />
+              </button>
+            )}
             {canLeave && (
               <button type="button" className="tt-circle-btn" onClick={() => setConfirmLeave(true)} title="채팅방 나가기" aria-label="채팅방 나가기">
                 <Icon name="sign-out" className="tt-drawn" />
@@ -305,6 +318,11 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
           <button type="button" role="menuitem" onClick={() => { closeMenu(); setShowMembers((v) => !v); }}>
             {showMembers ? '참여자 닫기' : `참여자 보기 (${members.length}명)`}
           </button>
+          {canInvite && (
+            <button type="button" role="menuitem" onClick={() => { closeMenu(); setInviting(true); }}>
+              단체 채팅 초대
+            </button>
+          )}
           {canLeave && (
             <button type="button" role="menuitem" className="danger" onClick={() => { closeMenu(); setConfirmLeave(true); }}>
               <Icon name="sign-out" size={18} /> 채팅방 나가기
@@ -401,6 +419,9 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
       {composer && composer !== 'notice' && <CardComposer kind={composer} onSubmit={submitCard} onClose={() => setComposer(null)} />}
       {sharing && <ShareFileDialog initialMode={sharing.mode} initialFiles={sharing.files} onShare={shareFile} onClose={() => setSharing(null)} />}
       {readers && <ReadersDialog readers={readers} onClose={() => setReadersOf(null)} />}
+      {inviting && (
+        <InviteDialog roomName={room.name} memberIds={members.map((m) => m.id)} onInvite={invite} onClose={() => setInviting(false)} />
+      )}
       {confirmLeave && (
         <Dialog title="채팅방 나가기" onClose={() => setConfirmLeave(false)}>
           <p>

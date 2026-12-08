@@ -418,6 +418,20 @@ export function useRoomMessages(id, { onGone }) {
     }
   }, [id, token, forget]);
 
+  // 단체 채팅 초대 (참여자만. 서버도 확인함). 참여자 목록·안내 글은 소켓(room:members·message:new)으로 들어온다
+  const invite = useCallback(
+    async (userIds) => {
+      try {
+        const { invited } = await api(`/rooms/${id}/invite`, { method: 'POST', body: { userIds }, token });
+        if (!invited.length) return { ok: false, message: '고른 사람이 모두 이미 참여하고 있어요.' };
+        return { ok: true, invited };
+      } catch (err) {
+        return { ok: false, message: err.message };
+      }
+    },
+    [id, token],
+  );
+
   // 단체 채팅 삭제 (만든 사람만. 서버도 확인함)
   const removeRoom = useCallback(async () => {
     try {
@@ -458,5 +472,6 @@ export function useRoomMessages(id, { onGone }) {
     loadOlder,
     leave,
     removeRoom,
+    invite,
   };
 }

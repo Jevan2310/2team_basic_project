@@ -27,7 +27,7 @@ export default function Toasts() {
         >
           <strong>{t.roomName}</strong>
           <span>
-            {t.author}: {t.content}
+            {t.author ? `${t.author}: ${t.content}` : t.content /* 안내 글(초대 등)은 보낸 사람 없이 내용만 */}
           </span>
         </button>
       ))}

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { getIo } from '../../realtime/io.js';
-import { listRooms, findRoom, listMembers, findMember, createRoom, joinRoom, leaveRoom, isMember, canSeeRoom, listViewerIds, deleteGroupRoom } from './rooms.service.js';
+import { listRooms, findRoom, listMembers, findMember, createRoom, joinRoom, leaveRoom, isMember, canSeeRoom, listViewerIds, deleteGroupRoom, invitableUsers } from './rooms.service.js';
 import { canChatWith, getOrCreateDirectRoom, withPartner } from './direct.service.js';
 import { syncDepartmentRoom } from './department.service.js';
 import { leaveBlockedReason } from './rooms.access.js';
@@ -54,7 +54,7 @@ router.post('/direct', async (c) => {
   if (partnerId === me.id) return c.json({ message: '나와는 1:1 대화를 할 수 없어요.' }, 400);
   if (!partnerId || !(await canChatWith(partnerId))) return c.json({ message: '없는 사용자예요.' }, 404);
 
-  const { room, isNew } = await getOrCreateDirectRoom(me.id, partnerId);
+  const { room, isNew, rejoined } = await getOrCreateDirectRoom(me.id, partnerId);
   if (isNew) {
     // 방 이름(상대 이름)이 서로 달라서 한 명씩 따로 보낸다
     for (const id of [me.id, partnerId]) {
@@ -63,6 +63,8 @@ router.post('/direct', async (c) => {
     }
   }
   const [mine] = await withPartner([room], me.id);
+  // 나갔던 1:1 방을 다시 열면 (프로필 카드의 "1:1 대화" 등) 내 다른 탭·사이드바 목록에도 방이 다시 생기게
+  if (rejoined) getIo().to(`user:${me.id}`).emit('room:created', { ...mine, memberCount: 2 });
   return c.json({ room: mine }, isNew ? 201 : 200);
 });
 
@@ -86,6 +88,41 @@ router.post('/:roomId/join', loadRoom, async (c) => {
     getIo().to(`room:${room.id}`).emit('message:new', notice);
   }
   return c.json({ joined: true, isNew });
+});
+
+// POST /api/rooms/:roomId/invite { userIds: [3, 5] } → { invited: [{ id, nickname, … }] }  단체 채팅에 사람 초대
+// - 단체 채팅만, 그 방 참여자만 초대할 수 있다 (안 들어온 사람이 남을 끌어들이지 못하게)
+// - 없는 사람·봇·이미 참여한 사람은 조용히 빼고 나머지만 넣는다 (그사이 스스로 들어온 경우 등)
+// - 초대받은 사람은 "들어온" 것과 똑같이 참여자가 된다: 방 사람들 화면에 room:members(join),
+//   초대받은 사람의 목록에서는 "참여할 수 있는" → 참여한 방으로 옮겨짐 (같은 이벤트를 모두가 받음)
+// - 안내 글 "포너님이 가나님, 다라님을 초대했어요." 를 남기고, 초대받은 사람에게는 알림(notify:message)도 보낸다
+//   (책갈피는 안내 글 바로 앞 → 들어가 보면 안내 글 하나가 안 읽음으로 보임)
+const INVITE_MAX = 50; // 한 번에 초대할 수 있는 사람 수
+router.post('/:roomId/invite', loadRoom, async (c) => {
+  const me = c.get('user');
+  const room = c.get('room');
+  if (room.type !== 'group') return c.json({ message: '단체 채팅에만 초대할 수 있어요.' }, 400);
+  if (!(await isMember(room.id, me.id))) return c.json({ message: '참여한 단체 채팅에서만 초대할 수 있어요.' }, 403);
+  const raw = (await body(c))?.userIds;
+  const ids = Array.isArray(raw) ? [...new Set(raw.map(toId).filter(Boolean))].filter((id) => id !== me.id) : [];
+  if (!ids.length) return c.json({ message: '초대할 사람을 골라 주세요.' }, 400);
+  if (ids.length > INVITE_MAX) return c.json({ message: `한 번에 ${INVITE_MAX}명까지 초대할 수 있어요.` }, 400);
+
+  const invited = [];
+  for (const person of await invitableUsers(room.id, ids)) {
+    if (!(await joinRoom(room.id, person.id))) continue; // 그사이 스스로 들어왔으면 건너뜀
+    const member = await findMember(room.id, person.id);
+    await emitMembers(room, { roomId: room.id, change: 'join', user: { ...publicProfile(person), ...member } });
+    invited.push(publicProfile(person));
+  }
+  if (invited.length) {
+    const names = invited.map((p) => `${p.nickname}님`).join(', ');
+    const notice = await saveMessage({ roomId: room.id, type: 'system', content: `${me.nickname}님이 ${names}을 초대했어요.` });
+    const io = getIo();
+    io.to(`room:${room.id}`).emit('message:new', notice);
+    io.to(invited.map((p) => `user:${p.id}`)).emit('notify:message', { roomId: room.id, roomName: room.name, message: notice });
+  }
+  return c.json({ invited });
 });
 
 // POST /api/rooms/:roomId/leave → { left }

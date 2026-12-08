@@ -20,6 +20,19 @@ router.get('/', async (c) => {
   return c.json({ users: rows.map(publicProfile) });
 });
 
+// GET /api/users/:userId → { user: { id, nickname, department, role, avatarUrl, officePhone, workEmail } }
+// 프로필 카드(사진·이름을 누르면 뜨는 작은 창)용. 로그인한 사람이면 누구나 볼 수 있다.
+// 공개 칸(publicProfile)에 더해 사내 전화번호(내선)·회사 메일을 보여 준다 — 같은 회사 사람이 연락할 때 쓰는 업무 연락처라서.
+// 로그인 아이디·구글 메일·핸드폰은 지금처럼 본인에게만 (0005_user_contact.sql 설명). 봇·없는 사람은 404
+router.get('/:userId{[0-9]+}', async (c) => {
+  const [rows] = await pool.query(
+    "SELECT id, nickname, department, role, avatar_url AS avatarUrl, office_phone AS officePhone, work_email AS workEmail FROM users WHERE id = ? AND role <> 'bot'",
+    [Number(c.req.param('userId'))],
+  );
+  if (!rows[0]) return c.json({ message: '없는 사용자예요.' }, 404);
+  return c.json({ user: { ...publicProfile(rows[0]), officePhone: rows[0].officePhone ?? null, workEmail: rows[0].workEmail ?? null } });
+});
+
 // PATCH /api/users/me  { nickname?, department?, workEmail?, googleEmail?, officePhone?, mobilePhone? } → { user }
 // 연락처는 본인 user 에만 (사람 목록·user:updated 에는 없음). 회사 메일·사내 전화번호는 비울 수 없음, 구글 메일·핸드폰은 빈 글자면 지움
 router.patch('/me', async (c) => {
