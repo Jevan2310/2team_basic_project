@@ -152,7 +152,7 @@ function filterWhere(box, me, { q, form, from, to, drafter, approver, statuses }
     conds.push('EXISTS (SELECT 1 FROM approval_lines l WHERE l.doc_id = d.id AND l.user_id = ?)');
     args.push(idOf(approver));
   }
-  const pick = (Array.isArray(statuses) ? statuses : []).filter((x) => STATUS_ALL.includes(x));
+  const pick = [...new Set((Array.isArray(statuses) ? statuses : []).filter((x) => STATUS_ALL.includes(x)))]; // 겹친 값은 하나로 (D1 값 100개 한도)
   if (pick.length) {
     conds.push(`d.status IN (${pick.map(() => '?').join(', ')})`);
     args.push(...pick);

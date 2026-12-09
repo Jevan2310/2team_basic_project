@@ -83,7 +83,7 @@ body .tt-page.ap-page button.ap-row.on { background: var(--primary-soft); }
 /* 넓은 목록 (문서를 안 열었을 때): 한 줄 표처럼 */
 /* 넓은 목록: 머리줄 [구분 · 문서번호 · 제목 · 기안자 · 결재 · 상태 · 기안일] 과 줄의 칸 너비가 같아서 세로로 맞음 (공문 목록과 같은 방식) */
 @container (min-width: 760px) {
-  .ap-list { --ap-cols: 150px 128px minmax(0, 1fr) 84px 120px 84px 52px; }
+  .ap-list ul, .ap-thead { --ap-cols: 150px 128px minmax(0, 1fr) 84px 120px 84px 52px; } /* 칸 너비도 줄 · 머리줄과 같은 기준(.ap-list 너비)으로 */
   body .tt-page.ap-page button.ap-row { display: grid; grid-template-columns: var(--ap-cols); grid-template-areas: 'kind no title who turn status date'; gap: 0 12px; padding: 12px 16px; }
   .ap-r-kind { grid-area: kind; } .ap-r-title { grid-area: title; }
   .ap-r-meta { display: contents; }
@@ -168,7 +168,7 @@ body .tt-page.ap-page.has-sel button.ap-row { box-sizing: border-box; height: 81
 .ap-page.has-sel .ap-list ul { overflow-y: auto; }
 /* 중간 너비 표 (760~999px): 문서번호 · 기안일 칸을 숨기고 제목에 자리를 (문서번호는 문서를 열면 위에) */
 @container (min-width: 760px) and (max-width: 999px) {
-  .ap-list { --ap-cols: 140px minmax(0, 1fr) 80px 112px 84px; }
+  .ap-list ul, .ap-thead { --ap-cols: 140px minmax(0, 1fr) 80px 112px 84px; }
   body .tt-page.ap-page button.ap-row { grid-template-areas: 'kind title who turn status'; }
   .ap-r-no, .ap-r-date, .ap-thead .ap-th-no, .ap-thead .ap-th-date { display: none; }
 }
@@ -187,6 +187,7 @@ body .tt-page.ap-page.has-sel button.ap-row { box-sizing: border-box; height: 81
 .ap-leave-btn.open svg { transform: rotate(180deg); }
 .ap-leave-pop { position: fixed; z-index: 1200; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 32px rgb(16 24 40 / 0.14), 0 2px 6px rgb(16 24 40 / 0.06); animation: fade-in 0.14s ease-out; }
 .ap-leave-pop::before { content: ''; position: absolute; top: -6px; right: 22px; width: 10px; height: 10px; border-top: 1px solid var(--border); border-left: 1px solid var(--border); background: var(--surface); transform: rotate(45deg); }
+.ap-leave-pop.above::before { top: auto; bottom: -6px; transform: rotate(225deg); } /* 위로 열리면 꼬리는 아래로 */
 .ap-leave-k { font-size: 12px; font-weight: 600; color: var(--muted); }
 .ap-leave-n { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
 .ap-leave-n small { font-size: 13px; font-weight: 500; color: var(--muted); }

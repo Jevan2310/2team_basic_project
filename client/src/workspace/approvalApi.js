@@ -81,7 +81,7 @@ export const approvalListPath = (box, opts = {}) =>
 // 머리줄 걸러내기 목록 (그 결재함 안에서): { drafters: [{ id, name, n }], approvers: [{ id, name, n }], statuses: [{ status, n }], myTurn }
 const NO_FACETS = { drafters: [], approvers: [], statuses: [], myTurn: 0 };
 export function useApprovalFacets(box) {
-  return useLoad(`/approvals/facets?box=${box}`, pickList, undefined, true).data ?? NO_FACETS;
+  return useLoad(`/approvals/facets?box=${box}`, pickList).data ?? NO_FACETS; // 함을 바꾸면 새 목록이 올 때까지 비움 (앞 함의 사람을 고르지 않게)
 }
 export function useApprovalList(box, opts = {}) {
   const r = useLoad(approvalListPath(box, opts), pickList, undefined, true);

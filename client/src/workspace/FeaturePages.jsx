@@ -360,7 +360,7 @@ export function CalendarPage({ toast }) {
       </header>
       {loadError && <p className="form-error">{loadError}</p>}
       {/* 맨 위 한 줄: [달 이동 | 일정 검색], 그 아래 [달력 | 다가오는 일정] — 두 칸의 너비 · 윗선이 맞는다 */}
-      <div className="tt-cal-wrap">
+      <div className={`tt-cal-wrap ${words.length ? 'is-searching' : ''}`}>
         <div className="tt-cal-top">
           <div className="tt-cal-nav">
             <div className="tt-month-wrap">

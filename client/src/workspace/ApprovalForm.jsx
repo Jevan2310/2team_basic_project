@@ -16,9 +16,7 @@ function LeaveCheck({ days }) {
   const { state } = useDemo();
   const { total, used } = state.leave;
   const left = total - used;
-  const p = usePopover({ width: 248, height: 200 });
-  const btnRect = p.open ? p.btn.current?.getBoundingClientRect() : null;
-  const style = p.style && btnRect ? { ...p.style, maxHeight: undefined, left: Math.max(8, btnRect.right - 248) } : p.style; // 버튼 오른쪽 끝에 맞춤
+  const p = usePopover({ width: 248, height: 200, align: 'end' }); // 버튼 오른쪽 끝에 맞춤
   const after = left - days;
   return (
     <>
@@ -31,7 +29,7 @@ function LeaveCheck({ days }) {
       {p.open &&
         p.pos &&
         createPortal(
-          <div ref={p.pop} className="ap-leave-pop" role="dialog" aria-label="내 연차" style={style}>
+          <div ref={p.pop} className={`ap-leave-pop ${p.pos.above ? 'above' : ''}`} role="dialog" aria-label="내 연차" style={{ ...p.style, maxHeight: undefined }}>
             <span className="ap-leave-k">남은 연차</span>
             <strong className="ap-leave-n">
               {left}일<small> / {total}일</small>

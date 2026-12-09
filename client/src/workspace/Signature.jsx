@@ -95,9 +95,14 @@ export function SignatureDialog({ current, onSave, onClose }) {
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState('');
 
-  const save = () => {
+  const [busy, setBusy] = useState(false);
+  // 저장이 된 뒤에만 그리는 칸을 닫음 (실패하면 그린 서명이 그대로 남아 다시 누를 수 있게)
+  const save = async () => {
     if (!draft) return setError('먼저 서명을 그려 주세요.');
-    onSave(draft);
+    setBusy(true);
+    const ok = await onSave(draft);
+    setBusy(false);
+    if (ok === false) return setError('서명을 등록하지 못했어요. 다시 눌러 주세요.');
     setDrawing(false);
     setDraft(null);
     setError('');
@@ -112,7 +117,8 @@ export function SignatureDialog({ current, onSave, onClose }) {
     <Dialog title="내 서명" onClose={onClose} className="sig-dialog-box">
       <div className="sig-dialog">
         <p className="sig-lead">한 번 등록하면 승인 · 전결할 때마다 자동으로 들어가요. 바꾸거나 지워도 이미 결재한 문서의 서명은 그대로예요.</p>
-        {drawing ? (
+        {/* 서명이 없으면(처음 · 지운 뒤) 바로 그리는 칸 */}
+        {drawing || !current ? (
           <>
             <SignaturePad
               onChange={(d) => {
@@ -123,16 +129,16 @@ export function SignatureDialog({ current, onSave, onClose }) {
             {error && <p className="form-error">{error}</p>}
             <div className="sig-foot">
               {current && (
-                <button type="button" className="ap-btn ghost" onClick={cancelDraw}>
+                <button type="button" className="ap-btn ghost" onClick={cancelDraw} disabled={busy}>
                   취소
                 </button>
               )}
-              <button type="button" className="ap-btn primary" onClick={save}>
+              <button type="button" className="ap-btn primary" onClick={save} disabled={busy}>
                 {current ? '이 서명으로 바꾸기' : '서명 등록'}
               </button>
             </div>
           </>
-        ) : current ? (
+        ) : (
           <>
             <div className="sig-saved">
               <span className="sig-saved-label">
@@ -156,7 +162,7 @@ export function SignatureDialog({ current, onSave, onClose }) {
               </button>
             </div>
           </>
-        ) : null}
+        )}
       </div>
     </Dialog>
   );

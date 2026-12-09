@@ -115,7 +115,7 @@ export default function ApprovalPage({ rooms, toast }) {
   const [opened, setOpened] = useState(null);
   if (docId && sel?.id === docId && opened !== docId) {
     setOpened(docId);
-    setBox(boxOf(sel, user.id));
+    goBox(boxOf(sel, user.id));
   }
   const missing = docId && selError?.status === 404;
   const open = Boolean(docId && sel?.id === docId);
@@ -139,12 +139,16 @@ export default function ApprovalPage({ rooms, toast }) {
     if (location.state?.apDoc) navigate(-1);
     else setParams({}, { replace: true });
   };
-  const changeBox = (key) => {
+  // 결재함 바꾸기 (누르기 · 저장 · 회수 · 링크로 열기 모두): 첫 페이지 + 머리줄 걸러내기 풀기 (함마다 사람 · 상태가 달라서)
+  const goBox = (key) => {
     setBox(key);
     setAnchor(0);
     setDrafter('');
     setApprover('');
     setStatuses([]);
+  };
+  const changeBox = (key) => {
+    goBox(key);
     resetDecision();
     if (docId) setParams({}, { replace: true });
   };
@@ -195,8 +199,7 @@ export default function ApprovalPage({ rooms, toast }) {
       else toast(`상신은 됐지만 카드를 못 보냈어요: ${sent.message}`);
     }
     // 저장한 문서가 보이는 결재함으로 (반려 문서를 임시저장하면 상태가 '반려' 그대로라 반려 함)
-    setBox(doc.status === '진행' ? 'mine' : doc.status === '반려' ? 'rejected' : 'draft');
-    setAnchor(0);
+    goBox(doc.status === '진행' ? 'mine' : doc.status === '반려' ? 'rejected' : 'draft');
     select(doc.id);
     const resubmit = doc.history.at(-1)?.action === '재상신';
     toast(submit ? `${doc.title} — ${resubmit ? '재상신' : '상신'}했어요${sentTo ? ` · # ${sentTo.name} 에 카드를 보냈어요` : ''}` : '임시저장했어요');
@@ -227,18 +230,20 @@ export default function ApprovalPage({ rooms, toast }) {
     const d = await run(() => withdrawDoc(token, doc.id, reason.trim()));
     if (!d) return;
     resetDecision();
-    if (d.drafterId === user.id) setBox('draft');
+    if (d.drafterId === user.id) goBox('draft');
     toast(d.drafterId === user.id ? `${d.title} — 회수했어요. 고쳐서 다시 상신할 수 있어요` : `${d.title} — 강제 회수했어요. 기안자에게 알림이 갔어요`);
   };
 
+  // 서명 저장 · 지우기 → 됐으면 true (서명 창이 그리는 칸을 닫을지 정함)
   const onSignature = async (dataUrl) => {
     try {
       await saveSignature(token, dataUrl);
     } catch (err) {
       toast(err.message);
-      return;
+      return false;
     }
-    toast(dataUrl ? '서명을 저장했어요. 다음 승인부터 자동으로 들어가요' : '서명을 지웠어요. 이미 결재한 문서의 서명은 그대로예요');
+    toast(dataUrl ? '서명을 등록했어요. 이제 승인 · 전결할 때마다 자동으로 들어가요' : '서명을 지웠어요. 이미 결재한 문서의 서명은 그대로예요');
+    return true;
   };
 
   const switchAccount = async (username) => {

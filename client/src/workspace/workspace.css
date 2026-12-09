@@ -589,6 +589,7 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
   .tt-app.with-panel { grid-template-columns: 240px minmax(0, 1fr) 280px; }
   .tt-stats { grid-template-columns: repeat(2, 1fr); }
   .tt-cal-wrap { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'top' 'search' 'grid' 'bottom' 'side'; }
+  .tt-cal-wrap.is-searching { grid-template-areas: 'top' 'search' 'side' 'grid' 'bottom'; } /* 검색 중에는 결과를 검색칸 바로 아래로 */
 }
 @media (max-width: 860px) {
   .tt-app, .tt-app.with-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
