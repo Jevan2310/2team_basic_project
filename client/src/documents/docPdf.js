@@ -131,7 +131,7 @@ export function renderDocPages(doc, fileNames = []) {
   const sent = doc.sentAt ? dotDate(doc.sentAt.slice(0, 10)) : dotDate(doc.docDate);
   const lines2 = [
     `담당  ${doc.assignee?.nickname ?? doc.createdBy?.nickname ?? ''}${doc.department ? ` (${doc.department})` : ''}`,
-    `시행  ${doc.docNo} (${sent})${doc.status === '작성중' ? '   ※ 아직 발송 전 (작성중)' : ''}`,
+    `시행  ${doc.docNo} (${sent})${doc.status === '작성중' ? '   ※ 아직 발송 전 (작성중)' : doc.status === '철회' ? '   ※ 철회한 공문' : ''}`,
     ...(doc.original ? [`관련  ${doc.original.org} ${doc.original.orgRef || doc.original.docNo} (${dotDate(doc.original.docDate)}) 에 대한 회신`] : []),
   ];
   lines2.forEach((l, i) => g.fillText(l, M, boxY + 22 + i * 36));

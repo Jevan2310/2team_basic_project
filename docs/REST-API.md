@@ -223,7 +223,7 @@
 
 | 메서드 | 주소 | 보내는 값 | 받는 값 | 오류 |
 |---|---|---|---|---|
-| GET | `/api/approvals?box=` | — | `{ docs: [doc] }` 결재함. `box`: `todo`(내 차례, 기본) · `mine`(내 기안, 임시 빼고) · `draft`(임시·회수) · `progress` · `done`(승인) · `rejected` — 뒤 셋은 내가 볼 수 있는 문서 중. 목록에는 서명 이미지 대신 `signature: true` | — |
+| GET | `/api/approvals?box=&q=&form=&from=&to=&offset=&limit=` | — | `{ docs: [doc], total }` 결재함 + 걸러내기 · 페이지 (`q` 제목 · 기안자 · 문서번호, `form` 양식, `from` · `to` 상신일, `limit` 기본 200 · 최대 200). 관리자는 진행 중 · 완료 · 반려 함에서 모든 문서(임시 빼고). `box`: `todo`(내 차례, 기본) · `mine`(내 기안, 임시 빼고) · `draft`(임시·회수) · `progress` · `done`(승인) · `rejected` — 뒤 셋은 내가 볼 수 있는 문서 중. 목록에는 서명 이미지 대신 `signature: true` | — |
 | GET | `/api/approvals/counts` | — | `{ counts: { todo, mine, draft, progress, done, rejected } }` | — |
 | GET | `/api/approvals/rules` | — | `{ rules: [{ id, label, forms, maxAmount, department, position }] }` 전결 규칙 (`forms` 에 `"*"` = 모든 양식, `maxAmount`·`department` 가 `null` 이면 상관없음). 처음엔 "팀장 전결" 하나 | — |
 | GET | `/api/approvals/me/signature` | — | `{ image }` 내 서명 PNG data URL 또는 `null` | — |
@@ -234,7 +234,7 @@
 | PATCH | `/api/approvals/:docNo` | `{ title, values, line, roomId? }` (결재선은 통째로 다시) | `{ doc }` | 400 진행 중·끝난 문서 / 404 기안자 아님 / 409 |
 | DELETE | `/api/approvals/:docNo` | — | `{ ok }` | 400 임시 문서만 / 404 |
 | POST | `/api/approvals/:docNo/submit` | `{ roomId? }` | `{ doc }` 상신 (임시) · 재상신 (반려·회수) → 1차부터 다시 | 400 이미 상신·결재자 없음 / 404 / 409 |
-| POST | `/api/approvals/:docNo/withdraw` | — | `{ doc }` 회수 (아직 아무도 처리 안 했을 때) | 400 결재 시작됨 / 404 |
+| POST | `/api/approvals/:docNo/withdraw` | `{ comment? }` (300자) | `{ doc }` 회수 → 임시·회수 함, 고쳐서 재상신하면 1차부터. 기안자: 진행 중이면 언제든 (1차가 처리하기 전이면 사유 없이, 결재가 시작됐으면 사유 필수). 관리자: 남의 진행 중 문서도 강제 회수 (사유 필수, 이력에 `[관리자 강제 회수]`, 기안자 · 결재자에게 알림) | 400 진행 중 아님 · 사유 없음 / 404 / 409 |
 | POST | `/api/approvals/:docNo/approve` | `{ comment?, useSignature? }` | `{ doc }` 승인, 마지막 결재자면 최종 승인 | 400 서명 없음 / 403 내 차례 아님 / 409 |
 | POST | `/api/approvals/:docNo/delegate` | `{ comment, useSignature? }` 사유 필수 | `{ doc }` 전결 → 바로 승인, 뒤 결재자는 `skipped` | 400 사유 없음·마지막 결재자 / 403 차례 아님·규칙 없음 / 409 |
 | POST | `/api/approvals/:docNo/reject` | `{ comment }` 의견 필수 | `{ doc }` 반려 | 400 의견 없음 / 403 / 409 |
@@ -324,8 +324,9 @@
 | POST | `/api/documents/parse` | `{ text }` 첨부에서 뽑은 글 (브라우저가 `extractText`) | `{ fields: { title, org, orgRef, docDate, dueDate, summary }, ai, note? }` 공문 서식 규칙으로 + AI 가 켜져 있으면 다듬기 (저장 안 함, AI 는 10분에 10번) | 400 글이 거의 없음 |
 | GET | `/api/documents/:id` | — | `{ doc }` (+ `notes`, `replies`, `original`) | 404 |
 | POST | `/api/documents` | `{ dir: 'in'\|'out', title, org, orgRef, docDate, body, department, assigneeId, dueDate(수신), replyTo(발신), cc, signer, fileIds }` | 201 `{ doc }` 문서번호는 서버가 `수신-2026-001` · `발신-2026-001` (해마다 1번부터) | 400 규칙 · 첨부 권한 / 403 봇 |
-| PATCH | `/api/documents/:id` | 위와 같음 (`dir` 은 못 바꿈) | `{ doc }` | 400 발송한 공문 (먼저 발송 취소) / 403 |
-| PUT | `/api/documents/:id/status` | `{ status }` 수신 `접수 · 검토중 · 처리완료`, 발신 `작성중 · 발송완료` | `{ doc }` 회신(발신)을 발송완료하면 원문(수신)도 처리완료. 발송완료 → 작성중 = 발송 취소 | 400 / 403 |
+| PATCH | `/api/documents/:id` | 위와 같음 (`dir` 은 못 바꿈) | `{ doc }` | 400 발송한 공문 (먼저 발송 취소) · 철회한 공문 (먼저 철회 취소) / 403 |
+| PUT | `/api/documents/:id/status` | `{ status, reason? }` 수신 `접수 · 검토중 · 처리완료`, 발신 `작성중 · 발송완료` | `{ doc }` 회신(발신)을 발송완료하면 원문(수신)도 처리완료. 발송완료 → 작성중 = 발송 취소 (`reason` 필수, 기록에 남음, 회신이면 원문을 검토중으로). 철회한 공문에 단계를 고르면 철회 취소 | 400 상태 · 사유 없음 / 403 / 409 그사이 바뀜 |
+| POST | `/api/documents/:id/withdraw` | `{ reason }` (300자, 필수) | `{ doc }` 상태 `철회` (단계 밖 끝 상태). 수신: 보낸 곳이 철회를 알려 옴 (어느 단계든, 회신 기한 알림 멈춤) / 발신: 발송한 공문을 거둬들임 (발송완료일 때만, 회신이면 원문을 검토중으로). 처리 중 수 · 할 일 · 캘린더 기한에서 빠짐, `statuses=철회` 로 찾기 | 400 이미 철회 · 보내기 전 발신 · 사유 없음 / 403 / 409 |
 | DELETE | `/api/documents/:id` | — | `{ ok }` (회신 공문은 남고 연결만 풀림) | 403 등록한 사람 · 관리자 아님 |
 | POST | `/api/documents/:id/notes` | `{ body }` (1000자) | `{ doc }` 검토 의견 | 400 |
 | DELETE | `/api/documents/notes/:noteId` | — | `{ doc }` | 403 쓴 사람 · 관리자 아님 |

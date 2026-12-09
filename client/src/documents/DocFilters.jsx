@@ -3,23 +3,25 @@ import { createPortal } from 'react-dom';
 import { usePopover } from '../components/common/usePopover.js';
 import DatePicker from '../components/common/DatePicker.jsx';
 import { todayKey, shiftDay } from '../workspace/demoData.js';
-import { useDocOrgs, STATUSES, md } from './docStore.js';
+import { useDocOrgs, STATUSES, WITHDRAWN, md } from './docStore.js';
+import './documents.css'; // .dcf-* (걸러내기 작은 창) — 결재 화면에서도 씀
 
 // 공문 목록 머리줄 걸러내기: 상대 기관 · 상태 · 일자 — 머리줄 칸을 누르면 작은 창 (자리 · 닫기는 usePopover)
 //   OrgFilter    value '' | '기관 이름', onChange
 //   StatusFilter value ['접수', …], onChange (여러 개)
 //   DateFilter   value { from, to, label } | null, onChange
 //   FilterChips  걸어 둔 조건을 칩으로 (✕ 로 하나씩 풀기)
-const ALL_STATUSES = [...STATUSES.in, ...STATUSES.out];
+const ALL_STATUSES = [...STATUSES.in, ...STATUSES.out, WITHDRAWN];
 const caret = (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M6 9l6 6 6-6" />
   </svg>
 );
 
-function HeadButton({ p, label, active, end = false }) {
+// className: 버튼 모양 (공문 머리줄 'dc-th', 결재 걸러내기 줄 'ap-fbtn')
+export function HeadButton({ p, label, active, end = false, className = 'dc-th' }) {
   return (
-    <button ref={p.btn} type="button" className={`dc-th ${active ? 'on' : ''} ${p.open ? 'open' : ''} ${end ? 'end' : ''}`} onClick={p.toggle} aria-haspopup="dialog" aria-expanded={p.open}>
+    <button ref={p.btn} type="button" className={`${className} ${active ? 'on' : ''} ${p.open ? 'open' : ''} ${end ? 'end' : ''}`} onClick={p.toggle} aria-haspopup="dialog" aria-expanded={p.open}>
       {label}
       {active && <i className="dc-th-dot" aria-hidden="true" />}
       {caret}
@@ -69,7 +71,7 @@ export function OrgFilter({ value, onChange, dir }) {
 
 export function StatusFilter({ value, onChange, dir }) {
   const p = usePopover({ width: 200, height: 300 });
-  const options = dir ? STATUSES[dir] : ALL_STATUSES;
+  const options = dir ? [...STATUSES[dir], WITHDRAWN] : ALL_STATUSES;
   const toggle = (st) => onChange(value.includes(st) ? value.filter((x) => x !== st) : [...value, st]);
   return (
     <>
@@ -117,7 +119,7 @@ function presets() {
   ];
 }
 
-export function DateFilter({ value, onChange }) {
+export function DateFilter({ value, onChange, label = '일자', className }) {
   const p = usePopover({ width: 280, height: 320 });
   const [from, setFrom] = useState(value?.from ?? '');
   const [to, setTo] = useState(value?.to ?? '');
@@ -127,11 +129,11 @@ export function DateFilter({ value, onChange }) {
   };
   return (
     <>
-      <HeadButton p={p} label="일자" active={Boolean(value)} end />
+      <HeadButton p={p} label={label} active={Boolean(value)} end={!className} className={className} />
       {p.open &&
         p.pos &&
         createPortal(
-          <div ref={p.pop} className="dcf-pop" role="dialog" aria-label="일자로 걸러내기" style={{ ...p.style, maxHeight: undefined }}>
+          <div ref={p.pop} className="dcf-pop" role="dialog" aria-label={`${label}로 걸러내기`} style={{ ...p.style, maxHeight: undefined }}>
             <div className="dcf-presets">
               {presets().map((x) => (
                 <button key={x.label} type="button" className={value?.label === x.label ? 'on' : ''} onClick={() => apply(x)}>

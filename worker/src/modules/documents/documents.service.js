@@ -3,14 +3,15 @@ import { getIo } from '../../realtime/io.js';
 import { findFile } from '../drive/drive.service.js';
 import { checkRange, isDate } from '../calendar/calendar.rules.js';
 import { nowKst, addDays, daysBetween } from '../meetings/meetings.rules.js';
-import { cleanDoc, checkStatus, cleanNote, LIMITS, DIR_LABEL, FIRST_STATUS, DONE_STATUS, STATUSES, badRequest, forbidden, notFound } from './documents.rules.js';
+import { cleanDoc, checkStatus, cleanNote, cleanReason, LIMITS, DIR_LABEL, FIRST_STATUS, DONE_STATUS, WITHDRAWN, ALL_STATUSES, CLOSED_SQL, badRequest, forbidden, notFound } from './documents.rules.js';
 
 // 공문 대장. 화면(REST, documents.routes.js)과 봇 도구(bot/tools/documents.js)가 같은 함수를 쓴다. 모두 "누가 하는지(user)"를 받는다
 //   listDocs(user, { dir, status, q, mine, offset, limit }) → { docs, total, counts, myOpen }
 //   getDoc(user, id)                → doc (+ files, notes, replies(회신), original(회신하는 원문))
 //   createDoc(user, dir, input)     → doc   문서번호는 서버가 (수신-2026-001), 담당자를 정하면 알림
 //   updateDoc(user, id, input)      → doc   발송완료한 발신 공문은 먼저 "발송 취소"
-//   setStatus(user, id, status)     → doc   회신(발신)을 발송완료하면 원문(수신)도 처리완료
+//   setStatus(user, id, status, reason) → doc   회신(발신)을 발송완료하면 원문(수신)도 처리완료. 발송 취소(발송완료 → 작성중)는 사유 필수
+//   withdrawDoc(user, id, reason)   → doc   철회 (수신: 보낸 곳이 철회 / 발신: 보낸 공문 거둬들임). 철회 취소는 setStatus 로 단계를 다시 고르기
 //   deleteDoc(user, id)             → true  등록한 사람 · 관리자
 //   addNote(user, id, body) · deleteNote(user, noteId)   검토 의견 (담당자 · 등록한 사람에게 알림)
 //   dueList(user, from, to)         → 캘린더: 그 기간에 회신 기한인 내 공문 (담당 · 내 부서 담당 · 내가 등록)
@@ -31,7 +32,7 @@ const SELECT = `SELECT d.id, d.dir, d.doc_no AS docNo, d.title, d.org, d.org_ref
 
 const canEditOf = (user, d) => isAdmin(user) || d.createdById === user.id || d.assigneeId === user.id || (Boolean(d.department) && user.department === d.department);
 const canDeleteOf = (user, d) => isAdmin(user) || d.createdById === user.id;
-const isOpen = (d) => d.status !== DONE_STATUS[d.dir];
+const isOpen = (d) => d.status !== DONE_STATUS[d.dir] && d.status !== WITHDRAWN;
 
 function shape(user, d, files = []) {
   const today = nowKst().date;
@@ -126,7 +127,7 @@ function whereOf(user, { dir, status, q, mine, org, statuses, from, to }) {
     conds.push('d.org = ?');
     args.push(String(org).slice(0, LIMITS.org));
   }
-  const pick = (Array.isArray(statuses) ? statuses : []).filter((x) => Object.values(STATUSES).flat().includes(x));
+  const pick = (Array.isArray(statuses) ? statuses : []).filter((x) => ALL_STATUSES.includes(x));
   if (pick.length) {
     conds.push(`d.status IN (${pick.map(() => '?').join(', ')})`);
     args.push(...pick);
@@ -143,9 +144,9 @@ function whereOf(user, { dir, status, q, mine, org, statuses, from, to }) {
     conds.push('d.dir = ?');
     args.push(dir);
   }
-  if (status === 'open') conds.push(`d.status NOT IN ('처리완료', '발송완료')`);
-  else if (status === 'done') conds.push(`d.status IN ('처리완료', '발송완료')`);
-  else if (status && Object.values(STATUSES).flat().includes(status)) {
+  if (status === 'open') conds.push(`d.status NOT IN ${CLOSED_SQL}`);
+  else if (status === 'done') conds.push(`d.status IN ${CLOSED_SQL}`);
+  else if (status && ALL_STATUSES.includes(status)) {
     conds.push('d.status = ?');
     args.push(status);
   }
@@ -222,7 +223,7 @@ export async function getDoc(user, id) {
 export async function dueList(user, from, to) {
   checkRange(from, to);
   const [rows] = await pool.query(
-    `${SELECT} WHERE d.due_date BETWEEN ? AND ? AND d.status NOT IN ('처리완료', '발송완료')
+    `${SELECT} WHERE d.due_date BETWEEN ? AND ? AND d.status NOT IN ${CLOSED_SQL}
         AND (d.assignee_id = ? OR d.created_by = ? OR (d.assignee_id IS NULL AND d.department IS NOT NULL AND d.department = ?))
       ORDER BY d.due_date, d.id LIMIT 200`,
     [from, to, user.id, user.id, user.department ?? ''],
@@ -271,6 +272,7 @@ export async function updateDoc(user, id, input) {
   const before = await rowOf(id);
   if (!canEditOf(user, before)) throw forbidden('등록한 사람 · 담당자 · 담당 부서 · 관리자만 고칠 수 있어요.');
   if (before.dir === 'out' && before.status === '발송완료') throw badRequest('발송한 공문은 고칠 수 없어요. 고치려면 먼저 "발송 취소"를 해 주세요.');
+  if (before.status === WITHDRAWN) throw badRequest('철회한 공문은 고칠 수 없어요. 고치려면 먼저 철회를 취소해 주세요.');
   const [kept] = await pool.query('SELECT file_id AS id FROM official_doc_files WHERE doc_id = ? ORDER BY sort_order, file_id', [id]);
   const v = await checkRefs(
     user,
@@ -299,44 +301,63 @@ export async function updateDoc(user, id, input) {
   return getDoc(user, id);
 }
 
-export async function setStatus(user, id, rawStatus) {
+// 회신(발신)이 발송완료에서 벗어나면: 원문이 이 회신 때문에 처리완료였고 발송한 다른 회신도 없으면 원문을 검토중으로 되돌림
+async function reopenOriginal(d, user, why) {
+  if (!(d.dir === 'out' && d.status === '발송완료' && d.replyTo)) return [];
+  const [[orig]] = await pool.query('SELECT status FROM official_docs WHERE id = ?', [d.replyTo]);
+  const [[other]] = await pool.query(`SELECT COUNT(*) AS n FROM official_docs WHERE reply_to = ? AND id != ? AND status = '발송완료'`, [d.replyTo, d.id]);
+  if (orig?.status !== '처리완료' || other.n) return [];
+  return [
+    [`UPDATE official_docs SET status = '검토중', done_at = NULL, updated_at = datetime('now', '+9 hours') WHERE id = ?`, [d.replyTo]],
+    event(d.replyTo, user, `회신 ${d.docNo} ${why} → 검토중`),
+  ];
+}
+// 상태 바꾸기 + 기록 + 알림 (바꾼 사람 빼고 등록한 사람 · 담당에게). 다른 사람이 그사이 바꿨으면 409
+async function moveStatus(user, d, status, steps) {
+  const [r] = await pool.query(
+    `UPDATE official_docs SET status = ?,
+            sent_at = CASE WHEN ? = '발송완료' THEN datetime('now', '+9 hours') WHEN ? = '철회' THEN sent_at WHEN dir = 'out' THEN NULL ELSE sent_at END,
+            done_at = CASE WHEN ? = '처리완료' THEN datetime('now', '+9 hours') WHEN ? = '철회' THEN done_at WHEN dir = 'in' THEN NULL ELSE done_at END,
+            updated_at = datetime('now', '+9 hours') WHERE id = ? AND status = ?`,
+    [status, status, status, status, status, d.id, d.status],
+  );
+  if (!r.affectedRows) throw Object.assign(new Error('그사이 공문 상태가 바뀌었어요. 다시 불러와 주세요.'), { status: 409 });
+  if (steps.length) await batch(steps);
+  changed();
+  const who = [...(await audienceOf(d)), d.createdById].filter((x) => x && x !== user.id);
+  if (who.length) toUsers(who, 'document:status', brief(d, user, { status }));
+  return getDoc(user, d.id);
+}
+
+export async function setStatus(user, id, rawStatus, rawReason = '') {
   const d = await rowOf(id);
   if (!canEditOf(user, d)) throw forbidden('등록한 사람 · 담당자 · 담당 부서 · 관리자만 상태를 바꿀 수 있어요.');
   const status = checkStatus(d.dir, rawStatus);
   if (status === d.status) return getDoc(user, id);
-  const steps = [
-    [
-      `UPDATE official_docs SET status = ?,
-              sent_at = CASE WHEN ? = '발송완료' THEN datetime('now', '+9 hours') WHEN dir = 'out' THEN NULL ELSE sent_at END,
-              done_at = CASE WHEN ? = '처리완료' THEN datetime('now', '+9 hours') WHEN dir = 'in' THEN NULL ELSE done_at END,
-              updated_at = datetime('now', '+9 hours') WHERE id = ?`,
-      [status, status, status, id],
-    ],
-    event(id, user, d.dir === 'out' && d.status === '발송완료' ? '발송 취소 → 작성중' : `상태: ${d.status} → ${status}`),
-  ];
-  // 회신(발신)을 발송 취소하면: 원문이 이 회신 때문에 처리완료였고 발송한 다른 회신도 없으면 원문을 검토중으로 되돌림
-  if (d.dir === 'out' && d.status === '발송완료' && status !== '발송완료' && d.replyTo) {
-    const [[orig]] = await pool.query('SELECT status FROM official_docs WHERE id = ?', [d.replyTo]);
-    const [[other]] = await pool.query(`SELECT COUNT(*) AS n FROM official_docs WHERE reply_to = ? AND id != ? AND status = '발송완료'`, [d.replyTo, id]);
-    if (orig?.status === '처리완료' && !other.n) {
-      steps.push([`UPDATE official_docs SET status = '검토중', done_at = NULL, updated_at = datetime('now', '+9 hours') WHERE id = ?`, [d.replyTo]]);
-      steps.push(event(d.replyTo, user, `회신 ${d.docNo} 발송 취소 → 검토중`));
-    }
-  }
+  const cancelSend = d.dir === 'out' && d.status === '발송완료';
+  const reason = cancelSend ? cleanReason(rawReason, '발송 취소') : '';
+  const label = cancelSend ? `발송 취소 → ${status} · ${reason}` : d.status === WITHDRAWN ? `철회 취소 → ${status}` : `상태: ${d.status} → ${status}`;
+  const steps = [event(id, user, label), ...(cancelSend ? await reopenOriginal(d, user, '발송 취소') : [])];
   // 회신(발신)을 발송하면 원문(수신)은 처리완료
   if (status === '발송완료' && d.replyTo) {
     const [[orig]] = await pool.query('SELECT status FROM official_docs WHERE id = ?', [d.replyTo]);
-    if (orig && orig.status !== '처리완료') {
+    if (orig && orig.status !== '처리완료' && orig.status !== WITHDRAWN) {
       steps.push([`UPDATE official_docs SET status = '처리완료', done_at = datetime('now', '+9 hours'), updated_at = datetime('now', '+9 hours') WHERE id = ?`, [d.replyTo]]);
       steps.push(event(d.replyTo, user, `회신 ${d.docNo} 발송 → 처리완료`));
     }
   }
-  await batch(steps);
-  changed();
-  // 등록한 사람 · 담당에게 (바꾼 사람 빼고)
-  const who = [...(await audienceOf(d)), d.createdById].filter((x) => x && x !== user.id);
-  if (who.length) toUsers(who, 'document:status', brief(d, user, { status }));
-  return getDoc(user, id);
+  return moveStatus(user, d, status, steps);
+}
+
+// 철회: 수신은 어느 단계에서든 (보낸 곳이 철회를 알려 옴), 발신은 발송한 뒤에만 (보내기 전이면 고치거나 지우면 됨). 사유 필수
+export async function withdrawDoc(user, id, rawReason) {
+  const d = await rowOf(id);
+  if (!canEditOf(user, d)) throw forbidden('등록한 사람 · 담당자 · 담당 부서 · 관리자만 철회할 수 있어요.');
+  if (d.status === WITHDRAWN) throw badRequest('이미 철회한 공문이에요.');
+  if (d.dir === 'out' && d.status !== '발송완료') throw badRequest('보내기 전 공문은 철회 대신 고치거나 지우면 돼요.');
+  const reason = cleanReason(rawReason, '철회');
+  const steps = [event(id, user, `${d.dir === 'in' ? '보낸 곳 철회' : '철회'} · ${reason}`), ...(await reopenOriginal(d, user, '철회'))];
+  return moveStatus(user, d, WITHDRAWN, steps);
 }
 
 export async function deleteDoc(user, id) {

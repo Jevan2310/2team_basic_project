@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { toId } from '../../lib/validate.js';
 import { notFound } from './documents.rules.js';
-import { listDocs, listOrgs, getDoc, createDoc, updateDoc, setStatus, deleteDoc, addNote, deleteNote, dueList } from './documents.service.js';
+import { listDocs, listOrgs, getDoc, createDoc, updateDoc, setStatus, withdrawDoc, deleteDoc, addNote, deleteNote, dueList } from './documents.service.js';
 import { parseDocText } from './documents.parse.js';
 
 // /api/documents — 공문 대장 (실제 저장). 실제 처리는 documents.service.js · 첨부 읽기는 documents.parse.js
@@ -14,7 +14,8 @@ import { parseDocText } from './documents.parse.js';
 //   GET    /:id                → { doc }    (+ files, notes, replies, original)
 //   POST   /                   → 201 { doc }  { dir: 'in'|'out', title, org, orgRef, docDate, body, department, assigneeId, dueDate, replyTo, cc, signer, fileIds }
 //   PATCH  /:id                → { doc }    (전체를 다시, dir 은 못 바꿈)
-//   PUT    /:id/status         → { doc }    { status }
+//   PUT    /:id/status         → { doc }    { status, reason } — 발송 취소(발송완료 → 작성중)는 reason 필수, 철회한 공문을 단계로 되돌리면 철회 취소
+//   POST   /:id/withdraw       → { doc }    { reason } — 철회 (수신: 보낸 곳이 철회 / 발신: 발송한 공문을 거둬들임)
 //   DELETE /:id                → { ok }
 //   POST   /:id/notes          → { doc }    { body } 검토 의견
 //   DELETE /notes/:noteId      → { doc }
@@ -44,7 +45,11 @@ router.post('/', async (c) => {
   return c.json({ doc: await createDoc(me(c), input.dir, input) }, 201);
 });
 router.patch('/:id', async (c) => c.json({ doc: await updateDoc(me(c), idOf(c), await body(c)) }));
-router.put('/:id/status', async (c) => c.json({ doc: await setStatus(me(c), idOf(c), (await body(c)).status) }));
+router.put('/:id/status', async (c) => {
+  const b = await body(c);
+  return c.json({ doc: await setStatus(me(c), idOf(c), b.status, b.reason) });
+});
+router.post('/:id/withdraw', async (c) => c.json({ doc: await withdrawDoc(me(c), idOf(c), (await body(c)).reason) }));
 router.delete('/:id', async (c) => {
   await deleteDoc(me(c), idOf(c));
   return c.json({ ok: true });

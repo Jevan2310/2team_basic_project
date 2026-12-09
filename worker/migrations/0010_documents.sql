@@ -4,6 +4,7 @@
 --                          org: 상대 기관 (수신 = 보낸 곳, 발신 = 받는 곳), org_ref: 상대 쪽 문서번호 (수신 공문의 원래 번호)
 --                          doc_date: 공문 일자 (수신 = 받은 날, 발신 = 시행일)
 --                          status: 수신 '접수' → '검토중' → '처리완료' / 발신 '작성중' → '발송완료'
+--                                  '철회' = 단계 밖의 끝 상태 (수신: 보낸 곳이 철회 / 발신: 발송한 공문을 거둬들임, 사유는 기록에)
 --                          department · assignee_id: 담당 부서 · 담당자 (배정하면 알림), due_date: 회신 기한 (수신)
 --                          reply_to: 이 발신 공문이 회신하는 수신 공문 → 원문 · 회신이 한 묶음으로 보임
 --                          cc · signer: 발신 공문의 참조 · 발신 명의 (공문 서식 PDF 에 들어감)
@@ -23,7 +24,7 @@ CREATE TABLE official_docs (
   org_ref      TEXT NOT NULL DEFAULT '',
   doc_date     TEXT NOT NULL,
   body         TEXT NOT NULL DEFAULT '',
-  status       TEXT NOT NULL CHECK (status IN ('접수', '검토중', '처리완료', '작성중', '발송완료')),
+  status       TEXT NOT NULL CHECK (status IN ('접수', '검토중', '처리완료', '작성중', '발송완료', '철회')),
   department   TEXT NULL REFERENCES departments(name) ON UPDATE CASCADE ON DELETE SET NULL,
   assignee_id  INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
   due_date     TEXT NULL,

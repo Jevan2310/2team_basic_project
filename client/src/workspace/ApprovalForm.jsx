@@ -4,6 +4,8 @@ import { useAuth } from '../auth/useAuth.js';
 import { FORM_CATEGORIES, FORMS, VACATION_TYPES, PAY_METHODS, formsOf, emptyForm, checkForm, autoTitle, purchaseTotal, vacationDays, won, sampleDoc } from './approval.js';
 import { usePeople, myLeader, personText } from './approvalApi.js';
 import { PdfPreview } from './PdfPreview.jsx';
+import DatePicker from '../components/common/DatePicker.jsx';
+import './approval.css';
 import { useDemo } from './demoData.js';
 
 // 연차 띠: 휴가 신청 문서를 보거나 휴가 신청서를 쓸 때만 보여 준다 (연차 수는 아직 시연 값)
@@ -110,18 +112,25 @@ export default function ApprovalForm({ doc, rooms, onSave, onClose, onSampleSave
     );
   }
 
+  const setDate = (key) => (d) => setValues((prev) => ({ ...prev, [key]: d }));
   return (
-    <Dialog title={doc ? (doc.status === '임시' ? '임시 문서 편집' : `${doc.status}된 문서 고치기`) : '기안 작성'} onClose={onClose} wide>
-      <form className="dialog-form composer" onSubmit={(e) => { e.preventDefault(); save(true); }}>
-        <div className="composer-row">
-          <label>
-            카테고리
+    <Dialog title={doc ? (doc.status === '임시' ? '임시 문서 편집' : `${doc.status}된 문서 고치기`) : '기안 작성'} onClose={onClose} wide className="ap-dialog">
+      <form
+        className="ap-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save(true);
+        }}
+      >
+        <div className="ap-row ap-row-form">
+          <Field label="카테고리">
             <select value={def.category} onChange={(e) => changeForm(formsOf(e.target.value)[0])} disabled={Boolean(doc)}>
-              {FORM_CATEGORIES.map((name) => <option key={name}>{name}</option>)}
+              {FORM_CATEGORIES.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
             </select>
-          </label>
-          <label>
-            양식
+          </Field>
+          <Field label="양식">
             <select value={form} onChange={(e) => changeForm(e.target.value)} disabled={Boolean(doc)}>
               {formsOf(def.category).map((k) => (
                 <option key={k} value={k}>
@@ -129,27 +138,25 @@ export default function ApprovalForm({ doc, rooms, onSave, onClose, onSampleSave
                 </option>
               ))}
             </select>
-          </label>
-          <div className="ap-sample-btn">
-            <button type="button" onClick={() => setShowSample(true)}>양식 출력 예시</button>
-          </div>
+          </Field>
+          <button type="button" className="ap-btn ghost small ap-sample-link" onClick={() => setShowSample(true)}>
+            출력 모양 보기
+          </button>
         </div>
-        <label>
-          제목 <small>(비우면 자동)</small>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={40} placeholder={autoTitle(form, values)} />
-        </label>
+        <Field label="제목" hint="비우면 자동">
+          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} placeholder={autoTitle(form, values)} />
+        </Field>
         {def.note && <p className="ap-form-note">{def.note}</p>}
 
         {def.fields?.map(({ key, label, type, maxLength, multiline, optional, min }) => (
-          <label key={key}>
-            {label}
-            {type === 'number' && ' (원)'}
-            {type === 'percent' && ' (%)'} {optional ? <small>(선택)</small> : <Req />}
+          <Field key={key} label={`${label}${type === 'number' ? ' (원)' : type === 'percent' ? ' (%)' : ''}`} req={!optional} hint={optional ? '선택' : ''}>
             {multiline ? (
               <textarea value={values[key] ?? ''} onChange={set(key)} maxLength={maxLength} rows={2} />
+            ) : type === 'date' ? (
+              <DatePicker value={values[key] ?? ''} onChange={setDate(key)} allowEmpty={Boolean(optional)} ariaLabel={label} />
             ) : (
               <input
-                type={type === 'percent' ? 'number' : type ?? 'text'}
+                type={type === 'percent' ? 'number' : (type ?? 'text')}
                 value={values[key] ?? ''}
                 onChange={set(key)}
                 maxLength={maxLength}
@@ -158,124 +165,118 @@ export default function ApprovalForm({ doc, rooms, onSave, onClose, onSampleSave
                 step={type === 'percent' ? 0.1 : type === 'number' ? 1 : undefined}
               />
             )}
-          </label>
+          </Field>
         ))}
 
         {form === 'vacation' && (
           <>
             <LeaveBand />
-            <label>
-              휴가 종류
+            <Field label="휴가 종류">
               <select value={values.type} onChange={set('type')}>
                 {VACATION_TYPES.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
               </select>
-            </label>
-            <div className="composer-row">
-              <label>
-                시작 <Req />
-                <input type="date" value={values.from} onChange={set('from')} />
-              </label>
-              <label>
-                끝 <Req />
-                <input type="date" value={values.to} onChange={set('to')} />
-              </label>
+            </Field>
+            <div className="ap-row">
+              <Field label="시작" req>
+                <DatePicker value={values.from} onChange={(d) => setValues((prev) => ({ ...prev, from: d, to: !prev.to || prev.to < d || String(prev.type).includes('반차') ? d : prev.to }))} ariaLabel="휴가 시작" />
+              </Field>
+              <Field label="끝" req hint={values.from && values.to && values.to >= values.from ? `${vacationDays(values)}일 사용` : ''}>
+                <DatePicker value={values.to} onChange={setDate('to')} min={values.from} ariaLabel="휴가 끝" disabled={String(values.type).includes('반차')} />
+              </Field>
             </div>
-            {values.from && values.to && values.to >= values.from && <p className="muted composer-hint">{vacationDays(values)}일 사용</p>}
-            <label>
-              사유 <small>(선택)</small>
+            <Field label="사유" hint="선택">
               <input value={values.reason} onChange={set('reason')} maxLength={60} placeholder="개인 사유" />
-            </label>
-            <label>
-              업무 대행 <small>(선택)</small>
+            </Field>
+            <Field label="업무 대행" hint="선택">
               <input value={values.proxy} onChange={set('proxy')} maxLength={20} />
-            </label>
+            </Field>
           </>
         )}
 
         {form === 'purchase' && (
           <>
-            <label>
-              품목 <Req />
+            <Field label="품목" req>
               <input value={values.item} onChange={set('item')} maxLength={40} placeholder="예) 27인치 모니터" />
-            </label>
-            <div className="composer-row">
-              <label>
-                수량 <Req />
+            </Field>
+            <div className="ap-row three">
+              <Field label="수량" req>
                 <input type="number" min="1" step="1" value={values.qty} onChange={set('qty')} />
-              </label>
-              <label>
-                단가 (원) <Req />
+              </Field>
+              <Field label="단가 (원)" req>
                 <input type="number" min="0" step="100" value={values.unitPrice} onChange={set('unitPrice')} />
-              </label>
-              <label>
-                총액
+              </Field>
+              <Field label="총액">
                 <output className="ap-total">{won(purchaseTotal(values))}</output>
-              </label>
+              </Field>
             </div>
-            <label>
-              구매 사유 <Req />
+            <Field label="구매 사유" req>
               <input value={values.reason} onChange={set('reason')} maxLength={80} />
-            </label>
-            <label>
-              구매처 <small>(선택)</small>
+            </Field>
+            <Field label="구매처" hint="선택">
               <input value={values.vendor} onChange={set('vendor')} maxLength={30} />
-            </label>
+            </Field>
           </>
         )}
 
         {form === 'expense' && (
           <>
-            <label>
-              지출 내용 <Req />
+            <Field label="지출 내용" req>
               <input value={values.purpose} onChange={set('purpose')} maxLength={40} placeholder="예) 팀 회식" />
-            </label>
-            <div className="composer-row">
-              <label>
-                금액 (원) <Req />
+            </Field>
+            <div className="ap-row three">
+              <Field label="금액 (원)" req>
                 <input type="number" min="0" step="100" value={values.amount} onChange={set('amount')} />
-              </label>
-              <label>
-                사용일 <Req />
-                <input type="date" value={values.spentOn} onChange={set('spentOn')} />
-              </label>
-              <label>
-                결제 수단
+              </Field>
+              <Field label="사용일" req>
+                <DatePicker value={values.spentOn} onChange={setDate('spentOn')} ariaLabel="사용일" />
+              </Field>
+              <Field label="결제 수단">
                 <select value={values.method} onChange={set('method')}>
                   {PAY_METHODS.map((m) => (
                     <option key={m}>{m}</option>
                   ))}
                 </select>
-              </label>
+              </Field>
             </div>
-            <label>
-              상세 <small>(선택)</small>
+            <Field label="상세" hint="선택">
               <textarea value={values.detail} onChange={set('detail')} rows={2} maxLength={150} />
-            </label>
+            </Field>
           </>
         )}
 
-        <fieldset className="ap-line-edit">
-          <legend>
+        <div className="ap-field">
+          <span className="ap-field-l">
             결재선 <Req />
-          </legend>
-          <ol>
-            <li className="muted">
-              <span className="ap-step">기안</span> {personText(user)}
+            <small>위에서부터 차례로 결재해요</small>
+          </span>
+          <ol className="ap-linelist">
+            <li className="me">
+              <span className="ap-step">기안</span>
+              <span className="ap-line-who">{personText(user)}</span>
             </li>
             {line.map((id, i) => (
               <li key={id}>
-                <span className="ap-step">{i + 1}차</span> {labelOf(id)}
-                {!picked && leader?.id === id && <small className="muted"> 내 팀장 (자동)</small>}
+                <span className="ap-step">{i + 1}차</span>
+                <span className="ap-line-who">
+                  {labelOf(id)}
+                  {!picked && leader?.id === id && <small> · 내 팀장 (자동)</small>}
+                </span>
                 <span className="ap-line-btns">
-                  <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`${nameOf(id)} 앞으로`}>↑</button>
-                  <button type="button" onClick={() => move(i, 1)} disabled={i === line.length - 1} aria-label={`${nameOf(id)} 뒤로`}>↓</button>
-                  <button type="button" onClick={() => setLine((prev) => prev.filter((n) => n !== id))} aria-label={`${nameOf(id)} 빼기`}>×</button>
+                  <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`${nameOf(id)} 앞으로`}>
+                    ↑
+                  </button>
+                  <button type="button" onClick={() => move(i, 1)} disabled={i === line.length - 1} aria-label={`${nameOf(id)} 뒤로`}>
+                    ↓
+                  </button>
+                  <button type="button" onClick={() => setLine((prev) => prev.filter((n) => n !== id))} aria-label={`${nameOf(id)} 빼기`}>
+                    ×
+                  </button>
                 </span>
               </li>
             ))}
-            {line.length === 0 && <li className="muted">결재자를 골라 주세요{leader ? '' : ' (내 팀장이 없어 자동으로 채우지 못했어요)'}</li>}
+            {line.length === 0 && <li className="empty">결재자를 골라 주세요{leader ? '' : ' (내 팀장이 없어 자동으로 채우지 못했어요)'}</li>}
           </ol>
           {candidates.length > 0 && (
             <div className="ap-line-add">
@@ -287,14 +288,15 @@ export default function ApprovalForm({ doc, rooms, onSave, onClose, onSampleSave
                   </option>
                 ))}
               </select>
-              <button type="button" onClick={add} disabled={!pick}>추가</button>
+              <button type="button" className="ap-btn small" onClick={add} disabled={!pick}>
+                추가
+              </button>
             </div>
           )}
-        </fieldset>
+        </div>
 
         {rooms && (
-          <label>
-            상신하면서 채팅방에 결재 요청 카드 보내기
+          <Field label="상신하면서 채팅방에 결재 요청 카드 보내기" hint="선택">
             <select value={roomId} onChange={(e) => setRoomId(e.target.value)}>
               <option value="">보내지 않음</option>
               {rooms.map((r) => (
@@ -303,17 +305,37 @@ export default function ApprovalForm({ doc, rooms, onSave, onClose, onSampleSave
                 </option>
               ))}
             </select>
-          </label>
+          </Field>
         )}
 
         {error && <p className="form-error">{error}</p>}
-        <div className="dialog-buttons">
-          <button type="button" onClick={onClose}>취소</button>
-          <button type="button" onClick={() => save(false)} disabled={busy}>임시저장</button>
-          <button type="submit" className="primary" disabled={busy}>상신</button>
+        <div className="ap-footer">
+          <button type="button" className="ap-btn ghost" onClick={onClose}>
+            취소
+          </button>
+          <button type="button" className="ap-btn" onClick={() => save(false)} disabled={busy}>
+            임시저장
+          </button>
+          <button type="submit" className="ap-btn primary" disabled={busy}>
+            상신
+          </button>
         </div>
       </form>
     </Dialog>
+  );
+}
+
+// 항목 한 줄: 이름 · 필수(*) · 보조 글이 한 줄에, 아래에 입력칸
+function Field({ label, req = false, hint = '', children }) {
+  return (
+    <label className="ap-field">
+      <span className="ap-field-l">
+        {label}
+        {req && <Req />}
+        {hint && <small>{hint}</small>}
+      </span>
+      {children}
+    </label>
   );
 }
 

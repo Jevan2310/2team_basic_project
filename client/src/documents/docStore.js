@@ -14,6 +14,9 @@ export const DOC_LIMITS = { title: 100, org: 60, orgRef: 40, body: 5000, cc: 100
 export const DIR_LABEL = { in: '수신', out: '발신' };
 export const STATUSES = { in: ['접수', '검토중', '처리완료'], out: ['작성중', '발송완료'] };
 export const DONE = { in: '처리완료', out: '발송완료' };
+// 철회: 단계 밖의 끝 상태 (수신: 보낸 곳이 철회 / 발신: 발송한 공문을 거둬들임). 사유는 기록에 남음
+export const WITHDRAWN = '철회';
+export const isClosed = (d) => d.status === DONE[d.dir] || d.status === WITHDRAWN;
 
 let version = 0;
 const listeners = new Set();
@@ -77,7 +80,8 @@ export const docApi = {
   get: (tk, id) => api(`/documents/${id}`, { token: tk }).then((d) => d.doc),
   create: (tk, input) => api('/documents', { token: tk, method: 'POST', body: input }).then((d) => d.doc),
   update: (tk, id, input) => api(`/documents/${id}`, { token: tk, method: 'PATCH', body: input }).then((d) => d.doc),
-  status: (tk, id, status) => api(`/documents/${id}/status`, { token: tk, method: 'PUT', body: { status } }).then((d) => d.doc),
+  status: (tk, id, status, reason = '') => api(`/documents/${id}/status`, { token: tk, method: 'PUT', body: { status, reason } }).then((d) => d.doc), // 발송 취소는 reason 필수
+  withdraw: (tk, id, reason) => api(`/documents/${id}/withdraw`, { token: tk, method: 'POST', body: { reason } }).then((d) => d.doc),
   remove: (tk, id) => api(`/documents/${id}`, { token: tk, method: 'DELETE' }),
   note: (tk, id, body) => api(`/documents/${id}/notes`, { token: tk, method: 'POST', body: { body } }).then((d) => d.doc),
   removeNote: (tk, noteId) => api(`/documents/notes/${noteId}`, { token: tk, method: 'DELETE' }).then((d) => d.doc),
@@ -112,7 +116,7 @@ export function docCard(d, me) {
       [DOC_FIELD, String(d.id)],
       ['문서', `${d.docNo} · ${d.status}`],
       [d.dir === 'in' ? '보낸 곳' : '받는 곳', d.org],
-      ...(d.dueDate && d.status !== DONE[d.dir] ? [['회신 기한', `${md(d.dueDate)}${d.dueIn !== null ? ` (${dueLeft(d)})` : ''}`]] : []),
+      ...(d.dueDate && !isClosed(d) ? [['회신 기한', `${md(d.dueDate)}${d.dueIn !== null ? ` (${dueLeft(d)})` : ''}`]] : []),
       ...(d.assignee ? [['담당', d.assignee.nickname]] : d.department ? [['담당', d.department]] : []),
     ],
     note: `${me.nickname}님이 공유`,

@@ -6,7 +6,7 @@ import { cleanName } from '../chat/roomTitle.js';
 import Dialog from '../components/common/Dialog.jsx';
 import FileCard from '../components/messages/FileCard.jsx';
 import Markdown from '../components/common/Markdown.jsx';
-import { docApi, docCard, dueLeft, dueTone, dotDate, md, STATUSES, DONE, DIR_LABEL, DOC_LIMITS } from './docStore.js';
+import { docApi, docCard, dueLeft, dueTone, dotDate, md, STATUSES, DONE, WITHDRAWN, DIR_LABEL, DOC_LIMITS } from './docStore.js';
 import { renderDocPages, downloadDocPdf } from './docPdf.js';
 
 // 공문 자세히 (공문 화면 오른쪽)
@@ -36,6 +36,31 @@ export default function DocumentDetail({ doc, chatRooms, onOpen, onEdit, onReply
   const steps = STATUSES[doc.dir];
   const at = steps.indexOf(doc.status);
   const sent = doc.dir === 'out' && doc.status === '발송완료';
+  const withdrawn = doc.status === WITHDRAWN;
+  const withdrawNote = withdrawn ? doc.notes.findLast((n) => n.kind === 'event' && /^(보낸 곳 )?철회 · /.test(n.body)) : null;
+  // 사유 받기: 'cancel' 발송 취소 (발송완료 → 작성중) · 'withdraw' 철회
+  const [ask, setAsk] = useState('');
+  const [reason, setReason] = useState('');
+  const closeAsk = () => {
+    setAsk('');
+    setReason('');
+  };
+  const pickStep = (s) => {
+    if (sent && s !== '발송완료') return setAsk('cancel'); // 발송 취소는 사유를 받고
+    run('status', () => docApi.status(token, doc.id, s), withdrawn ? `철회를 취소하고 ${s}(으)로 되돌렸어요.` : s === '발송완료' && doc.replyTo ? '발송했어요. 원문 공문도 처리완료로 바꿨어요.' : `${s}(으)로 바꿨어요.`);
+  };
+  const submitAsk = () => {
+    const why = reason.trim();
+    if (!why) return toast(ask === 'cancel' ? '발송 취소 사유를 적어 주세요.' : '철회 사유를 적어 주세요.');
+    run(
+      'status',
+      async () => {
+        await (ask === 'cancel' ? docApi.status(token, doc.id, '작성중', why) : docApi.withdraw(token, doc.id, why));
+        closeAsk();
+      },
+      ask === 'cancel' ? '발송을 취소했어요. 고쳐서 다시 발송할 수 있어요.' : `${doc.docNo} 을 철회했어요.`,
+    );
+  };
   const comments = doc.notes.filter((n) => n.kind === 'comment').length;
 
   const openPdf = () =>
@@ -62,10 +87,10 @@ export default function DocumentDetail({ doc, chatRooms, onOpen, onEdit, onReply
         )}
         <span className={`dc-dir ${doc.dir}`}>{DIR_LABEL[doc.dir]}</span>
         <span className="dc-no">{doc.docNo}</span>
-        <ol className="dc-steps" aria-label="처리 상태">
+        <ol className={`dc-steps ${withdrawn ? 'withdrawn' : ''}`} aria-label="처리 상태">
           {steps.map((s, i) => (
             <li key={s} className={`${i < at ? 'past' : ''} ${i === at ? 'now' : ''}`}>
-              <button type="button" disabled={!doc.canEdit || i === at || Boolean(busy)} onClick={() => run('status', () => docApi.status(token, doc.id, s), s === '발송완료' && doc.replyTo ? '발송했어요. 원문 공문도 처리완료로 바꿨어요.' : `${s}(으)로 바꿨어요.`)} title={doc.canEdit ? `${s}(으)로 바꾸기` : ''}>
+              <button type="button" disabled={!doc.canEdit || i === at || Boolean(busy)} onClick={() => pickStep(s)} title={!doc.canEdit ? '' : withdrawn ? `철회 취소하고 ${s}(으)로` : sent && s !== '발송완료' ? '발송 취소 (사유 필요)' : `${s}(으)로 바꾸기`}>
                 {s}
               </button>
             </li>
@@ -73,6 +98,15 @@ export default function DocumentDetail({ doc, chatRooms, onOpen, onEdit, onReply
         </ol>
       </div>
       <h2 className="dc-title">{doc.title}</h2>
+      {withdrawn && (
+        <p className="dc-withdrawn">
+          <strong>{doc.dir === 'in' ? '보낸 곳이 철회한 공문' : '철회한 공문'}</strong>
+          <span>
+            {withdrawNote ? withdrawNote.body.replace(/^(보낸 곳 )?철회 · /, '') : ''}
+            {withdrawNote && <small className="muted"> · {withdrawNote.user?.nickname ?? ''} {md(withdrawNote.createdAt.slice(0, 10))}</small>}
+          </span>
+        </p>
+      )}
 
       <dl className="dc-facts">
         <dt>{doc.dir === 'in' ? '보낸 곳' : '받는 곳'}</dt>
@@ -142,8 +176,47 @@ export default function DocumentDetail({ doc, chatRooms, onOpen, onEdit, onReply
         </ul>
       )}
 
+      {ask && (
+        <form
+          className="dc-reason"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitAsk();
+          }}
+        >
+          <label>
+            {ask === 'cancel' ? '발송 취소 사유' : doc.dir === 'in' ? '철회 사유 (보낸 곳이 알려 온 내용)' : '철회 사유'}
+            <small>{ask === 'cancel' ? '작성중으로 돌아가 고쳐서 다시 발송할 수 있어요. 사유는 기록에 남아요.' : doc.dir === 'in' ? '대장에 "철회"로 남고 회신 기한 알림이 멈춰요.' : '대장에 "철회"로 남아요. 상대 기관에는 따로 알려 주세요.'}</small>
+            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} autoFocus placeholder={ask === 'cancel' ? '예: 붙임 파일 빠짐' : doc.dir === 'in' ? '예: 보낸 곳에서 일정 변경으로 철회 통보' : '예: 행사 취소로 요청 철회'} />
+          </label>
+          <div className="dc-reason-btns">
+            <button type="button" className="dc-btn ghost small" onClick={closeAsk}>
+              그만두기
+            </button>
+            <button type="submit" className="dc-btn danger small" disabled={Boolean(busy)}>
+              {ask === 'cancel' ? '발송 취소' : '철회'}
+            </button>
+          </div>
+        </form>
+      )}
+
       <div className="dc-actions">
-        {doc.canEdit && !sent && (
+        {doc.canEdit && sent && !ask && (
+          <>
+            <button type="button" className="dc-btn" onClick={() => setAsk('cancel')} title="작성중으로 되돌려 고쳐서 다시 발송">
+              발송 취소
+            </button>
+            <button type="button" className="dc-btn ghost danger-text" onClick={() => setAsk('withdraw')} title="보낸 공문을 거둬들임 (대장에 철회로 남음)">
+              철회
+            </button>
+          </>
+        )}
+        {doc.canEdit && doc.dir === 'in' && !withdrawn && !ask && (
+          <button type="button" className="dc-btn ghost danger-text" onClick={() => setAsk('withdraw')} title="보낸 곳이 공문을 철회한다고 알려 왔을 때">
+            철회됨으로
+          </button>
+        )}
+        {doc.canEdit && !sent && !withdrawn && (
           <button type="button" className="dc-btn" onClick={() => onEdit(doc)}>
             고치기
           </button>

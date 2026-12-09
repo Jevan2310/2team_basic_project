@@ -8,6 +8,10 @@ export const DIR_LABEL = { in: '수신', out: '발신' };
 export const STATUSES = { in: ['접수', '검토중', '처리완료'], out: ['작성중', '발송완료'] };
 export const FIRST_STATUS = { in: '접수', out: '작성중' };
 export const DONE_STATUS = { in: '처리완료', out: '발송완료' };
+// 철회: 단계 밖의 끝 상태. 수신 = 보낸 곳이 철회를 알려 옴, 발신 = 보낸 공문을 우리가 거둬들임 (사유 필수, 대장에는 남음)
+export const WITHDRAWN = '철회';
+export const ALL_STATUSES = [...STATUSES.in, ...STATUSES.out, WITHDRAWN];
+export const CLOSED_SQL = `('처리완료', '발송완료', '철회')`; // 처리가 끝난 상태 (기한 · 할 일 · "처리 중" 수에서 빠짐)
 
 export const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
 export const forbidden = (message) => Object.assign(new Error(message), { status: 403 });
@@ -58,3 +62,4 @@ export function checkStatus(dir, status) {
 }
 
 export const cleanNote = (v) => text(v, LIMITS.note, '의견', { required: true, multiline: true });
+export const cleanReason = (v, label) => text(v, 300, `${label} 사유`, { required: true });

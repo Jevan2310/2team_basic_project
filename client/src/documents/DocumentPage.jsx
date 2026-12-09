@@ -6,7 +6,7 @@ import { useDocList, useDoc, dueLabel, dueTone, md, DIR_LABEL, DONE } from './do
 import DocumentEditor from './DocumentEditor.jsx';
 import DocumentDetail from './DocumentDetail.jsx';
 import DocumentGuide from './DocumentGuide.jsx';
-import Pager from './Pager.jsx';
+import Pager from '../components/common/Pager.jsx';
 import { OrgFilter, StatusFilter, DateFilter, FilterChips } from './DocFilters.jsx';
 import './documents.css';
 

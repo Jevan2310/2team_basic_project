@@ -51,6 +51,8 @@ body .tt-page.dc-page button.dc-row.on { background: var(--primary-soft); }
 .dc-status.s-검토중::before, .dc-status.s-작성중::before { background: #f59e0b; }
 .dc-status.s-처리완료, .dc-status.s-발송완료 { color: var(--muted); }
 .dc-status.s-처리완료::before, .dc-status.s-발송완료::before { background: var(--primary); }
+.dc-status.s-철회 { color: var(--text-3); }
+.dc-status.s-철회::before { background: transparent; box-shadow: inset 0 0 0 1.5px #94a3b8; }
 .dc-due { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 /* 시계 아이콘 (글자색 따라감) — "12/21까지"가 공문 날짜와 헷갈리지 않게 */
 .dc-due::before { content: ''; flex: none; width: 13px; height: 13px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E") center / contain no-repeat; }
@@ -197,20 +199,6 @@ body .tt-page.dc-page button.dc-row.on { background: var(--primary-soft); }
   .dc-list ul li + li { border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 }
 
-/* 페이지 넘기기 (Pager) */
-.dc-pager { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 10px 8px 12px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
-body .tt-page.dc-page .dc-pager button { display: grid; place-items: center; padding: 0; border: none; background: none; color: var(--muted); cursor: pointer; }
-body .tt-page.dc-page .dc-pager button.dc-pg-arrow { width: 32px; height: 32px; border-radius: 50%; }
-body .tt-page.dc-page .dc-pager button.dc-pg-arrow:hover:not(:disabled) { background: #f1f3f5; color: var(--text); }
-body .tt-page.dc-page .dc-pager button.dc-pg-arrow:disabled { opacity: 0.3; cursor: default; }
-body .tt-page.dc-page .dc-pager button.dc-pg-num { min-width: 32px; height: 32px; padding: 0 6px; border-radius: 10px; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
-body .tt-page.dc-page .dc-pager button.dc-pg-num:hover { background: #f1f3f5; color: var(--text); }
-body .tt-page.dc-page .dc-pager button.dc-pg-num.on { background: var(--primary); color: #fff; }
-.dc-pg-gap { width: 20px; text-align: center; color: var(--text-3); }
-.dc-pg-dots { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; }
-body .tt-page.dc-page .dc-pg-dots button { width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); transition: width 0.2s, background-color 0.2s; }
-body .tt-page.dc-page .dc-pg-dots button.on { width: 18px; border-radius: 999px; background: var(--primary); }
-.dc-pg-count { padding: 0 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* 옆 목록 (공문을 열었을 때): 7칸 높이로 고정 — 공문이 적거나 없어도 카드 길이 그대로, 제목은 한 줄 */
 .dc-page.has-sel .dc-list ul { height: calc(7 * 84px + 8px); overflow-y: auto; }
@@ -278,3 +266,15 @@ body .tt-page.dc-page button.dcf-chip:hover { border-color: var(--primary); }
 body .tt-page.dc-page .dc-thead button.dc-th { white-space: nowrap; }
 body .tt-page.dc-page .dc-thead button.dc-th:focus { outline: none; }
 body .tt-page.dc-page .dc-thead button.dc-th:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent); }
+
+/* 철회 · 발송 취소 (사유 입력) */
+.dc-withdrawn { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 10px 14px; border-radius: 12px; background: #f1f5f9; font-size: 13.5px; color: var(--text-2); }
+.dc-withdrawn strong { flex: none; color: var(--text); }
+.dc-withdrawn span { min-width: 0; overflow-wrap: anywhere; }
+.dc-reason { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; }
+.dc-reason label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
+.dc-reason label small { font-weight: 400; color: var(--muted); }
+.dc-reason input { height: 38px; padding: 0 11px; border: 1px solid var(--border); border-radius: 10px; font: inherit; font-size: 14px; font-weight: 400; }
+.dc-reason input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent); }
+.dc-reason-btns { display: flex; justify-content: flex-end; gap: 6px; }
+body .tt-page.dc-page .dc-steps.withdrawn li button { color: var(--text-3); }
