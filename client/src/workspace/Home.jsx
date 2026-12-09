@@ -3,14 +3,16 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { roomTitle } from '../chat/roomTitle.js';
 import { useUnread } from '../notifications/useUnread.js';
-import { useDemo, todayKey, dateLabel, MEETING_ROOMS } from './demoData.js';
+import { useDemo, todayKey, dateLabel } from './demoData.js';
+import { useMyMeetings } from '../meetings/meetingStore.js';
+import { useReportOverview, deadlineText, todayStr } from '../reports/reportStore.js';
+import { useDocList, dueLabel } from '../documents/docStore.js';
 import { useGoogleEvents } from '../google/googleCalendar.js';
 import { useMyEvents } from '../calendar/useCalendar.js';
 import { FORMS } from './approval.js';
 import { useApprovalList } from './approvalApi.js';
 import { useNotices } from '../notices/noticeStore.js';
 
-const hh = (h) => `${String(h).padStart(2, '0')}:00`;
 const pad = (n) => String(n).padStart(2, '0');
 const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
@@ -37,7 +39,7 @@ function useNow() {
 }
 
 // 메인 첫 화면 "오늘" (A안 · 2026-12-08 결정): 맨 위 "지금 할 일" → 얇은 숫자 줄 → 오늘 일정 | 대화 · 결재 · 공지
-// 안 읽은 대화 · 공지 · 캘린더 · 결재는 실제, 회의실은 업무 메뉴 시연 데이터
+// 안 읽은 대화 · 공지 · 캘린더 · 결재 · 회의실 예약은 실제
 export default function Home({ rooms }) {
   const { user } = useAuth();
   const { counts } = useUnread();
@@ -47,6 +49,9 @@ export default function Home({ rooms }) {
   const t = todayKey();
   const google = useGoogleEvents(t, t); // 구글 캘린더를 연결했으면 오늘 내 구글 일정도 (실제)
   const mine = useMyEvents(t, t); // 캘린더에 저장한 내 일정 (실제)
+  const meetings = useMyMeetings(t, t); // 오늘 내 회의실 예약 · 초대받은 회의 (실제)
+  const report = useReportOverview('').data; // 이번 주 주간보고 (실제)
+  const myDocs = useDocList({ status: 'open', mine: 'assigned' }).data?.docs ?? []; // 내 담당 처리 중 공문 (실제)
 
   const unreadRooms = rooms.filter((r) => counts[r.id] > 0).sort((a, b) => counts[b.id] - counts[a.id]);
   const unreadTotal = unreadRooms.reduce((n, r) => n + counts[r.id], 0);
@@ -55,7 +60,7 @@ export default function Home({ rooms }) {
   const notices = noticeStore.notices.filter((n) => n.forMe && !n.read); // 확인 안 한 공지 (실제, 최근 100개 안)
   const noticeUnread = noticeStore.unread; // 숫자는 서버가 전체에서 센 값 (사이드바와 같음)
   const today = [
-    ...state.bookings.filter((b) => b.date === t).map((b) => ({ key: `b${b.id}`, time: hh(b.start), title: b.title, where: MEETING_ROOMS.find((r) => r.id === b.room).name, sub: `${MEETING_ROOMS.find((r) => r.id === b.room).name} · ${hh(b.start)}~${hh(b.end)}${b.mine ? ' · 내 예약' : ''}`, past: b.end <= now.getHours() })),
+    ...meetings.bookings.map((b) => ({ key: `r${b.id}`, time: b.start, title: b.title, where: b.room.name, sub: `${b.room.name} · ${b.start}~${b.end} · ${b.mine ? '내 예약' : `${b.owner.nickname} 초대`}`, past: b.end <= nowHm, to: `/w/meeting?id=${b.id}` })),
     ...state.events.filter((e) => (e.endDate ? e.date <= t && t <= e.endDate : e.date === t)).map((e) => ({ key: `e${e.id}`, time: e.time, title: e.title, where: '', sub: '' })),
     ...mine.events.map((e) => ({ key: `m${e.id}`, time: e.allDay ? '종일' : e.start, title: e.title, where: e.mine ? '내 일정' : `${e.owner.nickname} 공유`, sub: `${e.mine ? '내 일정' : `${e.owner.nickname} 공유`}${e.allDay ? '' : ` · ~${e.end}`}`, past: !e.allDay && e.end <= nowHm })),
     ...google.events.map((e) => ({ key: `g${e.id}`, time: e.time, title: e.title, where: e.location || 'Google', sub: `Google${e.end ? ` · ~${e.end}` : ''}${e.location ? ` · ${e.location}` : ''}`, past: !e.allDay && Boolean(e.end) && e.end <= nowHm })),
@@ -76,14 +81,24 @@ export default function Home({ rooms }) {
     const d = toMin(e.time) - nowMin;
     return d >= 0 && d <= SOON_MIN;
   });
-  // 순서: 공지(필독 먼저, 한 공지는 한 줄만) → 결재 → 곧 시작할 일정. 안 읽은 대화는 아래 "안 읽은 대화" 카드에서
+  // 순서: 공지(필독 먼저, 한 공지는 한 줄만) → 결재 → 주간보고 → 공문 → 곧 시작할 일정. 안 읽은 대화는 아래 "안 읽은 대화" 카드에서
   const noticeRows = [...notices].sort((a, b) => Number(b.must) - Number(a.must));
   const actions = [
     ...noticeRows.map((n) => ({ key: `n${n.id}`, kind: n.must ? 'notice must' : 'notice', label: n.must ? '필독' : '공지', title: n.title, who: n.scope === 'all' ? '전체 공지' : n.department, when: n.author?.nickname ?? '', to: `/w/notice?id=${n.id}` })),
     ...todo.map((a) => ({ key: `a${a.id}`, kind: 'approval', label: '결재', title: a.title, who: a.drafter, when: md(a.date), to: `/w/approval?doc=${a.id}` })),
+    // 주간보고: 목요일부터(또는 마감이 지났는데) 아직 안 냈으면 · 팀장·관리자는 확인할 보고가 있으면
+    ...(report && report.mine?.status !== 'submitted' && (now.getDay() >= 4 || now.getDay() === 0 || report.closed)
+      ? [{ key: 'report-mine', kind: 'report', label: '보고', title: '이번 주 주간보고 쓰기', who: report.mine ? '임시 저장' : '아직 안 씀', when: deadlineText(report.deadline, report.closed, todayStr()), to: '/w/report?write=1' }]
+      : []),
+    // 공문: 내 담당 중 회신 기한이 3일 안이거나 지난 것, 기한 없으면 아직 접수 상태인 것
+    ...myDocs
+      .filter((d) => (d.dueIn !== null && d.dueIn <= 3) || (d.dueIn === null && d.status === '접수'))
+      .sort((a, b) => (a.dueIn ?? 99) - (b.dueIn ?? 99))
+      .map((d) => ({ key: `doc${d.id}`, kind: 'document', label: '공문', title: d.title, who: d.org, when: dueLabel(d) || d.status, to: `/w/request?id=${d.id}` })),
+    ...(report?.team?.toCheck ? [{ key: 'report-check', kind: 'report', label: '보고', title: `확인할 주간보고 ${report.team.toCheck}건`, who: report.team.department, when: '', to: '/w/report' }] : []),
     ...soon.map((e) => {
       const d = toMin(e.time) - nowMin;
-      return { key: `s${e.key}`, kind: 'event', label: '일정', title: e.title, who: e.where, when: d === 0 ? '지금 시작' : `${d}분 뒤`, soon: true, to: '/w/calendar', go: e.time };
+      return { key: `s${e.key}`, kind: 'event', label: '일정', title: e.title, who: e.where, when: d === 0 ? '지금 시작' : `${d}분 뒤`, soon: true, to: e.to ?? '/w/calendar', go: e.time };
     }),
   ];
   const [showAll, setShowAll] = useState(false); // 5줄(TODO_MAX) 넘으면 "더 보기"로 나머지까지
@@ -240,7 +255,7 @@ export default function Home({ rooms }) {
             <Tag real /> 입력칸에 <strong>/</strong> → 휴가 신청 · 회의실 예약 · 주간보고 · 공지를 <strong>카드 메시지</strong>로 보내기
           </li>
           <li>
-            <Tag /> 업무 메뉴(회의실 · 주간보고 · 요청)는 예시 데이터 — 새로고침하면 처음으로 (공지 · 캘린더 · 결재는 실제)
+            <Tag /> 업무 메뉴(주간보고 · 요청)는 예시 데이터 — 새로고침하면 처음으로 (공지 · 캘린더 · 결재 · 회의실은 실제)
           </li>
           <li>
             <Tag real /> 왼쪽 아이콘 줄의 <strong>드라이브 · 편집기</strong>로 가면 폴더 관리·편집, 채팅은 오른쪽 아래 말풍선 버튼

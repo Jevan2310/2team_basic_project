@@ -16,6 +16,8 @@ import { useRoomMessages } from './useRoomMessages.js';
 import { DRAG_FILE, DRAG_FOLDER, dragKindOf } from '../lib/drag.js';
 import CardComposer from '../workspace/CardComposer.jsx';
 import NoticeEditor from '../notices/NoticeEditor.jsx';
+import BookingDialog from '../meetings/BookingDialog.jsx';
+import ReportDialog from '../reports/ReportDialog.jsx';
 import { SLASH_COMMANDS, buildCard } from '../workspace/cards.js';
 import { useDemo } from '../workspace/demoData.js';
 import { prepareCard } from '../workspace/approvalApi.js';
@@ -131,7 +133,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
   // 파일 공유 (11단계): 드라이브 파일을 카드 메시지로
   const [sharing, setSharing] = useState(null); // null 또는 { mode: 'pick' | 'upload', files }
 
-  // "/" 명령 (초안): 휴가·회의실·주간보고·공지 카드 만들기 창
+  // "/" 명령: 휴가·회의실·주간보고·공지 카드 만들기 창 (회의실·공지는 따로 만든 창)
   const demo = useDemo();
   const [composer, setComposer] = useState(null);
   const submitCard = async (input) => {
@@ -414,9 +416,11 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         }
         allowFiles={botActive}
       />
-      {/* /공지 는 실제 공지로 저장하고 이 방에 카드 (나머지 카드는 아직 시연) */}
+      {/* /공지 · /회의실 · /주간보고 는 실제로 저장하고 이 방에 카드, /휴가 는 결재 상신 + 카드 */}
       {composer === 'notice' && room && <NoticeEditor rooms={[{ id, name: roomTitle(room) }]} defaultRoomId={id} onClose={() => setComposer(null)} />}
-      {composer && composer !== 'notice' && <CardComposer kind={composer} onSubmit={submitCard} onClose={() => setComposer(null)} />}
+      {composer === 'meeting' && <BookingDialog chatRoomId={id} onClose={() => setComposer(null)} />}
+      {composer === 'report' && <ReportDialog chatRoomId={id} onClose={() => setComposer(null)} />}
+      {composer === 'vacation' && <CardComposer kind={composer} onSubmit={submitCard} onClose={() => setComposer(null)} />}
       {sharing && <ShareFileDialog initialMode={sharing.mode} initialFiles={sharing.files} onShare={shareFile} onClose={() => setSharing(null)} />}
       {readers && <ReadersDialog readers={readers} onClose={() => setReadersOf(null)} />}
       {inviting && (

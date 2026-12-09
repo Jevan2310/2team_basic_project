@@ -711,3 +711,18 @@ button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.tt-org-person):not
 .invite-person .person-text { display: flex; flex-direction: column; min-width: 0; }
 .invite-person input { width: 16px; height: 16px; accent-color: var(--primary); margin: 0; }
 .invite-picked { margin: 0; font-size: 13px; color: var(--text-2); }
+
+/* 목록 페이지 넘기기 (components/common/Pager.jsx — 공문 · 결재) */
+.dc-pager { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 10px 8px 12px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+body .tt-page .dc-pager button.dc-pg-arrow, body .tt-page .dc-pager button.dc-pg-num, body .tt-page .dc-pg-dots button.dc-pg-dot { display: grid; place-items: center; padding: 0; border: none; background: none; color: var(--muted); cursor: pointer; }
+body .tt-page .dc-pager button.dc-pg-arrow { width: 32px; height: 32px; border-radius: 50%; }
+body .tt-page .dc-pager button.dc-pg-arrow:hover:not(:disabled) { background: #f1f3f5; color: var(--text); }
+body .tt-page .dc-pager button.dc-pg-arrow:disabled { opacity: 0.3; cursor: default; }
+body .tt-page .dc-pager button.dc-pg-num { min-width: 32px; height: 32px; padding: 0 6px; border-radius: 10px; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+body .tt-page .dc-pager button.dc-pg-num:hover { background: #f1f3f5; color: var(--text); }
+body .tt-page .dc-pager button.dc-pg-num.on { background: var(--primary); color: #fff; }
+.dc-pg-gap { width: 20px; text-align: center; color: var(--text-3); }
+.dc-pg-dots { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; }
+body .tt-page .dc-pg-dots button.dc-pg-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); transition: width 0.2s, background-color 0.2s; }
+body .tt-page .dc-pg-dots button.dc-pg-dot.on { width: 18px; border-radius: 999px; background: var(--primary); }
+.dc-pg-count { padding: 0 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }

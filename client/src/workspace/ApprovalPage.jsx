@@ -2,14 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { emitAck } from '../lib/socket.js';
-import Dialog from '../components/common/Dialog.jsx';
-import Icon from '../components/common/Icon.jsx';
-import { PageHead } from './FeaturePages.jsx';
 import ApprovalForm from './ApprovalForm.jsx';
 import { useDemo } from './demoData.js';
 import PdfPreviewDialog from './PdfPreview.jsx';
 import { SignatureDialog, SignatureImage } from './Signature.jsx';
-import { BOXES, FORMS, boxOf, approvalCard, docFields, statusLabel, lineResults } from './approval.js';
+import { BOXES, FORMS, FORM_CATEGORIES, formsOf, boxOf, approvalCard, docFields, statusLabel, lineResults } from './approval.js';
+import { createPortal } from 'react-dom';
+import Icon from '../calendar/Icon.jsx';
+import { Glyph } from '../components/drive/DriveIcon.jsx';
+import Pager from '../components/common/Pager.jsx';
+import { usePopover } from '../components/common/usePopover.js';
+import { DateFilter, HeadButton } from '../documents/DocFilters.jsx';
+import ApprovalGuide from './ApprovalGuide.jsx';
+import './approval.css';
 import {
   useApprovalList, useApprovalCounts, useApprovalDoc, useMySignature,
   createDoc, updateDoc, removeDoc, submitDoc, withdrawDoc, approveDoc, delegateDoc, rejectDoc, saveSignature,
@@ -19,6 +24,8 @@ import {
 // 문서는 서버(D1)에 저장되고, 차례 · 권한 · 전결은 서버가 확인한다 (approvalApi.js).
 // 기안자와 결재선에 든 사람만 문서를 볼 수 있다. 채팅의 결재 카드·홈에서 /w/approval?doc=문서번호 로 들어오면 그 문서를 연다.
 // 열린 문서 = 주소의 ?doc= → 목록에서 누를 때마다 상세가 오른쪽에서 0.15초 밀려 들어오고, ✕ · Esc · 브라우저 뒤로로 닫는다.
+// 목록: 넓을 때 10개 ‹ 1 2 3 ›, 문서를 열면 옆 목록 7개 ‹ ● ○ ›. 검색(제목 · 기안자 · 문서번호) · 양식 · 기간으로 걸러내기 (서버에서)
+// 회수: 기안자는 진행 중이면 언제든 (결재가 시작됐으면 사유), 관리자는 남의 문서도 강제 회수 (사유) — 멈춘 결재 풀기
 // 좁은 화면(860px 이하)에서는 상세가 전체 화면으로 덮고 ← 로 목록에 돌아간다.
 // 개발 서버(npm run dev)에서만: 위쪽 "시연 계정"으로 테스트 계정을 바꿔 가며 기안 → 결재를 시연 (배포 화면에는 없음)
 const md = (key) => {
@@ -32,6 +39,10 @@ const DEMO_ACCOUNTS = [
   ['test2', '이테스트 · 디자인팀 사원'],
   ['test3', '박테스트 · 인사팀 사원'],
 ];
+
+const BOARD_PER_PAGE = 10; // 넓은 목록
+const SIDE_PER_PAGE = 7; // 문서를 연 옆 목록
+const STATUS_TONE = { 진행: 'progress', 승인: 'done', 반려: 'rejected', 회수: 'muted', 임시: 'muted' };
 
 export default function ApprovalPage({ rooms, toast }) {
   const { user, token, login } = useAuth();
@@ -47,13 +58,33 @@ export default function ApprovalPage({ rooms, toast }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [sigOpen, setSigOpen] = useState(false);
+  const [guide, setGuide] = useState(false);
   const [preview, setPreview] = useState(null); // 출력 미리보기할 문서
   const [seq, setSeq] = useState(0); // 누를 때마다 늘려서 같은 문서도 다시 밀려 들어오게
-  const [confirm, setConfirm] = useState(null); // 확인 창: '반려' | '전결' | '회수' | '삭제'
-  const [query, setQuery] = useState(''); // 목록 검색 (제목 · 기안자 · 양식)
-  const commentRef = useRef(null);
+  const [withdrawing, setWithdrawing] = useState(false); // 회수 사유 칸 열림
+  const [reason, setReason] = useState('');
 
-  const { docs: list, loading: listLoading, error: listError } = useApprovalList(box);
+  // 걸러내기 · 검색 · 페이지
+  const [q, setQ] = useState('');
+  const [qSent, setQSent] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setQSent(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+  const [form, setForm] = useState('');
+  const [range, setRange] = useState(null);
+  const [anchor, setAnchor] = useState(0);
+  const perPage = docId ? SIDE_PER_PAGE : BOARD_PER_PAGE;
+  const [lastTotal, setLastTotal] = useState(null);
+  const maxPage = lastTotal === null ? Infinity : Math.max(0, Math.ceil(lastTotal / perPage) - 1);
+  const page = Math.min(Math.floor(anchor / perPage), maxPage);
+  const { docs: list, total, loading: listLoading, error: listError } = useApprovalList(box, { q: qSent, form, from: range?.from, to: range?.to, offset: page * perPage, limit: perPage });
+  if (!listLoading && total !== lastTotal) setLastTotal(total);
+  const pages = Math.max(1, Math.ceil(total / perPage));
+  const refilter = (fn) => (v) => {
+    fn(v);
+    setAnchor(0);
+  };
   const { doc: sel, error: selError } = useApprovalDoc(docId);
 
   // 카드·홈에서 ?doc= 로 들어오면 그 문서가 있는 결재함으로 (문서를 받은 뒤 한 번만 맞춘다. 목록에서 누른 문서는 건너뜀)
@@ -68,6 +99,8 @@ export default function ApprovalPage({ rooms, toast }) {
   const resetDecision = () => {
     setComment('');
     setError('');
+    setWithdrawing(false);
+    setReason('');
   };
   // 문서 열기: 닫혀 있었으면 주소를 새로 쌓고(뒤로 = 닫기), 열려 있었으면 바꿔 끼운다
   const select = (id) => {
@@ -84,13 +117,13 @@ export default function ApprovalPage({ rooms, toast }) {
   };
   const changeBox = (key) => {
     setBox(key);
-    setQuery('');
+    setAnchor(0);
     resetDecision();
     if (docId) setParams({}, { replace: true });
   };
 
   // Esc 로 닫기 (창이 떠 있을 때는 창이 먼저)
-  const dialogOpen = Boolean(editing || sigOpen || preview || confirm);
+  const dialogOpen = Boolean(editing || sigOpen || preview || guide);
   useEffect(() => {
     if (!docId || dialogOpen) return undefined;
     const onKey = (e) => {
@@ -134,7 +167,9 @@ export default function ApprovalPage({ rooms, toast }) {
       if (sent.ok) sentTo = rooms.find((r) => r.id === roomId);
       else toast(`상신은 됐지만 카드를 못 보냈어요: ${sent.message}`);
     }
-    setBox(submit ? 'mine' : 'draft');
+    // 저장한 문서가 보이는 결재함으로 (반려 문서를 임시저장하면 상태가 '반려' 그대로라 반려 함)
+    setBox(doc.status === '진행' ? 'mine' : doc.status === '반려' ? 'rejected' : 'draft');
+    setAnchor(0);
     select(doc.id);
     const resubmit = doc.history.at(-1)?.action === '재상신';
     toast(submit ? `${doc.title} — ${resubmit ? '재상신' : '상신'}했어요${sentTo ? ` · # ${sentTo.name} 에 카드를 보냈어요` : ''}` : '임시저장했어요');
@@ -175,11 +210,16 @@ export default function ApprovalPage({ rooms, toast }) {
     close();
     toast('임시 문서를 지웠어요');
   };
+  // 회수: 기안자는 1차 차례면 바로, 결재가 시작됐으면 사유. 관리자 강제 회수는 사유 필수
+  const needReason = (doc) => !doc.can.withdraw || doc.step > 1;
   const withdraw = async (doc) => {
-    const d = await run(() => withdrawDoc(token, doc.id));
+    if (needReason(doc) && !withdrawing) return setWithdrawing(true);
+    if (needReason(doc) && !reason.trim()) return setError('회수 사유를 적어 주세요.');
+    const d = await run(() => withdrawDoc(token, doc.id, reason.trim()));
     if (!d) return;
-    setBox('draft');
-    toast(`${d.title} — 회수했어요. 고쳐서 다시 상신할 수 있어요`);
+    resetDecision();
+    if (d.drafterId === user.id) setBox('draft');
+    toast(d.drafterId === user.id ? `${d.title} — 회수했어요. 고쳐서 다시 상신할 수 있어요` : `${d.title} — 강제 회수했어요. 기안자에게 알림이 갔어요`);
   };
 
   const onSignature = async (dataUrl) => {
@@ -208,83 +248,136 @@ export default function ApprovalPage({ rooms, toast }) {
   const remain = sel ? sel.line.length - 1 - sel.step : 0;
   const mine = sel?.drafterId === user.id;
   const printable = sel && (mine || sel.status === '승인');
-  const q = query.trim().toLowerCase();
-  const shown = q ? list.filter((d) => [d.title, d.drafter, FORMS[d.form]?.label].some((v) => String(v ?? '').toLowerCase().includes(q))) : list;
-  const emptyText = q ? `"${query.trim()}"에 맞는 문서가 없어요` : BOXES.find((b) => b.key === box)?.empty ?? '문서가 없어요';
+  const filtered = Boolean(qSent || form || range);
+  const boxLabel = BOXES.find((b) => b.key === box)?.label ?? '';
 
   return (
-    <div className="tt-page ap-page">
-      <PageHead title="전자결재" proto={false} sub="인사 · 총무 · 회계 · 영업 · 관리 양식. 채팅에서 /휴가 로 신청해도 여기에 보여요.">
-        {import.meta.env.DEV && (
-          <label className="ap-viewer" title="개발 서버에서만 보여요. 테스트 계정으로 다시 로그인해요">
-            시연 계정
-            <select value="" onChange={(e) => e.target.value && switchAccount(e.target.value)}>
-              <option value="">{user.nickname} (지금)</option>
+    <div className={`tt-page ap-page ${open ? 'has-sel' : ''}`}>
+      <header className="ap-head">
+        <h1>전자결재</h1>
+        <button type="button" className="ap-iconbtn" onClick={() => setGuide(true)} aria-label="전자결재 사용법" data-tip="사용법">
+          <Icon name="help" size={20} />
+        </button>
+        <div className="ap-tools">
+          {import.meta.env.DEV && (
+            <select className="ap-viewer" value="" onChange={(e) => e.target.value && switchAccount(e.target.value)} title="개발 서버에서만 보여요. 테스트 계정으로 다시 로그인해요" aria-label="시연 계정 바꾸기">
+              <option value="">시연 계정: {user.nickname}</option>
               {DEMO_ACCOUNTS.filter(([, label]) => !label.startsWith(user.nickname)).map(([u, label]) => (
                 <option key={u} value={u}>
                   {label}
                 </option>
               ))}
             </select>
+          )}
+          <label className="ap-search">
+            <Glyph name="search" size={18} />
+            <input value={q} onChange={(e) => refilter(setQ)(e.target.value)} placeholder="결재 문서 검색" aria-label="결재 문서 검색 (제목 · 기안자 · 문서번호)" />
           </label>
-        )}
-        <button type="button" onClick={() => setSigOpen(true)}>내 서명{mySig ? '' : ' (없음)'}</button>
-        <button type="button" className="primary" onClick={() => setEditing('new')}>＋ 기안 작성</button>
-      </PageHead>
+          <button type="button" className="ap-btn" onClick={() => setSigOpen(true)}>
+            내 서명{mySig ? '' : ' 등록'}
+          </button>
+          <button type="button" className="ap-btn primary" onClick={() => setEditing('new')}>
+            ＋ 기안 작성
+          </button>
+        </div>
+      </header>
 
-      {missing && (
-        <p className="ap-reject-note">
-          <strong>{docId}</strong> 문서를 열 수 없어요. 기안자와 결재선에 든 사람만 볼 수 있어요.
-        </p>
-      )}
+      {missing && <p className="ap-missing">{docId} 문서를 열 수 없어요. 기안자와 결재선에 든 사람만 볼 수 있어요.</p>}
 
-      <div className="ap-toolbar">
-        <div className="tt-tabs">
+      <div className="ap-filters">
+        <div className="ap-seg" role="tablist" aria-label="결재함">
           {BOXES.map((b) => (
-            <button key={b.key} type="button" className={box === b.key ? 'active' : ''} onClick={() => changeBox(b.key)}>
-              {b.label} <small>{counts[b.key]}</small>
+            <button key={b.key} type="button" role="tab" aria-selected={box === b.key} className={box === b.key ? 'on' : ''} onClick={() => changeBox(b.key)}>
+              {b.label}
+              {b.key !== 'done' && b.key !== 'rejected' && counts[b.key] > 0 && <small>{counts[b.key]}</small>}
             </button>
           ))}
         </div>
-        <input type="search" id="ap-search" className="ap-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="제목 · 기안자 · 양식 검색" aria-label="결재 문서 검색" />
+        <span className="ap-filter-btns">
+          <FormFilter value={form} onChange={refilter(setForm)} />
+          <DateFilter value={range} onChange={refilter(setRange)} label="기간" className="ap-fbtn" />
+        </span>
       </div>
+      {(form || range) && (
+        <div className="dcf-chips ap-chips">
+          {form && (
+            <button type="button" className="dcf-chip" onClick={() => refilter(setForm)('')}>
+              {FORMS[form].label} ✕
+            </button>
+          )}
+          {range && (
+            <button type="button" className="dcf-chip" onClick={() => refilter(setRange)(null)}>
+              {range.label} ✕
+            </button>
+          )}
+        </div>
+      )}
 
-      <div className={`tt-split ap-split${open ? ' open' : ''}`}>
-        <ul className="tt-rows ap-rows">
-          {listError && <li className="form-error tt-empty">{listError}</li>}
-          {!listError && shown.length === 0 && <li className="muted tt-empty">{listLoading ? '불러오는 중…' : emptyText}</li>}
-          {shown.map((d) => (
-            <li key={d.id}>
-              <button type="button" className={docId === d.id ? 'active' : ''} aria-current={docId === d.id ? 'true' : undefined} onClick={() => select(d.id)}>
-                <span className="ap-row-main">
-                  <small className="ap-row-kind">{FORMS[d.form].category} · {FORMS[d.form].label}</small>
-                  <strong className="ap-row-title">{d.title}</strong>
-                  <small className="muted">
-                    {d.drafter} · {md(d.date)}
-                    {d.status === '진행' && ` · ${d.can?.approve ? '내' : d.line[d.step]} 차례`}
-                  </small>
-                </span>
-                <span className={`ap-badge ap-badge-${d.status}${d.final === '전결' ? ' ap-badge-전결' : ''}`}>{statusLabel(d)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+      <div className="ap-split">
+        <div className="ap-list" aria-label={`${boxLabel} 목록`}>
+          {listError && <p className="form-error ap-list-msg">{listError}</p>}
+          {!listError && list.length === 0 && (
+            <div className="ap-none">
+              <span className="ap-none-icon" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+                  <path d="M14 3v5h5M9 14l2 2 4-4" />
+                </svg>
+              </span>
+              <strong>{listLoading ? '불러오는 중…' : filtered ? '고른 조건에 맞는 결재 문서가 없어요' : `${boxLabel} 문서가 없어요`}</strong>
+            </div>
+          )}
+          <ul className={list.length === 0 ? 'empty' : ''}>
+            {list.map((d, i) => (
+              <li key={d.id}>
+                <button
+                  type="button"
+                  className={`ap-row ${docId === d.id ? 'on' : ''}`}
+                  aria-current={docId === d.id ? 'true' : undefined}
+                  onClick={() => {
+                    setAnchor(page * perPage + i);
+                    select(d.id);
+                  }}
+                >
+                  <span className="ap-r-kind">
+                    {FORMS[d.form].category} · {FORMS[d.form].label}
+                  </span>
+                  <span className={`ap-r-status ${STATUS_TONE[d.status] ?? ''}`}>{statusLabel(d)}</span>
+                  <strong className="ap-r-title">{d.title}</strong>
+                  <span className="ap-r-meta">
+                    {d.drafter} · {md(d.date)} · <span className="ap-r-no">{d.id}</span>
+                  </span>
+                  {d.status === '진행' && <span className={`ap-r-turn ${d.can?.approve ? 'me' : ''}`}>{d.can?.approve ? '내 차례' : `${d.line[d.step]} 차례`}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <Pager page={Math.min(page, pages - 1)} pages={pages} onChange={(n) => setAnchor(n * perPage)} variant={open ? 'dots' : 'numbers'} label="결재 문서 페이지" />
+        </div>
 
         {open ? (
-          <article key={`${sel.id}-${seq}`} className="tt-detail ap-detail" aria-label={`${sel.title} 문서`}>
+          <article key={`${sel.id}-${seq}`} className="ap-detail" aria-label={`${sel.title} 문서`}>
             <div className="ap-detail-top">
-              <button type="button" className="ap-back" onClick={close}>← 목록</button>
-              <small className="ap-detail-kind">{FORMS[sel.form].category} · {FORMS[sel.form].label} · {sel.id}</small>
-              <button type="button" className="ap-close" onClick={close} aria-label="문서 닫기" title="닫기 (Esc)"><Icon name="close" size={18} /></button>
+              <button type="button" className="ap-back" onClick={close}>
+                ← 목록
+              </button>
+              <small className="ap-detail-kind">
+                {FORMS[sel.form].category} · {FORMS[sel.form].label} · {sel.id}
+              </small>
+              <button type="button" className="ap-close" onClick={close} aria-label="문서 닫기" title="닫기 (Esc)">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
             </div>
-            <h2>{sel.title}</h2>
-            {sel.form === 'vacation' && mine && <LeaveLine /> /* 연차는 지금 로그인한 사람 값이라 기안자 본인에게만 */}
+            <h2 className="ap-title">{sel.title}</h2>
+            {sel.form === 'vacation' && <LeaveLine />}
 
             <Summary doc={sel} remain={remain} myTurn={can.approve} />
 
             {sel.status !== '임시' && <StepDots doc={sel} />}
 
-            <dl className="tt-fields">
+            <dl className="ap-facts">
               <dt>기안자</dt>
               <dd>{personText(sel, 0)}</dd>
               <dt>기안일</dt>
@@ -304,29 +397,33 @@ export default function ApprovalPage({ rooms, toast }) {
               </p>
             )}
 
-            <h3 className="ap-sub">처리 이력</h3>
-            <ol className="ap-history">
-              {sel.history.map((h, i) => (
-                <li key={i}>
-                  <span className={`ap-act ap-act-${h.action.replace(' ', '')}`}>{h.action}</span>
-                  <strong>{h.who}</strong>
-                  {h.title && <small className="muted">{h.title}</small>}
-                  <small className="muted">{h.at}</small>
-                  {h.comment && <p>{h.comment}</p>}
-                  {h.rule && <p className="muted">적용 규칙: {h.rule}</p>}
-                  {typeof h.signature === 'string' && <SignatureImage src={h.signature} alt={`${h.who} 서명 (처리 당시)`} small />}
-                </li>
-              ))}
-            </ol>
+            <section className="ap-hist" aria-label="처리 이력">
+              <h3>처리 이력</h3>
+              <ol className="ap-history">
+                {sel.history.map((h, i) => (
+                  <li key={i}>
+                    <span className={`ap-act ap-act-${h.action.replace(' ', '')}`}>{h.action}</span>
+                    <strong>{h.who}</strong>
+                    {h.title && <small className="muted">{h.title}</small>}
+                    <small className="muted">{h.at}</small>
+                    {h.comment && <p>{h.comment}</p>}
+                    {h.rule && <p className="muted">적용 규칙: {h.rule}</p>}
+                    {typeof h.signature === 'string' && <SignatureImage src={h.signature} alt={`${h.who} 서명 (처리 당시)`} small />}
+                  </li>
+                ))}
+              </ol>
+            </section>
 
             {can.approve && (
               <div className="ap-decide">
-                <label>
-                  의견 <small>반려 · 전결할 때는 꼭 적어 주세요 (300자까지)</small>
-                  <textarea ref={commentRef} value={comment} onChange={(e) => { setComment(e.target.value); if (error) setError(''); }} rows={2} maxLength={300} aria-invalid={Boolean(error) || undefined} />
+                <label className="ap-field">
+                  <span className="ap-field-l">
+                    의견 <small>반려 · 전결할 때는 꼭 적어 주세요</small>
+                  </span>
+                  <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={2} maxLength={300} />
                 </label>
                 {error && <p className="form-error">{error}</p>}
-                <div className="tt-actions ap-bar">
+                <div className="ap-bar">
                   <span className="muted ap-sig-note">
                     {mySig ? (
                       <>
@@ -334,42 +431,74 @@ export default function ApprovalPage({ rooms, toast }) {
                       </>
                     ) : (
                       <>
-                        서명 없이 승인돼요 · <button type="button" className="link-button" onClick={() => setSigOpen(true)}>서명 등록</button>
+                        서명 없이 승인돼요 ·{' '}
+                        <button type="button" className="link-button" onClick={() => setSigOpen(true)}>
+                          서명 등록
+                        </button>
                       </>
                     )}
                   </span>
                   {can.delegate && (
-                    <button type="button" onClick={() => ask('전결')} disabled={busy} title={`팀장 전결: 남은 ${remain}단계를 생략하고 바로 완료돼요 (의견 필요)`}>
+                    <button type="button" className="ap-btn" onClick={() => decide('전결')} disabled={busy} title={`팀장 전결: 남은 ${remain}단계를 생략하고 바로 완료돼요 (의견 필요)`}>
                       전결
                     </button>
                   )}
-                  <button type="button" className="ap-reject" onClick={() => ask('반려')} disabled={busy}>반려</button>
-                  <button type="button" className="primary" onClick={() => decide('승인')} disabled={busy}>
+                  <button type="button" className="ap-btn danger-line" onClick={() => decide('반려')} disabled={busy}>
+                    반려
+                  </button>
+                  <button type="button" className="ap-btn primary" onClick={() => decide('승인')} disabled={busy}>
                     {sel.step === sel.line.length - 1 ? '최종 승인' : '승인'}
                   </button>
                 </div>
               </div>
             )}
 
-            {!can.approve && (can.withdraw || can.edit || printable) && (
-              <div className="tt-actions ap-bar">
-                <span className="muted">{ownerNote(sel, can, mine)}</span>
-                {can.remove && <button type="button" onClick={() => ask('삭제')} disabled={busy}>삭제</button>}
-                {can.withdraw && <button type="button" onClick={() => ask('회수')} disabled={busy}>회수</button>}
-                {printable && <button type="button" onClick={() => setPreview(sel)}>출력</button>}
-                {can.edit && (
-                  <button type="button" className="primary" onClick={() => setEditing(sel)}>{sel.status === '임시' ? '편집 · 상신' : '재상신'}</button>
+            {!can.approve && (can.withdraw || can.forceWithdraw || can.edit || printable) && (
+              <div className="ap-owner">
+                {withdrawing && (
+                  <label className="ap-field ap-withdraw">
+                    <span className="ap-field-l">
+                      {can.forceWithdraw ? '강제 회수 사유' : '회수 사유'} <small>{can.forceWithdraw ? '기안자 · 결재자에게 알림이 가요' : '이미 결재가 시작돼서 사유가 필요해요'}</small>
+                    </span>
+                    <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} autoFocus placeholder={can.forceWithdraw ? '예: 2차 결재자 장기 휴가' : '예: 금액을 고쳐 다시 올릴게요'} />
+                  </label>
                 )}
+                <div className="ap-bar">
+                  <span className="muted">{ownerNote(sel, can, mine)}</span>
+                  {can.remove && (
+                    <button type="button" className="ap-btn ghost danger-text" onClick={() => removeDraft(sel)} disabled={busy}>
+                      삭제
+                    </button>
+                  )}
+                  {withdrawing && (
+                    <button type="button" className="ap-btn ghost" onClick={() => setWithdrawing(false)} disabled={busy}>
+                      그만두기
+                    </button>
+                  )}
+                  {(can.withdraw || can.forceWithdraw) && (
+                    <button type="button" className="ap-btn danger-line" onClick={() => withdraw(sel)} disabled={busy}>
+                      {can.forceWithdraw ? '강제 회수' : '회수'}
+                    </button>
+                  )}
+                  {printable && (
+                    <button type="button" className="ap-btn" onClick={() => setPreview(sel)}>
+                      출력
+                    </button>
+                  )}
+                  {can.edit && (
+                    <button type="button" className="ap-btn primary" onClick={() => setEditing(sel)}>
+                      {sel.status === '임시' ? '편집 · 상신' : '고쳐서 재상신'}
+                    </button>
+                  )}
+                </div>
+                {error && <p className="form-error">{error}</p>}
               </div>
             )}
-            {!can.approve && error && <p className="form-error">{error}</p>}
           </article>
-        ) : null /* 고른 문서가 없으면 목록이 오른쪽 끝까지 (2026-12-08) */}
+        ) : null}
       </div>
 
-      {editing && (
-        <ApprovalForm doc={editing === 'new' ? null : editing} rooms={rooms} onSave={onSave} onClose={() => setEditing(null)} onSampleSaved={pdfSaved} />
-      )}
+      {editing && <ApprovalForm doc={editing === 'new' ? null : editing} rooms={rooms} onSave={onSave} onClose={() => setEditing(null)} onSampleSaved={pdfSaved} />}
       {sigOpen && <SignatureDialog key={user.id} name={user.nickname} current={mySig} onSave={onSignature} onClose={() => setSigOpen(false)} />}
       {confirm && sel && (
         <Dialog title={confirm === '삭제' ? '임시 문서 지우기' : `문서 ${confirm}`} onClose={() => setConfirm(null)}>
@@ -385,7 +514,46 @@ export default function ApprovalPage({ rooms, toast }) {
         </Dialog>
       )}
       {preview && <PdfPreviewDialog doc={preview} onClose={() => setPreview(null)} onSaved={pdfSaved} />}
+      {guide && <ApprovalGuide onClose={() => setGuide(false)} />}
     </div>
+  );
+}
+
+// 양식으로 걸러내기: 카테고리별 양식 목록에서 하나 (공문 걸러내기와 같은 작은 창)
+function FormFilter({ value, onChange }) {
+  const p = usePopover({ width: 240, height: 360 });
+  const pick = (k) => {
+    onChange(k);
+    p.close();
+  };
+  return (
+    <>
+      <HeadButton p={p} label="양식" active={Boolean(value)} className="ap-fbtn" />
+      {p.open &&
+        p.pos &&
+        createPortal(
+          <div ref={p.pop} className="dcf-pop" role="dialog" aria-label="양식으로 걸러내기" style={p.style}>
+            <ul className="dcf-list">
+              <li>
+                <button type="button" className={!value ? 'on' : ''} onClick={() => pick('')}>
+                  모든 양식
+                </button>
+              </li>
+              {FORM_CATEGORIES.map((cat) => (
+                <li key={cat} className="dcf-group">
+                  <small>{cat}</small>
+                  {formsOf(cat).map((k) => (
+                    <button key={k} type="button" className={value === k ? 'on' : ''} onClick={() => pick(k)}>
+                      <span>{FORMS[k].label}</span>
+                    </button>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
 
@@ -432,7 +600,8 @@ const shortAt = (at) => String(at).replace(/^\d{4}-0?(\d{1,2})-0?(\d{1,2})/, '$1
 
 // 내 기안 · 완료 문서 아래 버튼 줄의 안내
 function ownerNote(doc, can, mine) {
-  if (can.withdraw) return '아직 아무도 처리하지 않았어요';
+  if (can.forceWithdraw) return `${doc.step}차 ${doc.line[doc.step]} 차례에서 진행 중 · 관리자는 강제 회수할 수 있어요`;
+  if (can.withdraw) return doc.step > 1 ? `${doc.step}차 ${doc.line[doc.step]} 차례예요 · 회수하려면 사유가 필요해요` : '아직 아무도 처리하지 않았어요';
   if (doc.status === '임시') return '임시저장한 문서예요';
   if (can.edit) return `${doc.status}된 문서예요. 고쳐서 다시 상신할 수 있어요`;
   if (doc.status === '진행') return `지금은 ${doc.line[doc.step]} 차례예요`;

@@ -82,6 +82,61 @@ export function UnreadProvider({ children }) {
       setToasts((prev) => [...prev.slice(-2), toast]);
       setTimeout(() => dismiss(toast.id), kind === 'remind' ? TOAST_MS * 2 : TOAST_MS);
     };
+    // 회의실 예약 (실제): 초대 · 시간 바뀜 · 취소 · (내 회의에서) 참석 빠짐 → 누르면 회의실 화면의 그 예약 (취소는 그날 시간표)
+    const MEETING_HEAD = { invite: '📅 회의에 초대됐어요', update: '📅 회의 시간·장소가 바뀌었어요', cancel: '📅 회의가 취소됐어요', leave: '📅 참석에서 빠졌어요' };
+    const onMeeting = (kind) => ({ id, title, date, start, end, room, by, weeks, removed }) => {
+      if (by?.id === myId) return;
+      const when = `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))} ${start}~${end} · ${room}`;
+      const toast = {
+        id: `meeting-${kind}-${id}-${Date.now()}`,
+        kind: 'meeting',
+        roomName: removed ? '📅 회의 참석자에서 빠졌어요' : MEETING_HEAD[kind],
+        author: by?.nickname ?? '누군가',
+        content: `${title} · ${when}${weeks > 1 ? ` (매주 ${weeks}번)` : ''}`,
+        link: kind === 'cancel' || removed ? '/w/meeting' : `/w/meeting?id=${id}`,
+      };
+      setToasts((prev) => [...prev.slice(-2), toast]);
+      setTimeout(() => dismiss(toast.id), TOAST_MS);
+    };
+    const onMeetingInvite = onMeeting('invite');
+    const onMeetingUpdate = onMeeting('update');
+    const onMeetingCancel = onMeeting('cancel');
+    const onMeetingLeave = onMeeting('leave');
+    // 주간보고 (실제): 팀장이 내 보고를 확인함 · 팀장이 "안 낸 사람에게 알리기" → 누르면 주간보고 화면
+    const onReport = (kind) => ({ id, week, feedback, deadline, by }) => {
+      if (by?.id === myId) return;
+      const toast = {
+        id: `report-${kind}-${id ?? week}-${Date.now()}`,
+        kind: 'report',
+        roomName: kind === 'checked' ? '📝 주간보고를 확인했어요' : '📝 주간보고를 아직 안 냈어요',
+        author: by?.nickname ?? '누군가',
+        content: kind === 'checked' ? feedback || '의견 없이 확인했어요' : `마감 ${Number(deadline.slice(5, 7))}/${Number(deadline.slice(8, 10))}(금) ${deadline.slice(11)}`,
+        link: kind === 'checked' ? `/w/report?week=${week}` : '/w/report',
+      };
+      setToasts((prev) => [...prev.slice(-2), toast]);
+      setTimeout(() => dismiss(toast.id), kind === 'remind' ? TOAST_MS * 2 : TOAST_MS);
+    };
+    // 마감이 지나 내 임시 저장 보고가 자동 제출됨
+    const onReportAuto = ({ week }) => {
+      const toast = { id: `report-auto-${week}-${Date.now()}`, kind: 'report', roomName: '📝 주간보고를 자동 제출했어요', content: '마감이 지나 임시 저장한 내용으로 냈어요. 필요하면 고쳐 주세요', link: `/w/report?week=${week}` };
+      setToasts((prev) => [...prev.slice(-2), toast]);
+      setTimeout(() => dismiss(toast.id), TOAST_MS);
+    };
+    // 공문 (실제): 담당 배정 · 상태 바뀜 · 검토 의견 · 회신 기한 (하루 전 · 당일) → 누르면 그 공문
+    const DOC_HEAD = { assigned: '📄 공문 담당이 됐어요', status: '📄 공문 상태가 바뀌었어요', note: '📄 공문에 검토 의견', due: '📄 공문 회신 기한이 다가와요' };
+    const onDoc = (kind) => ({ id, docNo, title, org, by, status, note, dueIn }) => {
+      if (by?.id === myId) return;
+      const content = kind === 'status' ? `${docNo} ${title} → ${status}` : kind === 'note' ? `${title}: ${note}` : kind === 'due' ? `${docNo} ${title} (${org}) · ${dueIn === 0 ? '오늘까지' : '내일까지'}` : `${docNo} ${title} (${org})`;
+      const toast = { id: `doc-${kind}-${id}-${Date.now()}`, kind: 'document', roomName: DOC_HEAD[kind], author: by?.nickname, content, link: `/w/request?id=${id}` };
+      setToasts((prev) => [...prev.slice(-2), toast]);
+      setTimeout(() => dismiss(toast.id), kind === 'due' ? TOAST_MS * 2 : TOAST_MS);
+    };
+    const onDocAssigned = onDoc('assigned');
+    const onDocStatus = onDoc('status');
+    const onDocNote = onDoc('note');
+    const onDocDue = onDoc('due');
+    const onReportChecked = onReport('checked');
+    const onReportRemind = onReport('remind');
     const onNoticeNew = onNotice('new');
     const onNoticeRemind = onNotice('remind');
     // 내가(다른 탭 포함) 그 방을 읽음 → 0
@@ -105,6 +160,17 @@ export function UnreadProvider({ children }) {
     socket.on('drive:file-added', onFileAdded);
     socket.on('notice:new', onNoticeNew);
     socket.on('notice:remind', onNoticeRemind);
+    socket.on('meeting:invite', onMeetingInvite);
+    socket.on('meeting:update', onMeetingUpdate);
+    socket.on('meeting:cancel', onMeetingCancel);
+    socket.on('meeting:leave', onMeetingLeave);
+    socket.on('report:checked', onReportChecked);
+    socket.on('report:remind', onReportRemind);
+    socket.on('report:auto', onReportAuto);
+    socket.on('document:assigned', onDocAssigned);
+    socket.on('document:status', onDocStatus);
+    socket.on('document:note', onDocNote);
+    socket.on('document:due', onDocDue);
     return () => {
       socket.off('notify:message', onNotify);
       socket.off('room:read', onRead);
@@ -113,6 +179,17 @@ export function UnreadProvider({ children }) {
       socket.off('drive:file-added', onFileAdded);
       socket.off('notice:new', onNoticeNew);
       socket.off('notice:remind', onNoticeRemind);
+      socket.off('meeting:invite', onMeetingInvite);
+      socket.off('meeting:update', onMeetingUpdate);
+      socket.off('meeting:cancel', onMeetingCancel);
+      socket.off('meeting:leave', onMeetingLeave);
+      socket.off('report:checked', onReportChecked);
+      socket.off('report:remind', onReportRemind);
+      socket.off('report:auto', onReportAuto);
+      socket.off('document:assigned', onDocAssigned);
+      socket.off('document:status', onDocStatus);
+      socket.off('document:note', onDocNote);
+      socket.off('document:due', onDocDue);
     };
   }, [dismiss, myId]);
 
