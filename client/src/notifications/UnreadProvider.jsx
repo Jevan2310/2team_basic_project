@@ -82,6 +82,26 @@ export function UnreadProvider({ children }) {
       setToasts((prev) => [...prev.slice(-2), toast]);
       setTimeout(() => dismiss(toast.id), kind === 'remind' ? TOAST_MS * 2 : TOAST_MS);
     };
+    // 회의실 예약 (실제): 초대 · 시간 바뀜 · 취소 · (내 회의에서) 참석 빠짐 → 누르면 회의실 화면의 그 예약 (취소는 그날 시간표)
+    const MEETING_HEAD = { invite: '📅 회의에 초대됐어요', update: '📅 회의 시간·장소가 바뀌었어요', cancel: '📅 회의가 취소됐어요', leave: '📅 참석에서 빠졌어요' };
+    const onMeeting = (kind) => ({ id, title, date, start, end, room, by, weeks, removed }) => {
+      if (by?.id === myId) return;
+      const when = `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))} ${start}~${end} · ${room}`;
+      const toast = {
+        id: `meeting-${kind}-${id}-${Date.now()}`,
+        kind: 'meeting',
+        roomName: removed ? '📅 회의 참석자에서 빠졌어요' : MEETING_HEAD[kind],
+        author: by?.nickname ?? '누군가',
+        content: `${title} · ${when}${weeks > 1 ? ` (매주 ${weeks}번)` : ''}`,
+        link: kind === 'cancel' || removed ? '/w/meeting' : `/w/meeting?id=${id}`,
+      };
+      setToasts((prev) => [...prev.slice(-2), toast]);
+      setTimeout(() => dismiss(toast.id), TOAST_MS);
+    };
+    const onMeetingInvite = onMeeting('invite');
+    const onMeetingUpdate = onMeeting('update');
+    const onMeetingCancel = onMeeting('cancel');
+    const onMeetingLeave = onMeeting('leave');
     const onNoticeNew = onNotice('new');
     const onNoticeRemind = onNotice('remind');
     // 내가(다른 탭 포함) 그 방을 읽음 → 0
@@ -105,6 +125,10 @@ export function UnreadProvider({ children }) {
     socket.on('drive:file-added', onFileAdded);
     socket.on('notice:new', onNoticeNew);
     socket.on('notice:remind', onNoticeRemind);
+    socket.on('meeting:invite', onMeetingInvite);
+    socket.on('meeting:update', onMeetingUpdate);
+    socket.on('meeting:cancel', onMeetingCancel);
+    socket.on('meeting:leave', onMeetingLeave);
     return () => {
       socket.off('notify:message', onNotify);
       socket.off('room:read', onRead);
@@ -113,6 +137,10 @@ export function UnreadProvider({ children }) {
       socket.off('drive:file-added', onFileAdded);
       socket.off('notice:new', onNoticeNew);
       socket.off('notice:remind', onNoticeRemind);
+      socket.off('meeting:invite', onMeetingInvite);
+      socket.off('meeting:update', onMeetingUpdate);
+      socket.off('meeting:cancel', onMeetingCancel);
+      socket.off('meeting:leave', onMeetingLeave);
     };
   }, [dismiss, myId]);
 

@@ -5,5 +5,6 @@ import './calendar.js';
 import './chat.js';
 import './people.js';
 import './notices.js';
+import './meetings.js';
 
 export { getTool, allTools, specsOf, checkArgs } from './registry.js';

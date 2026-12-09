@@ -20,7 +20,7 @@ export default function Toasts() {
           className="toast"
           onClick={() => {
             dismiss(t.id);
-            if (t.kind === 'file' || t.kind === 'notice') navigate(t.link);
+            if (t.kind === 'file' || t.kind === 'notice' || t.kind === 'meeting') navigate(t.link);
             else if (isMessengerPath(pathname)) navigate(`/rooms/${t.roomId}`); // 메인 화면이면 가운데에 그 방
             else open(t.roomId);
           }}

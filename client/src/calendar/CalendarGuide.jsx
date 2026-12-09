@@ -32,13 +32,13 @@ export default function CalendarGuide({ onClose }) {
               <strong>Google 캘린더 연결 → 캘린더 주소로 연결</strong>: 구글 캘린더 설정 → 내 캘린더 → <em>캘린더 통합</em> →
               <strong> iCal 형식의 비공개 주소</strong>를 붙여 넣으면 내 구글 일정이 같이 보여요 (보기만).
             </li>
-            <li>새 일정·회의실 예약·휴가 창에서 <strong>내 Google 캘린더에도 추가</strong>를 체크하면 구글에도 넣을 수 있어요.</li>
+            <li>새 일정·회의실 예약 창에서 <strong>내 Google 캘린더에도 추가</strong>를 체크하면 구글에도 넣을 수 있어요.</li>
             <li>비공개 주소는 아는 사람 누구나 내 일정을 볼 수 있는 값이에요. 다른 곳에 올리지 마세요.</li>
           </ul>
         </section>
         <section>
           <h3>색 구분</h3>
-          <p className="muted">내 일정·공유 일정은 직접 고른 색, Google 은 청록, 공지는 주황(일시를 넣은 공지 — 누르면 공지 화면), 회의실·휴가는 아직 시연 데이터예요.</p>
+          <p className="muted">내 일정·공유 일정은 직접 고른 색, Google 은 청록, 공지는 주황(일시를 넣은 공지 — 누르면 공지 화면), 회의는 파랑(내가 예약했거나 초대받은 회의실 예약 — 누르면 회의실 화면), 휴가는 아직 시연 데이터예요.</p>
         </section>
       </div>
     </Dialog>

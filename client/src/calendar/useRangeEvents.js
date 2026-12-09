@@ -4,9 +4,9 @@ import { useAuth } from '../auth/useAuth.js';
 import { useGoogleStatus } from '../google/googleCalendar.js';
 import { googleEvents } from '../google/icalFeed.js';
 
-// 일정 검색용: from~to 의 내 일정(캘린더) · 일시 있는 공지 · Google 일정을 한꺼번에
+// 일정 검색용: from~to 의 내 일정(캘린더) · 일시 있는 공지 · 회의실 예약(내 예약·초대) · Google 일정을 한꺼번에
 // 서버는 한 번에 62일까지라 그보다 길면 나눠서 받아 합친다 (서버는 그대로)
-//   useRangeEvents(from, to) → { mine, notices, google, error, loading }
+//   useRangeEvents(from, to) → { mine, notices, meetings, google, error, loading }
 const CHUNK = 62; // 한 번에 받는 날 수 (서버 checkRange: daysBetween ≤ 62)
 
 const toUtc = (key) => {
@@ -49,17 +49,18 @@ export function useRangeEvents(from, to) {
     Promise.all([
       settle(each((a, b) => api(`/calendar/events?from=${a}&to=${b}`, { token }).then((d) => d.events))),
       settle(each((a, b) => api(`/notices/events?from=${a}&to=${b}`, { token }).then((d) => d.events))),
+      settle(each((a, b) => api(`/meetings/mine?from=${a}&to=${b}`, { token }).then((d) => d.bookings))),
       connected ? settle(each((a, b) => googleEvents(token, a, b).then((d) => d.events))) : Promise.resolve({ list: [] }),
-    ]).then(([mine, notices, google]) => {
+    ]).then(([mine, notices, meetings, google]) => {
       if (!alive) return;
-      const error = (mine.error && `내 일정: ${mine.error}`) || (notices.error && `공지 일정: ${notices.error}`) || (google.error && `Google 일정: ${google.error}`) || null;
-      setResult({ key, mine: mine.list, notices: notices.list, google: google.list, error });
+      const error = (mine.error && `내 일정: ${mine.error}`) || (notices.error && `공지 일정: ${notices.error}`) || (meetings.error && `회의실 예약: ${meetings.error}`) || (google.error && `Google 일정: ${google.error}`) || null;
+      setResult({ key, mine: mine.list, notices: notices.list, meetings: meetings.list, google: google.list, error });
     });
     return () => {
       alive = false;
     };
   }, [key, token, from, to, connected]);
 
-  if (result.key !== key) return { mine: [], notices: [], google: [], error: null, loading: true };
+  if (result.key !== key) return { mine: [], notices: [], meetings: [], google: [], error: null, loading: true };
   return { ...result, loading: false };
 }

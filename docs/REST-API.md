@@ -255,6 +255,35 @@
 - 한도: 제목 100자, 의견 300자
 - 바뀌면 관련된 사람에게 소켓 `approval:changed` ([소켓 이벤트](소켓-이벤트.md))
 
+## 회의실 예약 API (`/api/meetings`, 모두 로그인 필요) — 시연 데이터 → 실제 저장 (DB `0008_meetings.sql` — 회의실·예약·참석자, id 는 AUTOINCREMENT)
+
+받은 뒤 `cd worker && npm run db:migrate` 한 번 (회의실 4개가 처음 값으로 들어감).
+
+| 메서드 | 주소 | 보내는 값 | 받는 값 | 오류 |
+|---|---|---|---|---|
+| GET | `/api/meetings/rooms` | — | `{ rooms: [room], canManage }` (`canManage`: 관리자) | — |
+| POST | `/api/meetings/rooms` | `{ name, location, capacity, equipment, open }` | 201 `{ room }` | 400 / 403 관리자 아님 / 409 같은 이름 |
+| PATCH | `/api/meetings/rooms/:id` | 위와 같음 (전체를 다시) | `{ room }` | 400 / 403 / 404 / 409 |
+| DELETE | `/api/meetings/rooms/:id` | — | `{ ok }` | 403 / 404 / 409 앞으로(오늘 포함) 예약이 있음 → "잠시 닫기"(`open: false`)를 쓰게 |
+| GET | `/api/meetings?date=YYYY-MM-DD` | — | `{ bookings: [booking] }` 그날 모든 회의실 예약 (시간표, 누구나 봄) | 400 날짜 |
+| GET | `/api/meetings/mine?from=&to=` | — | `{ bookings }` 내가 예약했거나 초대받은 것 (62일까지, 캘린더·홈) | 400 |
+| GET | `/api/meetings/free?date=` | — | `{ rooms: [{ room, free: [[start, end]] }] }` 열린 회의실마다 빈 시간 (오늘이면 지금 이후) | 400 |
+| GET | `/api/meetings/:id` | — | `{ booking }` | 404 |
+| POST | `/api/meetings` | `{ roomId, date, start, end, title, memo?, attendees?: [사람 id], repeatWeeks?: 1~12, skipTaken? }` | 201 `{ bookings, skipped: [날짜] }` 매주 반복이면 여러 개 | 400 규칙 / 409 `code: 'taken'` 겹침 (반복 중 일부만 겹치면 `skipTaken: true` 로 그 주만 빼고) · 닫은 회의실 |
+| PATCH | `/api/meetings/:id` | `{ roomId, date, start, end, title, memo, attendees }` (반복은 그대로, 이 예약 하나만) | `{ booking }` | 400 끝난 예약 / 403 예약한 사람·관리자 아님 / 409 겹침 |
+| DELETE | `/api/meetings/:id?series=1` | — | `{ cancelled }` 취소. `series=1`: 이 예약부터 뒤의 반복까지 | 400 끝난 예약 / 403 |
+| DELETE | `/api/meetings/:id/attend` | — | `{ ok }` 초대받은 사람이 참석 빠지기 | 400 초대받지 않음 |
+
+- `room` = `{ id, name, location, capacity, equipment, open, sortOrder }` (`open: false` = 잠시 닫음: 새 예약만 막고 있던 예약은 그대로)
+- `booking` = `{ id, room: { id, name, location }, date, start, end, title, memo, owner: { id, nickname, department }, attendees: [{ id, nickname, department }], seriesId, mine, invited, canEdit, past, createdAt, updatedAt }`
+  - `seriesId`: 매주 반복으로 만든 예약끼리 같은 값 (첫 예약 id), 아니면 `null`
+- **규칙**: 08:00~20:00, 30분 단위(`HH:00`·`HH:30`), 지난 시간 안 됨, 오늘부터 180일 뒤까지 (반복의 마지막 주도). 같은 회의실·날짜에 시간이 겹치면 안 됨 (끝 = 다음 시작은 괜찮음). 이름 40자, 메모 300자, 참석자 30명 (봇·예약한 사람 빼고)
+- **동시에 눌러도 하나만**: 겹치는지 확인과 넣기를 한 쿼리로 (`INSERT … WHERE NOT EXISTS`)
+- **권한**: 시간표는 누구나 봄. 고치기·취소는 예약한 사람과 관리자, 참석 빠지기는 초대받은 사람. 회의실 관리는 관리자만. 봇 계정은 예약 못 함
+- 바뀌면 모두에게 소켓 `meeting:changed`, 참석자에게 `meeting:invite` · `meeting:update` · `meeting:cancel`, 예약한 사람에게 `meeting:leave` ([소켓 이벤트](소켓-이벤트.md))
+- 채팅 카드: `kind: 'meeting'`, fields 의 `예약번호` 로 회의실 화면(`/w/meeting?id=`)에 링크
+- 봇 도구 (`bot/tools/meetings.js`, 보기만): `find_free_rooms`(시간을 주면 빈 회의실, 안 주면 회의실마다 빈 시간), `list_my_meetings`
+
 ## 구글 문서 파일 (`/api/drive`, 로그인 필요)
 드라이브 "새 파일"에서 구글 문서·시트·슬라이드를 만들고 편집기 탭에 구글 편집 화면을 띄워요. 구글 계정 연결(위 ②)이 필요하고, 서버에 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET` 이 없으면 503.
 

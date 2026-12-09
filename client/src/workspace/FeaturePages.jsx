@@ -23,13 +23,13 @@ import { emitAck } from '../lib/socket.js';
 import CardComposer from './CardComposer.jsx';
 import { buildCard } from './cards.js';
 import { prepareCard } from './approvalApi.js';
-import { useDemo, todayKey, dateLabel, shiftDay, MEETING_ROOMS, EVENT_KINDS } from './demoData.js';
+import { useDemo, todayKey, dateLabel, shiftDay, EVENT_KINDS } from './demoData.js';
+import { useMyMeetings } from '../meetings/meetingStore.js';
 
 // 업무 메뉴 화면 (초안, 시연): 공지 · 회의실 · 캘린더 · 주간보고 · 요청
 // 데이터는 예시(demoData), "채팅방에 알리기"를 고르면 그 방에 진짜 카드 메시지가 간다.
 // rooms: 내가 참여한 채널 (카드를 보낼 수 있는 곳), toast: 아래쪽 짧은 안내
 
-const hh = (h) => `${String(h).padStart(2, '0')}:00`;
 const md = (key) => {
   const [, m, d] = key.split('-').map(Number);
   return `${m}/${d}`;
@@ -83,101 +83,12 @@ function useComposer(rooms, toast) {
 
 // 결재 · 휴가 → ApprovalPage.jsx (전자결재)
 
-// ── 회의실 예약 (시간표) ──
-const HOURS = Array.from({ length: 9 }, (_, i) => 9 + i); // 9시 ~ 17시 칸
-export function MeetingPage({ rooms, toast }) {
-  const { state, setState } = useDemo();
-  const [date, setDate] = useState(todayKey());
-  const [composer, openComposer] = useComposer(rooms, toast);
-  const [nowHour] = useState(() => new Date().getHours());
-  const isToday = date === todayKey();
-  const mine = state.bookings.filter((b) => b.mine && b.date >= todayKey()).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
-
-  const cancel = (b) => {
-    setState((s) => ({ ...s, bookings: s.bookings.filter((x) => x.id !== b.id) }));
-    toast(`${b.title} 예약을 취소했어요 (시연)`);
-  };
-
-  return (
-    <div className="tt-page">
-      <PageHead title="회의실 예약" sub="빈 칸을 누르면 예약해요. 예약하면서 채팅방에 알림 카드를 보낼 수 있어요. (채팅에서 /회의실 도 같아요)">
-        <button type="button" onClick={() => setDate(shiftDay(date, -1))} aria-label="전날">‹</button>
-        <button type="button" onClick={() => setDate(todayKey())}>오늘</button>
-        <button type="button" onClick={() => setDate(shiftDay(date, 1))} aria-label="다음날">›</button>
-      </PageHead>
-      <h2 className="tt-date">{dateLabel(date)}</h2>
-      <div className="tt-timetable" style={{ '--cols': HOURS.length }}>
-        <div className="tt-tt-corner" />
-        {HOURS.map((h) => (
-          <div key={h} className="tt-tt-hour">{h}시</div>
-        ))}
-        {MEETING_ROOMS.map((r) => (
-          <Row key={r.id} room={r} date={date} bookings={state.bookings} past={(h) => isToday && h < nowHour} onPick={(h) => openComposer('meeting', { room: r.id, date, start: h, end: h + 1 })} />
-        ))}
-      </div>
-      <p className="muted tt-legend">
-        <span className="tt-sw mine" /> 내 예약 <span className="tt-sw other" /> 다른 사람 예약 <span className="tt-sw past" /> 지난 시간
-      </p>
-      <section className="tt-card">
-        <h2>내 예약 {mine.length}건</h2>
-        <ul className="tt-list">
-          {mine.map((b) => (
-            <li key={b.id}>
-              <span>
-                <strong>{b.title}</strong>
-                <small className="muted">
-                  {' '}
-                  · {md(b.date)} {hh(b.start)}~{hh(b.end)} · {MEETING_ROOMS.find((x) => x.id === b.room).name}
-                </small>
-              </span>
-              <button type="button" className="tt-ghost" onClick={() => cancel(b)}>취소</button>
-            </li>
-          ))}
-        </ul>
-      </section>
-      {composer}
-    </div>
-  );
-}
-function Row({ room, date, bookings, past, onPick }) {
-  const todays = bookings.filter((b) => b.room === room.id && b.date === date);
-  const cells = [];
-  for (const h of HOURS) {
-    const b = todays.find((x) => x.start === h);
-    if (b) {
-      const span = Math.min(b.end, 18) - b.start;
-      cells.push(
-        <div key={h} className={`tt-tt-book ${b.mine ? 'mine' : ''}`} style={{ gridColumn: `span ${span}` }} title={`${b.title} · ${b.who}`}>
-          <strong>{b.title}</strong>
-          <small>
-            {b.who} · {hh(b.start)}~{hh(b.end)}
-          </small>
-        </div>,
-      );
-    } else if (!todays.some((x) => x.start < h && h < x.end)) {
-      cells.push(
-        <button key={h} type="button" className={`tt-tt-free ${past(h) ? 'past' : ''}`} disabled={past(h)} onClick={() => onPick(h)} aria-label={`${room.name} ${h}시 예약`}>
-          ＋
-        </button>,
-      );
-    }
-  }
-  return (
-    <>
-      <div className="tt-tt-room">
-        <strong>{room.name}</strong>
-        <small>
-          {room.where} · {room.size}인
-        </small>
-      </div>
-      {cells}
-    </>
-  );
-}
+// 회의실 예약 → meetings/MeetingPage.jsx (실제 저장)
 
 // ── 캘린더 (월) ──
 // 내 일정은 서버에 저장(실제, 나만·부서·전체 공개), Google 일정은 연결하면 실제 내 구글 캘린더에서,
-// 공지는 일시가 있는 실제 공지 (내가 대상·내가 쓴 것, 누르면 공지 화면), 회의실 예약·휴가는 아직 시연 데이터
+// 공지는 일시가 있는 실제 공지 (내가 대상·내가 쓴 것, 누르면 공지 화면),
+// 회의는 내가 예약했거나 초대받은 실제 회의실 예약 (누르면 회의실 화면), 휴가 등 나머지는 아직 시연 데이터
 const toNoticeItem = (n) => ({
   id: `n${n.id}`,
   date: n.eventDate,
@@ -187,6 +98,18 @@ const toNoticeItem = (n) => ({
   kind: 'notice',
   to: `/w/notice?id=${n.id}`,
   notice: n,
+});
+// 회의실 예약 (내 예약 · 초대받음)
+const toMeetingItem = (b) => ({
+  id: `r${b.id}`,
+  date: b.date,
+  time: b.start,
+  end: b.end,
+  title: `${b.title} (${b.room.name})`,
+  kind: 'meeting',
+  who: b.owner.nickname,
+  to: `/w/meeting?id=${b.id}`,
+  booking: b,
 });
 const toGoogleItem = (e) => ({ id: `g${e.id}`, date: e.date, time: e.time, end: e.end, title: e.title, kind: 'google', link: e.link, location: e.location });
 // 캘린더 일정: 내 것(mine, 누르면 수정) / 남이 부서·전체에 공개한 것(shared, 보기만, 이름 표시)
@@ -277,6 +200,7 @@ function SearchResults({ range, words, demoItems, holidayItems, order, renderIte
     // 여러 날 일정은 시작하는 날(기간 전에 시작했으면 기간 첫날)에 한 번만
     ...loaded.mine.map((e) => toMineItem({ ...e, day: e.date < from ? from : e.date })),
     ...loaded.notices.map(toNoticeItem),
+    ...loaded.meetings.map(toMeetingItem),
     ...loaded.google.map(toGoogleItem),
     ...demoItems.filter((e) => e.date >= from && e.date <= to && (e.first !== false || e.date === from)),
     ...holidayItems.filter((e) => e.date >= from && e.date <= to),
@@ -330,7 +254,9 @@ export function CalendarPage({ toast }) {
   const mineSoon = useMyEvents(t, soonTo);
   const noticeMonth = useNoticeEvents(monthFrom, monthTo);
   const noticeSoon = useNoticeEvents(t, soonTo);
-  const loadError = month.error ? `Google 일정: ${month.error}` : (mineMonth.error ?? soon.error ?? (noticeMonth.error && `공지 일정: ${noticeMonth.error}`));
+  const meetMonth = useMyMeetings(monthFrom, monthTo); // 내 회의실 예약 · 초대받은 회의 (실제)
+  const meetSoon = useMyMeetings(t, soonTo);
+  const loadError = month.error ? `Google 일정: ${month.error}` : (mineMonth.error ?? soon.error ?? (noticeMonth.error && `공지 일정: ${noticeMonth.error}`) ?? (meetMonth.error && `회의실 예약: ${meetMonth.error}`));
   const holidays = useHolidays();
   const [hidden, setHidden] = useState(readHidden);
   const shown = (e) => !hidden.has(e.kind);
@@ -355,13 +281,13 @@ export function CalendarPage({ toast }) {
   const demoItems = useMemo(
     () => [
       ...state.events.flatMap((e) => (e.endDate ? spreadByDay([e], e.date, e.endDate).map((x) => ({ ...x, id: `${e.id}:${x.day}`, date: x.day, first: x.day === e.date })) : [e])),
-      ...state.bookings.map((b) => ({ id: `b${b.id}`, date: b.date, time: hh(b.start), end: hh(b.end), title: `${b.title} (${MEETING_ROOMS.find((r) => r.id === b.room).name})`, kind: 'meeting', who: b.who })),
     ],
-    [state.events, state.bookings],
+    [state.events],
   );
   const all = [
     ...spreadByDay(mineMonth.events, monthFrom, monthTo).map(toMineItem),
     ...noticeMonth.events.map(toNoticeItem),
+    ...meetMonth.bookings.map(toMeetingItem),
     ...demoItems,
     ...month.events.map(toGoogleItem),
     ...holidayItems.filter((e) => e.date >= monthFrom && e.date <= monthTo),
@@ -378,6 +304,7 @@ export function CalendarPage({ toast }) {
       .filter((e) => e.day === e.date || e.day === t) // 여러 날 일정은 시작하는 날(이미 시작했으면 오늘)에만
       .map(toMineItem),
     ...noticeSoon.events.map(toNoticeItem),
+    ...meetSoon.bookings.filter((b) => !b.past).map(toMeetingItem),
     // 여러 날 휴가는 시작하는 날(이미 시작했으면 오늘)에만 한 번
     ...demoItems.filter((e) => e.date >= t && e.date <= soonTo && (e.first !== false || e.date === t)),
     ...soon.events.map(toGoogleItem),
@@ -592,6 +519,7 @@ function dayLabel(e) {
   if (e.kind === 'mine') return shareSummary(e.event);
   if (e.kind === 'shared') return `${sharedLabel(e.event.visibility)}${e.event.owner.department ? ` · ${e.event.owner.department}` : ''}`;
   if (e.kind === 'notice') return `공지 · ${e.notice.scope === 'all' ? '전체' : e.notice.department}${e.notice.read ? '' : ' · 안 읽음'}`;
+  if (e.kind === 'meeting') return `회의실 · ${e.booking.room.name} · ${e.booking.mine ? '내 예약' : `${e.booking.owner.nickname} 초대`}`;
   return `${EVENT_KINDS[e.kind].label}${e.kind === 'google' || e.kind === 'holiday' ? '' : ' (시연)'}`;
 }
 
