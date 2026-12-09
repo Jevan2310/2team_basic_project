@@ -87,7 +87,7 @@ export default function ApprovalPage({ rooms, toast }) {
   const [lastTotal, setLastTotal] = useState(null);
   const maxPage = lastTotal === null ? Infinity : Math.max(0, Math.ceil(lastTotal / perPage) - 1);
   const page = Math.min(Math.floor(anchor / perPage), maxPage);
-  const { docs: list, total, loading: listLoading, error: listError } = useApprovalList(box, { q: qSent, form, from: range?.from, to: range?.to, offset: page * perPage, limit: perPage });
+  const { docs: list, total, loading: listLoading, loaded: listLoaded, error: listError } = useApprovalList(box, { q: qSent, form, from: range?.from, to: range?.to, offset: page * perPage, limit: perPage });
   if (!listLoading && total !== lastTotal) setLastTotal(total);
   const pages = Math.max(1, Math.ceil(total / perPage));
   const refilter = (fn) => (v) => {
@@ -307,8 +307,9 @@ export default function ApprovalPage({ rooms, toast }) {
       <div className="ap-split">
         <div className="ap-list" aria-label={`${boxLabel} 목록`}>
           {listError && <p className="form-error ap-list-msg">{listError}</p>}
-          {!listError && list.length === 0 && listLoading && <Skeleton count={open ? 7 : 6} />}
-          {!listError && list.length === 0 && !listLoading && (
+          {/* 회색 자리는 보여 줄 목록이 아직 하나도 없을 때만 (기억한 목록이 비어 있으면 바로 '문서가 없어요') */}
+          {!listError && !listLoaded && <Skeleton count={open ? 7 : 6} />}
+          {!listError && listLoaded && list.length === 0 && (
             <div className="ap-none">
               <span className="ap-none-icon" aria-hidden="true">
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

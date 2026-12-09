@@ -5,7 +5,7 @@ import { useAuth } from '../auth/useAuth.js';
 import { socket } from '../lib/socket.js';
 
 // 전자결재 서버 연결 (/api/approvals, 서버: worker/src/modules/approval)
-//   useApprovalList(box, { q, form, from, to, offset, limit }) → { docs, total, error, loading }   결재함 (box: todo · mine · draft · progress · done · rejected)
+//   useApprovalList(box, { q, form, from, to, offset, limit }) → { docs, total, error, loading, loaded }   결재함 (box: todo · mine · draft · progress · done · rejected)
 //   useApprovalCounts()   → { todo, mine, … }          결재함별 개수 (사이드바 · 홈 숫자)
 //   useApprovalDoc(docNo) → { doc, error, loading }    문서 하나 (서명 이미지까지)
 //   useMySignature()      → 저장한 서명 data URL | null
@@ -80,7 +80,8 @@ export const approvalListPath = (box, opts = {}) =>
   `/approvals?${new URLSearchParams(Object.entries({ box, ...opts }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])).toString()}`;
 export function useApprovalList(box, opts = {}) {
   const r = useLoad(approvalListPath(box, opts), pickList, undefined, true);
-  return { docs: r.data?.docs ?? [], total: r.data?.total ?? 0, error: r.error?.message ?? null, loading: r.loading };
+  // loaded: 보여 줄 목록이 있음 (받아 온 것이든 기억한 것이든). 비어 있어도 true → 화면은 회색 자리 대신 '문서가 없어요'
+  return { docs: r.data?.docs ?? [], total: r.data?.total ?? 0, error: r.error?.message ?? null, loading: r.loading, loaded: r.data != null };
 }
 const NO_COUNTS = { todo: 0, mine: 0, draft: 0, progress: 0, done: 0, rejected: 0 };
 export function useApprovalCounts() {
