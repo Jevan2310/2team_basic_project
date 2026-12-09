@@ -525,7 +525,7 @@ export default function ApprovalPage({ rooms, toast }) {
 
 // 양식으로 걸러내기: 카테고리별 양식 목록에서 하나 (공문 걸러내기와 같은 작은 창)
 function FormFilter({ value, onChange }) {
-  const p = usePopover({ width: 240, height: 360 });
+  const p = usePopover({ width: 240, height: 420 });
   const pick = (k) => {
     onChange(k);
     p.close();
@@ -537,15 +537,19 @@ function FormFilter({ value, onChange }) {
         p.pos &&
         createPortal(
           <div ref={p.pop} className="dcf-pop" role="dialog" aria-label="양식으로 걸러내기" style={p.style}>
-            <ul className="dcf-list">
-              <li>
+            {/* 카테고리마다 구분선 + 머리글(이름 · 양식 수), 양식은 들여 써서 어느 묶음인지 보이게 */}
+            <ul className="dcf-list ap-formlist">
+              <li className="ap-fl-all">
                 <button type="button" className={!value ? 'on' : ''} onClick={() => pick('')}>
-                  모든 양식
+                  <span>모든 양식</span>
                 </button>
               </li>
               {FORM_CATEGORIES.map((cat) => (
-                <li key={cat} className="dcf-group">
-                  <small>{cat}</small>
+                <li key={cat} className="ap-fl-group" role="group" aria-label={cat}>
+                  <span className="ap-fl-head">
+                    {cat}
+                    <small>{formsOf(cat).length}</small>
+                  </span>
                   {formsOf(cat).map((k) => (
                     <button key={k} type="button" className={value === k ? 'on' : ''} onClick={() => pick(k)}>
                       <span>{FORMS[k].label}</span>

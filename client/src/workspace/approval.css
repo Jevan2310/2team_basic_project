@@ -40,8 +40,15 @@ body .tt-page.ap-page button.ap-fbtn:hover, body .tt-page.ap-page button.ap-fbtn
 body .tt-page.ap-page button.ap-fbtn.on { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); background: var(--primary-soft); color: var(--primary); }
 .ap-fbtn svg { opacity: 0.7; }
 .ap-chips { margin-top: -4px; }
-.dcf-group { display: flex; flex-direction: column; gap: 1px; padding-top: 6px; }
-.dcf-group > small { padding: 0 10px 2px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+/* 양식 걸러내기 목록: 카테고리마다 구분선 + 머리글, 양식은 들여 쓰기 */
+.dcf-list.ap-formlist { max-height: 380px; gap: 0; }
+.ap-fl-all { padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid color-mix(in srgb, var(--border) 80%, transparent); }
+.ap-fl-group { display: flex; flex-direction: column; gap: 1px; padding: 6px 0 4px; }
+.ap-fl-group + .ap-fl-group { border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.ap-fl-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 10px 4px; font-size: 12px; font-weight: 700; color: var(--text); }
+.ap-fl-head small { min-width: 18px; padding: 0 5px; border-radius: 999px; background: #f1f3f6; font-size: 11px; font-weight: 600; color: var(--muted); text-align: center; }
+.dcf-list.ap-formlist .ap-fl-group button { height: 32px; padding-left: 20px; font-size: 13px; color: var(--text-2); }
+.dcf-list.ap-formlist .ap-fl-group button.on { color: var(--primary); }
 
 /* 목록 | 자세히 */
 .ap-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; transition: grid-template-columns 0.32s var(--ease); }
@@ -171,3 +178,42 @@ body .tt-page.ap-page.has-sel button.ap-row { box-sizing: border-box; height: 81
   .ap-filter-btns { justify-content: flex-end; }
   .ap-search { flex: 0 0 244px; }
 }
+
+/* 기안 창: 내 연차 확인 (휴가 종류 줄 오른쪽 버튼 → 말풍선) */
+.ap-field-r { margin-left: auto; }
+.ap-leave-btn { display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 8px 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 12.5px; font-weight: 600; color: var(--text-2); cursor: pointer; }
+.ap-leave-btn:hover, .ap-leave-btn.open { border-color: var(--primary); color: var(--primary); }
+.ap-leave-btn svg { transition: transform 0.15s; }
+.ap-leave-btn.open svg { transform: rotate(180deg); }
+.ap-leave-pop { position: fixed; z-index: 1200; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 32px rgb(16 24 40 / 0.14), 0 2px 6px rgb(16 24 40 / 0.06); animation: fade-in 0.14s ease-out; }
+.ap-leave-pop::before { content: ''; position: absolute; top: -6px; right: 22px; width: 10px; height: 10px; border-top: 1px solid var(--border); border-left: 1px solid var(--border); background: var(--surface); transform: rotate(45deg); }
+.ap-leave-k { font-size: 12px; font-weight: 600; color: var(--muted); }
+.ap-leave-n { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+.ap-leave-n small { font-size: 13px; font-weight: 500; color: var(--muted); }
+.ap-leave-bar { display: block; height: 6px; margin: 6px 0 2px; border-radius: 999px; background: #eef0f4; overflow: hidden; }
+.ap-leave-bar i { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+.ap-leave-sub { font-size: 12px; color: var(--muted); }
+.ap-leave-after { margin-top: 6px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); font-size: 12.5px; color: var(--text-2); }
+.ap-leave-after b { color: var(--primary); }
+.ap-leave-after.over b { color: #dc2626; }
+.ap-leave-demo { align-self: flex-end; font-size: 11px; color: var(--text-3); }
+
+/* 내 서명 창 (Signature.jsx) — 연한 회색 칸 + 서명 기준선, 둥근 버튼 */
+.dialog.sig-dialog-box { width: min(520px, 100%); }
+.sig-dialog { display: flex; flex-direction: column; gap: 14px; }
+.sig-lead { margin: -4px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--muted); }
+.sig-pad { position: relative; border: 1px solid var(--border); border-radius: 14px; background: #f8fafc; overflow: hidden; }
+.sig-canvas { display: block; width: 100%; aspect-ratio: 600 / 220; touch-action: none; cursor: crosshair; }
+.sig-baseline { position: absolute; left: 22px; right: 22px; bottom: 28%; height: 1px; background: #d5dae2; pointer-events: none; }
+.sig-baseline { font-size: 0; }
+.sig-baseline::before { content: '×'; position: absolute; left: 0; bottom: 4px; font-size: 15px; line-height: 1; color: #a8b0bd; }
+.sig-hint { position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: 12%; font-size: 13.5px; color: var(--text-3); pointer-events: none; }
+.sig-clear { position: absolute; top: 10px; right: 10px; height: 28px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 12.5px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.sig-clear:hover { border-color: var(--primary); color: var(--primary); }
+.sig-saved { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: #f8fafc; }
+.sig-saved-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.sig-saved-label i { width: 7px; height: 7px; border-radius: 50%; background: var(--primary); }
+.sig-saved-img { display: block; width: 100%; aspect-ratio: 600 / 220; object-fit: contain; }
+.sig-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.sig-foot .sig-remove { margin-right: auto; }
+.sig-foot .ap-btn.danger-text:hover:not(:disabled) { background: #fef2f2; color: #dc2626; }

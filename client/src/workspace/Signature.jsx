@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import Dialog from '../components/common/Dialog.jsx';
 import { downloadSignature } from './approvalPdf.js';
+import './approval.css';
 
 // 수기 서명: 마우스·터치·펜으로 그리고, 투명 배경 PNG(data URL)로 저장한다.
 // 저장한 서명은 서버(user_signatures)에 두고, 결재할 때 그 순간의 이미지를 서버가 문서 이력에 복사한다.
@@ -58,7 +59,7 @@ export function SignaturePad({ onChange }) {
   };
 
   return (
-    <div className="sig-pad">
+    <div className={`sig-pad ${empty ? 'is-empty' : ''}`}>
       <canvas
         ref={canvasRef}
         width={PAD_W}
@@ -70,10 +71,14 @@ export function SignaturePad({ onChange }) {
         onPointerUp={up}
         onPointerCancel={up}
       />
-      <div className="sig-pad-bar">
-        <span className="muted">{empty ? '여기에 마우스나 손가락으로 서명해 주세요' : '다시 그리려면 지우기'}</span>
-        <button type="button" onClick={clear} disabled={empty}>지우기</button>
-      </div>
+      {/* 서명 기준선 · 안내 글 (그리기 시작하면 사라짐) · 지우기 (그렸을 때만) */}
+      <span className="sig-baseline" aria-hidden="true">×</span>
+      {empty && <span className="sig-hint" aria-hidden="true">여기에 서명해 주세요</span>}
+      {!empty && (
+        <button type="button" className="sig-clear" onClick={clear}>
+          지우기
+        </button>
+      )}
     </div>
   );
 }
@@ -83,53 +88,75 @@ export function SignatureImage({ src, alt = '서명', small = false }) {
   return <img className={`sig-img${small ? ' small' : ''}`} src={src} alt={alt} />;
 }
 
-// "내 서명" 창: 지금 보는 사람 본인의 서명만 보고·내려받고·바꾸고·지운다
-export function SignatureDialog({ name, current, onSave, onClose }) {
+// "내 서명" 창: 지금 보는 사람 본인의 서명만 보고 · 내려받고 · 바꾸고 · 지운다
+//   한 번 등록하면 승인 · 전결할 때마다 자동으로 들어간다 (서버 user_signatures, 결재할 때 그 순간 이미지를 이력에 복사)
+export function SignatureDialog({ current, onSave, onClose }) {
   const [drawing, setDrawing] = useState(!current);
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState('');
 
   const save = () => {
-    if (!draft) return setError('빈 서명은 저장할 수 없어요. 먼저 서명을 그려 주세요.');
+    if (!draft) return setError('먼저 서명을 그려 주세요.');
     onSave(draft);
+    setDrawing(false);
+    setDraft(null);
+    setError('');
+  };
+  const cancelDraw = () => {
     setDrawing(false);
     setDraft(null);
     setError('');
   };
 
   return (
-    <Dialog title={`${name} 서명`} onClose={onClose} wide>
-      <div className="dialog-form sig-dialog">
-        <p className="muted composer-hint">
-          결재할 때 이 서명을 쓰면, 그 순간의 이미지가 문서에 함께 남아요. 나중에 서명을 바꾸거나 지워도 이미 결재한 문서의 서명은 그대로예요. <span className="tt-proto">시연</span>
-        </p>
-        {current && !drawing && (
+    <Dialog title="내 서명" onClose={onClose} className="sig-dialog-box">
+      <div className="sig-dialog">
+        <p className="sig-lead">한 번 등록하면 승인 · 전결할 때마다 자동으로 들어가요. 바꾸거나 지워도 이미 결재한 문서의 서명은 그대로예요.</p>
+        {drawing ? (
           <>
-            <SignatureImage src={current} alt={`${name} 저장된 서명`} />
-            <div className="dialog-buttons">
-              <button type="button" onClick={() => onSave(null)}>삭제</button>
-              <button type="button" onClick={() => downloadSignature(name, current)}>PNG 내려받기</button>
-              <button type="button" className="primary" onClick={() => setDrawing(true)}>다시 그리기</button>
-            </div>
-          </>
-        )}
-        {!current && !drawing && <p className="muted">저장된 서명이 없어요.</p>}
-        {drawing && (
-          <>
-            <SignaturePad onChange={(d) => { setDraft(d); setError(''); }} />
+            <SignaturePad
+              onChange={(d) => {
+                setDraft(d);
+                setError('');
+              }}
+            />
             {error && <p className="form-error">{error}</p>}
-            <div className="dialog-buttons">
-              {current && <button type="button" onClick={() => { setDrawing(false); setDraft(null); setError(''); }}>취소</button>}
-              <button type="button" className="primary" onClick={save}>서명 저장</button>
+            <div className="sig-foot">
+              {current && (
+                <button type="button" className="ap-btn ghost" onClick={cancelDraw}>
+                  취소
+                </button>
+              )}
+              <button type="button" className="ap-btn primary" onClick={save}>
+                {current ? '이 서명으로 바꾸기' : '서명 등록'}
+              </button>
             </div>
           </>
-        )}
-        {!drawing && (
-          <div className="dialog-buttons">
-            {!current && <button type="button" className="primary" onClick={() => setDrawing(true)}>서명 그리기</button>}
-            <button type="button" onClick={onClose}>닫기</button>
-          </div>
-        )}
+        ) : current ? (
+          <>
+            <div className="sig-saved">
+              <span className="sig-saved-label">
+                <i aria-hidden="true" />
+                등록된 서명
+              </span>
+              <img className="sig-saved-img" src={current} alt="등록된 내 서명" />
+            </div>
+            <div className="sig-foot">
+              <button type="button" className="ap-btn ghost danger-text sig-remove" onClick={() => onSave(null)}>
+                지우기
+              </button>
+              <button type="button" className="ap-btn ghost" onClick={() => downloadSignature('내 서명', current)}>
+                PNG 저장
+              </button>
+              <button type="button" className="ap-btn" onClick={() => setDrawing(true)}>
+                다시 그리기
+              </button>
+              <button type="button" className="ap-btn primary" onClick={onClose}>
+                확인
+              </button>
+            </div>
+          </>
+        ) : null}
       </div>
     </Dialog>
   );

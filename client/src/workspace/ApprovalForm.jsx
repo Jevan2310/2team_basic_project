@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { usePopover } from '../components/common/usePopover.js';
 import Dialog from '../components/common/Dialog.jsx';
 import { useAuth } from '../auth/useAuth.js';
 import { FORM_CATEGORIES, FORMS, VACATION_TYPES, PAY_METHODS, formsOf, emptyForm, checkForm, autoTitle, purchaseTotal, vacationDays, won, sampleDoc } from './approval.js';
@@ -8,30 +10,46 @@ import DatePicker from '../components/common/DatePicker.jsx';
 import './approval.css';
 import { useDemo } from './demoData.js';
 
-// 연차 띠: 휴가 신청 문서를 보거나 휴가 신청서를 쓸 때만 보여 준다 (연차 수는 아직 시연 값)
-export function LeaveBand() {
+// 내 연차 확인: 휴가 신청서의 '휴가 종류' 줄 오른쪽 작은 버튼 → 누르면 말풍선 (남은 연차 · 사용 · 이번 신청 뒤)
+// 연차 수는 아직 시연 값 (개발 서버에서만 '시연 값' 표시)
+function LeaveCheck({ days }) {
   const { state } = useDemo();
   const { total, used } = state.leave;
+  const left = total - used;
+  const p = usePopover({ width: 248, height: 200 });
+  const btnRect = p.open ? p.btn.current?.getBoundingClientRect() : null;
+  const style = p.style && btnRect ? { ...p.style, maxHeight: undefined, left: Math.max(8, btnRect.right - 248) } : p.style; // 버튼 오른쪽 끝에 맞춤
+  const after = left - days;
   return (
-    <div className="tt-leave ap-leave">
-      <div>
-        <strong>{total - used}일</strong>
-        <span>
-          남은 연차 {import.meta.env.DEV && <span className="tt-proto">시연</span>}
-        </span>
-      </div>
-      <div>
-        <strong>{used}일</strong>
-        <span>사용</span>
-      </div>
-      <div>
-        <strong>{total}일</strong>
-        <span>올해 연차</span>
-      </div>
-      <div className="tt-leave-bar">
-        <span style={{ width: `${Math.min(100, (used / total) * 100)}%` }} />
-      </div>
-    </div>
+    <>
+      <button ref={p.btn} type="button" className={`ap-leave-btn ${p.open ? 'open' : ''}`} onClick={p.toggle} aria-haspopup="dialog" aria-expanded={p.open}>
+        내 연차
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      {p.open &&
+        p.pos &&
+        createPortal(
+          <div ref={p.pop} className="ap-leave-pop" role="dialog" aria-label="내 연차" style={style}>
+            <span className="ap-leave-k">남은 연차</span>
+            <strong className="ap-leave-n">
+              {left}일<small> / {total}일</small>
+            </strong>
+            <span className="ap-leave-bar" aria-hidden="true">
+              <i style={{ width: `${Math.max(0, Math.min(100, (left / total) * 100))}%` }} />
+            </span>
+            <span className="ap-leave-sub">올해 {used}일 사용</span>
+            {days > 0 && (
+              <span className={`ap-leave-after ${after < 0 ? 'over' : ''}`}>
+                이번 신청 {days}일 → 신청 뒤 <b>{after}일</b>
+              </span>
+            )}
+            {import.meta.env.DEV && <small className="ap-leave-demo">시연 값</small>}
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
 
@@ -170,14 +188,19 @@ export default function ApprovalForm({ doc, rooms, onSave, onClose, onSampleSave
 
         {form === 'vacation' && (
           <>
-            <LeaveBand />
-            <Field label="휴가 종류">
-              <select value={values.type} onChange={(e) => setValues((prev) => ({ ...prev, type: e.target.value, to: e.target.value.includes('반차') && prev.from ? prev.from : prev.to }))}>
+            <div className="ap-field">
+              <span className="ap-field-l">
+                휴가 종류
+                <span className="ap-field-r">
+                  <LeaveCheck days={values.from && values.to && values.to >= values.from ? vacationDays(values) : 0} />
+                </span>
+              </span>
+              <select aria-label="휴가 종류" value={values.type} onChange={(e) => setValues((prev) => ({ ...prev, type: e.target.value, to: e.target.value.includes('반차') && prev.from ? prev.from : prev.to }))}>
                 {VACATION_TYPES.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
               </select>
-            </Field>
+            </div>
             <div className="ap-frow">
               <Field label="시작" req>
                 <DatePicker value={values.from} onChange={(d) => setValues((prev) => ({ ...prev, from: d, to: !prev.to || prev.to < d || String(prev.type).includes('반차') ? d : prev.to }))} ariaLabel="휴가 시작" />

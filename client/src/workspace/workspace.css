@@ -653,13 +653,8 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
 .ap-pdf-bar .muted { margin-left: auto; font-size: 13px; }
 .ap-pdf-pages { display: flex; flex-direction: column; align-items: center; gap: 12px; max-height: 65vh; overflow: auto; padding: 12px; background: #e5e7eb; border-radius: 8px; }
 .ap-pdf-pages img { width: 100%; max-width: 620px; background: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / 0.18); }
-.sig-pad { display: flex; flex-direction: column; gap: 6px; }
-.sig-canvas { width: 100%; max-width: 480px; aspect-ratio: 600 / 220; border: 2px dashed var(--border); border-radius: 10px; background: #fff; touch-action: none; cursor: crosshair; }
-.sig-pad-bar { display: flex; align-items: center; gap: 8px; max-width: 480px; font-size: 13px; }
-.sig-pad-bar .muted { margin-right: auto; }
 .sig-img { display: block; width: 100%; max-width: 360px; aspect-ratio: 600 / 220; object-fit: contain; border: 1px solid var(--border); border-radius: 8px; background: repeating-conic-gradient(#f3f4f6 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
 .sig-img.small { width: 96px; max-width: 96px; border-radius: 4px; }
-.sig-dialog { gap: 10px; }
 
 /* ── Google 연결 창 (GoogleConnect) — 공유 창과 같은 결: 흰 바탕, 둥근 모서리, 회색 보조 글 ── */
 .gconn-dialog { width: min(440px, 100%); max-height: 90vh; padding: 20px 24px 22px; border-radius: 18px; line-height: 1.6; }
