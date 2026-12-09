@@ -1,0 +1,331 @@
+import { pool, batch, queryIn } from '../../lib/db.js';
+import { getIo } from '../../realtime/io.js';
+import { findFile } from '../drive/drive.service.js';
+import { checkRange } from '../calendar/calendar.rules.js';
+import { nowKst, addDays } from '../meetings/meetings.rules.js';
+import { cleanDoc, checkStatus, cleanNote, LIMITS, DIR_LABEL, FIRST_STATUS, DONE_STATUS, STATUSES, badRequest, forbidden, notFound } from './documents.rules.js';
+
+// 공문 대장. 화면(REST, documents.routes.js)과 봇 도구(bot/tools/documents.js)가 같은 함수를 쓴다. 모두 "누가 하는지(user)"를 받는다
+//   listDocs(user, { dir, status, q, mine, offset, limit }) → { docs, total, counts, myOpen }
+//   getDoc(user, id)                → doc (+ files, notes, replies(회신), original(회신하는 원문))
+//   createDoc(user, dir, input)     → doc   문서번호는 서버가 (수신-2026-001), 담당자를 정하면 알림
+//   updateDoc(user, id, input)      → doc   발송완료한 발신 공문은 먼저 "발송 취소"
+//   setStatus(user, id, status)     → doc   회신(발신)을 발송완료하면 원문(수신)도 처리완료
+//   deleteDoc(user, id)             → true  등록한 사람 · 관리자
+//   addNote(user, id, body) · deleteNote(user, noteId)   검토 의견 (담당자 · 등록한 사람에게 알림)
+//   dueList(user, from, to)         → 캘린더: 그 기간에 회신 기한인 내 공문 (담당 · 내 부서 담당 · 내가 등록)
+//   remindDue()                     → 예약 실행: 회신 기한 하루 전 · 당일 알림 (하루 한 번)
+// doc = { id, dir, docNo, title, org, orgRef, docDate, body, status, department, assignee: { id, nickname, department } | null,
+//         dueDate, dueIn(오늘부터 남은 날, 처리 끝났으면 null), replyTo, cc, signer, createdBy, sentAt, doneAt, createdAt, updatedAt,
+//         fileIds, replyCount, noteCount, canEdit, canDelete, mineAssigned }
+// 보기: 직원 누구나. 실시간: 바뀌면 모두에게 document:changed (화면이 다시 받음)
+
+const isAdmin = (u) => u.role === 'admin';
+const SELECT = `SELECT d.id, d.dir, d.doc_no AS docNo, d.title, d.org, d.org_ref AS orgRef, d.doc_date AS docDate, d.body, d.status,
+  d.department, d.assignee_id AS assigneeId, a.nickname AS assigneeName, a.department AS assigneeDept, d.due_date AS dueDate,
+  d.reply_to AS replyTo, d.cc, d.signer, d.created_by AS createdById, c.nickname AS creatorName, d.sent_at AS sentAt, d.done_at AS doneAt,
+  d.created_at AS createdAt, d.updated_at AS updatedAt,
+  (SELECT COUNT(*) FROM official_docs r WHERE r.reply_to = d.id) AS replyCount,
+  (SELECT COUNT(*) FROM official_doc_notes n WHERE n.doc_id = d.id AND n.kind = 'comment') AS noteCount
+  FROM official_docs d LEFT JOIN users a ON a.id = d.assignee_id LEFT JOIN users c ON c.id = d.created_by`;
+
+const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+const canEditOf = (user, d) => isAdmin(user) || d.createdById === user.id || d.assigneeId === user.id || (Boolean(d.department) && user.department === d.department);
+const canDeleteOf = (user, d) => isAdmin(user) || d.createdById === user.id;
+const isOpen = (d) => d.status !== DONE_STATUS[d.dir];
+
+function shape(user, d, files = []) {
+  const today = nowKst().date;
+  return {
+    id: d.id,
+    dir: d.dir,
+    docNo: d.docNo,
+    title: d.title,
+    org: d.org,
+    orgRef: d.orgRef,
+    docDate: d.docDate,
+    body: d.body,
+    status: d.status,
+    department: d.department,
+    assignee: d.assigneeId ? { id: d.assigneeId, nickname: d.assigneeName, department: d.assigneeDept } : null,
+    dueDate: d.dueDate,
+    dueIn: d.dueDate && isOpen(d) ? daysBetween(today, d.dueDate) : null,
+    replyTo: d.replyTo,
+    cc: d.cc,
+    signer: d.signer,
+    createdBy: d.createdById ? { id: d.createdById, nickname: d.creatorName } : null,
+    sentAt: d.sentAt,
+    doneAt: d.doneAt,
+    createdAt: d.createdAt,
+    updatedAt: d.updatedAt,
+    fileIds: files,
+    replyCount: d.replyCount,
+    noteCount: d.noteCount,
+    canEdit: canEditOf(user, d),
+    canDelete: canDeleteOf(user, d),
+    mineAssigned: d.assigneeId === user.id,
+  };
+}
+
+async function rowOf(id) {
+  const [[row]] = await pool.query(`${SELECT} WHERE d.id = ?`, [id]);
+  if (!row) throw notFound();
+  return row;
+}
+
+// ── 실시간 · 기록 ──
+const changed = () => getIo().emit('document:changed', {});
+const toUsers = (ids, event, data) => {
+  const rooms = [...new Set(ids.filter(Boolean))].map((id) => `user:${id}`);
+  if (rooms.length) getIo().to(rooms).emit(event, data);
+};
+const brief = (d, by, extra = {}) => ({ id: d.id, docNo: d.docNo, title: d.title, org: d.org, dueDate: d.dueDate, by: { id: by.id, nickname: by.nickname }, ...extra });
+const event = (docId, user, body) => ['INSERT INTO official_doc_notes (doc_id, user_id, kind, body) VALUES (?, ?, ?, ?)', [docId, user?.id ?? null, 'event', body]];
+
+// 담당 부서만 정했으면 그 부서 사람, 담당자를 정했으면 그 사람
+async function audienceOf(d) {
+  if (d.assigneeId) return [d.assigneeId];
+  if (!d.department) return [];
+  const [rows] = await pool.query(`SELECT id FROM users WHERE role != 'bot' AND department = ?`, [d.department]);
+  return rows.map((r) => r.id);
+}
+
+// ── 값 확인 ──
+async function checkRefs(user, v, keepFiles = []) {
+  if (v.department) {
+    const [[dept]] = await pool.query('SELECT 1 AS ok FROM departments WHERE name = ?', [v.department]);
+    if (!dept) throw badRequest('없는 부서예요.');
+  }
+  if (v.assigneeId) {
+    const [[u]] = await pool.query(`SELECT department FROM users WHERE id = ? AND role != 'bot'`, [v.assigneeId]);
+    if (!u) throw badRequest('담당자를 다시 골라 주세요.');
+    if (!v.department) v.department = u.department ?? null; // 담당자만 고르면 그 사람 부서가 담당 부서
+  }
+  if (v.replyTo) {
+    const [[orig]] = await pool.query('SELECT dir FROM official_docs WHERE id = ?', [v.replyTo]);
+    if (!orig || orig.dir !== 'in') throw badRequest('회신할 수신 공문을 다시 골라 주세요.');
+  }
+  for (const id of v.fileIds) {
+    if (keepFiles.includes(id)) continue;
+    try {
+      await findFile(user, id, 'view');
+    } catch {
+      throw badRequest('첨부할 수 없는 파일이 있어요. 내가 볼 수 있는 드라이브 파일만 붙일 수 있어요.');
+    }
+  }
+  return v;
+}
+const fileRows = (docId, ids) => ids.map((fid, i) => ['INSERT INTO official_doc_files (doc_id, file_id, sort_order) VALUES (?, ?, ?)', [docId, fid, i]]);
+
+// ── 읽기 ──
+// mine: 'assigned' 내 담당(나 또는 내 부서) · 'created' 내가 등록 / status: 상태 하나 또는 'open'(처리 안 끝남)
+export async function listDocs(user, { dir, status, q, mine, offset = 0, limit = 50 } = {}) {
+  const conds = ['1 = 1'];
+  const args = [];
+  if (dir === 'in' || dir === 'out') {
+    conds.push('d.dir = ?');
+    args.push(dir);
+  }
+  if (status === 'open') conds.push(`d.status NOT IN ('처리완료', '발송완료')`);
+  else if (status && Object.values(STATUSES).flat().includes(status)) {
+    conds.push('d.status = ?');
+    args.push(status);
+  }
+  if (mine === 'assigned') {
+    conds.push('(d.assignee_id = ? OR (d.assignee_id IS NULL AND d.department IS NOT NULL AND d.department = ?))');
+    args.push(user.id, user.department ?? '');
+  } else if (mine === 'created') {
+    conds.push('d.created_by = ?');
+    args.push(user.id);
+  }
+  const words = String(q ?? '').trim().slice(0, LIMITS.q).split(/\s+/).filter(Boolean).slice(0, 5);
+  for (const w of words) {
+    const like = `%${w.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+    conds.push(`(d.title LIKE ? ESCAPE '\\' OR d.org LIKE ? ESCAPE '\\' OR d.doc_no LIKE ? ESCAPE '\\' OR d.org_ref LIKE ? ESCAPE '\\' OR d.body LIKE ? ESCAPE '\\')`);
+    args.push(like, like, like, like, like);
+  }
+  const where = conds.join(' AND ');
+  const size = Math.min(Math.max(Number(limit) || 50, 1), 100);
+  const from = Math.max(Number(offset) || 0, 0);
+  const [rows] = await pool.query(`${SELECT} WHERE ${where} ORDER BY d.doc_date DESC, d.id DESC LIMIT ? OFFSET ?`, [...args, size, from]);
+  const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM official_docs d WHERE ${where}`, args);
+  const [counts] = await pool.query('SELECT dir, status, COUNT(*) AS n FROM official_docs GROUP BY dir, status');
+  const [[{ myOpen }]] = await pool.query(
+    `SELECT COUNT(*) AS myOpen FROM official_docs WHERE status NOT IN ('처리완료', '발송완료')
+      AND (assignee_id = ? OR (assignee_id IS NULL AND department IS NOT NULL AND department = ?))`,
+    [user.id, user.department ?? ''],
+  );
+  const byDir = { in: {}, out: {} };
+  for (const c of counts) byDir[c.dir][c.status] = c.n;
+  return { docs: rows.map((d) => shape(user, d)), total, counts: byDir, myOpen };
+}
+
+export async function getDoc(user, id) {
+  const d = await rowOf(id);
+  const [files] = await pool.query('SELECT file_id AS id FROM official_doc_files WHERE doc_id = ? ORDER BY sort_order, file_id', [id]);
+  const [notes] = await pool.query(
+    `SELECT n.id, n.kind, n.body, n.created_at AS createdAt, n.user_id AS userId, u.nickname FROM official_doc_notes n LEFT JOIN users u ON u.id = n.user_id
+      WHERE n.doc_id = ? ORDER BY n.id LIMIT 300`,
+    [id],
+  );
+  const [replies] = await pool.query(`${SELECT} WHERE d.reply_to = ? ORDER BY d.doc_date, d.id`, [id]);
+  const original = d.replyTo ? await rowOf(d.replyTo).catch(() => null) : null;
+  return {
+    ...shape(
+      user,
+      d,
+      files.map((f) => f.id),
+    ),
+    notes: notes.map((n) => ({ id: n.id, kind: n.kind, body: n.body, createdAt: n.createdAt, user: n.userId ? { id: n.userId, nickname: n.nickname } : null, canDelete: n.kind === 'comment' && (n.userId === user.id || isAdmin(user)) })),
+    replies: replies.map((r) => shape(user, r)),
+    original: original ? shape(user, original) : null,
+  };
+}
+
+export async function dueList(user, from, to) {
+  checkRange(from, to);
+  const [rows] = await pool.query(
+    `${SELECT} WHERE d.due_date BETWEEN ? AND ? AND d.status NOT IN ('처리완료', '발송완료')
+        AND (d.assignee_id = ? OR d.created_by = ? OR (d.assignee_id IS NULL AND d.department IS NOT NULL AND d.department = ?))
+      ORDER BY d.due_date, d.id LIMIT 200`,
+    [from, to, user.id, user.id, user.department ?? ''],
+  );
+  return rows.map((d) => shape(user, d));
+}
+
+// ── 쓰기 ──
+export async function createDoc(user, dir, input) {
+  if (user.role === 'bot') throw forbidden('봇은 공문을 등록할 수 없어요.');
+  const v = await checkRefs(user, cleanDoc(input, dir));
+  const year = Number(nowKst().date.slice(0, 4));
+  let id = null;
+  // 문서번호: 그해 그 종류의 다음 번호 (동시에 등록해 번호가 겹치면 다시)
+  for (let tries = 0; tries < 3 && !id; tries += 1) {
+    try {
+      const [r] = await pool.query(
+        `INSERT INTO official_docs (dir, year, seq, doc_no, title, org, org_ref, doc_date, body, status, department, assignee_id, due_date, reply_to, cc, signer, created_by)
+         SELECT ?, ?, n, printf('%s-%d-%03d', ?, ?, n), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+           FROM (SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM official_docs WHERE dir = ? AND year = ?)`,
+        [dir, year, DIR_LABEL[dir], year, v.title, v.org, v.orgRef, v.docDate, v.body, FIRST_STATUS[dir], v.department, v.assigneeId, v.dueDate, v.replyTo, v.cc, v.signer, user.id, dir, year],
+      );
+      id = r.insertId;
+    } catch (err) {
+      if (err.code !== 'ER_DUP_ENTRY') throw err;
+    }
+  }
+  if (!id) throw Object.assign(new Error('문서번호를 정하지 못했어요. 다시 해 주세요.'), { status: 409 });
+  await batch([...fileRows(id, v.fileIds), event(id, user, `${DIR_LABEL[dir]} 공문 등록${v.replyTo ? ' (회신)' : ''}`)]);
+  if (v.replyTo) await pool.query(...event(v.replyTo, user, `회신 공문 작성 시작`));
+  const d = await rowOf(id);
+  changed();
+  const who = (await audienceOf(d)).filter((x) => x !== user.id);
+  if (who.length) toUsers(who, 'document:assigned', brief(d, user));
+  return getDoc(user, id);
+}
+
+export async function updateDoc(user, id, input) {
+  const before = await rowOf(id);
+  if (!canEditOf(user, before)) throw forbidden('등록한 사람 · 담당자 · 담당 부서 · 관리자만 고칠 수 있어요.');
+  if (before.dir === 'out' && before.status === '발송완료') throw badRequest('발송한 공문은 고칠 수 없어요. 고치려면 먼저 "발송 취소"를 해 주세요.');
+  const [kept] = await pool.query('SELECT file_id AS id FROM official_doc_files WHERE doc_id = ? ORDER BY sort_order, file_id', [id]);
+  const v = await checkRefs(
+    user,
+    cleanDoc(input, before.dir),
+    kept.map((k) => k.id),
+  );
+  if (v.replyTo === id) throw badRequest('자기 자신에게 회신할 수 없어요.');
+  const notes = [];
+  if (v.assigneeId !== before.assigneeId || v.department !== before.department) notes.push('담당 바뀜');
+  if (v.dueDate !== before.dueDate) notes.push(v.dueDate ? `회신 기한 ${v.dueDate}` : '회신 기한 없앰');
+  await batch([
+    [
+      `UPDATE official_docs SET title = ?, org = ?, org_ref = ?, doc_date = ?, body = ?, department = ?, assignee_id = ?, due_date = ?, reply_to = ?, cc = ?, signer = ?,
+              due_reminded = CASE WHEN due_date IS ? THEN due_reminded ELSE NULL END, updated_at = datetime('now', '+9 hours') WHERE id = ?`,
+      [v.title, v.org, v.orgRef, v.docDate, v.body, v.department, v.assigneeId, v.dueDate, v.replyTo, v.cc, v.signer, v.dueDate, id],
+    ],
+    ['DELETE FROM official_doc_files WHERE doc_id = ?', [id]],
+    ...fileRows(id, v.fileIds),
+    ...(notes.length ? [event(id, user, notes.join(' · '))] : [event(id, user, '내용 고침')]),
+  ]);
+  const after = await rowOf(id);
+  changed();
+  const beforeWho = await audienceOf(before);
+  const who = (await audienceOf(after)).filter((x) => x !== user.id && !beforeWho.includes(x));
+  if (who.length) toUsers(who, 'document:assigned', brief(after, user));
+  return getDoc(user, id);
+}
+
+export async function setStatus(user, id, rawStatus) {
+  const d = await rowOf(id);
+  if (!canEditOf(user, d)) throw forbidden('등록한 사람 · 담당자 · 담당 부서 · 관리자만 상태를 바꿀 수 있어요.');
+  const status = checkStatus(d.dir, rawStatus);
+  if (status === d.status) return getDoc(user, id);
+  const steps = [
+    [
+      `UPDATE official_docs SET status = ?,
+              sent_at = CASE WHEN ? = '발송완료' THEN datetime('now', '+9 hours') WHEN dir = 'out' THEN NULL ELSE sent_at END,
+              done_at = CASE WHEN ? = '처리완료' THEN datetime('now', '+9 hours') WHEN dir = 'in' THEN NULL ELSE done_at END,
+              updated_at = datetime('now', '+9 hours') WHERE id = ?`,
+      [status, status, status, id],
+    ],
+    event(id, user, d.dir === 'out' && d.status === '발송완료' ? '발송 취소 → 작성중' : `상태: ${d.status} → ${status}`),
+  ];
+  // 회신(발신)을 발송하면 원문(수신)은 처리완료
+  if (status === '발송완료' && d.replyTo) {
+    const [[orig]] = await pool.query('SELECT status FROM official_docs WHERE id = ?', [d.replyTo]);
+    if (orig && orig.status !== '처리완료') {
+      steps.push([`UPDATE official_docs SET status = '처리완료', done_at = datetime('now', '+9 hours'), updated_at = datetime('now', '+9 hours') WHERE id = ?`, [d.replyTo]]);
+      steps.push(event(d.replyTo, user, `회신 ${d.docNo} 발송 → 처리완료`));
+    }
+  }
+  await batch(steps);
+  changed();
+  // 등록한 사람 · 담당에게 (바꾼 사람 빼고)
+  const who = [...(await audienceOf(d)), d.createdById].filter((x) => x && x !== user.id);
+  if (who.length) toUsers(who, 'document:status', brief(d, user, { status }));
+  return getDoc(user, id);
+}
+
+export async function deleteDoc(user, id) {
+  const d = await rowOf(id);
+  if (!canDeleteOf(user, d)) throw forbidden('등록한 사람과 관리자만 지울 수 있어요.');
+  await pool.query('DELETE FROM official_docs WHERE id = ?', [id]);
+  changed();
+  return true;
+}
+
+export async function addNote(user, id, body) {
+  if (user.role === 'bot') throw forbidden('봇은 의견을 쓸 수 없어요.');
+  const d = await rowOf(id);
+  const text = cleanNote(body);
+  await pool.query('INSERT INTO official_doc_notes (doc_id, user_id, kind, body) VALUES (?, ?, ?, ?)', [id, user.id, 'comment', text]);
+  changed();
+  const who = [...(await audienceOf(d)), d.createdById].filter((x) => x && x !== user.id);
+  if (who.length) toUsers(who, 'document:note', brief(d, user, { note: text.slice(0, 80) }));
+  return getDoc(user, id);
+}
+
+export async function deleteNote(user, noteId) {
+  const [[n]] = await pool.query('SELECT id, doc_id AS docId, user_id AS userId, kind FROM official_doc_notes WHERE id = ?', [noteId]);
+  if (!n || n.kind !== 'comment') throw notFound('의견');
+  if (n.userId !== user.id && !isAdmin(user)) throw forbidden('쓴 사람과 관리자만 지울 수 있어요.');
+  await pool.query('DELETE FROM official_doc_notes WHERE id = ?', [noteId]);
+  changed();
+  return getDoc(user, n.docId);
+}
+
+// ── 예약 실행: 회신 기한 알림 (하루 전 · 당일, 하루 한 번) ──
+export async function remindDue() {
+  const today = nowKst().date;
+  const [rows] = await pool.query(
+    `${SELECT} WHERE d.dir = 'in' AND d.status IN ('접수', '검토중') AND d.due_date IN (?, ?) AND (d.due_reminded IS NULL OR d.due_reminded != ?)`,
+    [today, addDays(today, 1), today],
+  );
+  for (const d of rows) {
+    const who = [...(await audienceOf(d))];
+    if (!who.length && d.createdById) who.push(d.createdById);
+    toUsers(who, 'document:due', { id: d.id, docNo: d.docNo, title: d.title, org: d.org, dueDate: d.dueDate, dueIn: daysBetween(today, d.dueDate) });
+  }
+  if (rows.length) await queryIn('UPDATE official_docs SET due_reminded = ? WHERE id IN (?) RETURNING id', rows.map((d) => d.id), [today]);
+  return rows.length;
+}

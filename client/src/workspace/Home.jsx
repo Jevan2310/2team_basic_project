@@ -6,6 +6,7 @@ import { useUnread } from '../notifications/useUnread.js';
 import { useDemo, todayKey, dateLabel } from './demoData.js';
 import { useMyMeetings } from '../meetings/meetingStore.js';
 import { useReportOverview, deadlineText, todayStr } from '../reports/reportStore.js';
+import { useDocList, dueLabel } from '../documents/docStore.js';
 import { useGoogleEvents } from '../google/googleCalendar.js';
 import { useMyEvents } from '../calendar/useCalendar.js';
 import { FORMS } from './approval.js';
@@ -49,6 +50,7 @@ export default function Home({ rooms }) {
   const mine = useMyEvents(t, t); // 캘린더에 저장한 내 일정 (실제)
   const meetings = useMyMeetings(t, t); // 오늘 내 회의실 예약 · 초대받은 회의 (실제)
   const report = useReportOverview('').data; // 이번 주 주간보고 (실제)
+  const myDocs = useDocList({ status: 'open', mine: 'assigned' }).data?.docs ?? []; // 내 담당 처리 중 공문 (실제)
 
   const unreadRooms = rooms.filter((r) => counts[r.id] > 0).sort((a, b) => counts[b.id] - counts[a.id]);
   const unreadTotal = unreadRooms.reduce((n, r) => n + counts[r.id], 0);
@@ -78,7 +80,7 @@ export default function Home({ rooms }) {
     const d = toMin(e.time) - nowMin;
     return d >= 0 && d <= SOON_MIN;
   });
-  // 순서: 공지(필독 먼저, 한 공지는 한 줄만) → 결재 → 주간보고 → 곧 시작할 일정. 안 읽은 대화는 아래 "안 읽은 대화" 카드에서
+  // 순서: 공지(필독 먼저, 한 공지는 한 줄만) → 결재 → 주간보고 → 공문 → 곧 시작할 일정. 안 읽은 대화는 아래 "안 읽은 대화" 카드에서
   const noticeRows = [...notices].sort((a, b) => Number(b.must) - Number(a.must));
   const actions = [
     ...noticeRows.map((n) => ({ key: `n${n.id}`, kind: n.must ? 'notice must' : 'notice', label: n.must ? '필독' : '공지', title: n.title, who: n.scope === 'all' ? '전체 공지' : n.department, when: n.author?.nickname ?? '', to: `/w/notice?id=${n.id}` })),
@@ -87,6 +89,11 @@ export default function Home({ rooms }) {
     ...(report && report.mine?.status !== 'submitted' && (now.getDay() >= 4 || now.getDay() === 0 || report.closed)
       ? [{ key: 'report-mine', kind: 'report', label: '보고', title: '이번 주 주간보고 쓰기', who: report.mine ? '임시 저장' : '아직 안 씀', when: deadlineText(report.deadline, report.closed, todayStr()), to: '/w/report?write=1' }]
       : []),
+    // 공문: 내 담당 중 회신 기한이 3일 안이거나 지난 것, 기한 없으면 아직 접수 상태인 것
+    ...myDocs
+      .filter((d) => (d.dueIn !== null && d.dueIn <= 3) || (d.dueIn === null && d.status === '접수'))
+      .sort((a, b) => (a.dueIn ?? 99) - (b.dueIn ?? 99))
+      .map((d) => ({ key: `doc${d.id}`, kind: 'document', label: '공문', title: d.title, who: d.org, when: dueLabel(d) || d.status, to: `/w/request?id=${d.id}` })),
     ...(report?.team?.toCheck ? [{ key: 'report-check', kind: 'report', label: '보고', title: `확인할 주간보고 ${report.team.toCheck}건`, who: report.team.department, when: '', to: '/w/report' }] : []),
     ...soon.map((e) => {
       const d = toMin(e.time) - nowMin;

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../auth/useAuth.js';
 import GoogleConnect from '../google/GoogleConnect.jsx';
 import { useGoogleEvents, CONNECT_RESULT } from '../google/googleCalendar.js';
 import EventDialog from '../calendar/EventDialog.jsx';
@@ -21,15 +20,12 @@ import RangePicker from '../calendar/RangePicker.jsx';
 import { useRangeEvents, rangeText } from '../calendar/useRangeEvents.js';
 import { useDemo, todayKey, dateLabel, shiftDay, EVENT_KINDS } from './demoData.js';
 import { useMyMeetings } from '../meetings/meetingStore.js';
+import { useDueDocs } from '../documents/docStore.js';
 
 // 업무 메뉴 화면: 캘린더(실제) · 요청(공문, 아직 시연 데이터)
 // 공지 → notices/, 회의실 → meetings/, 주간보고 → reports/, 결재 → ApprovalPage (모두 실제 저장)
 // rooms: 내가 참여한 채널 (카드를 보낼 수 있는 곳), toast: 아래쪽 짧은 안내
 
-const md = (key) => {
-  const [, m, d] = key.split('-').map(Number);
-  return `${m}/${d}`;
-};
 
 // 화면 위쪽 제목 줄 (시연 표시 포함)
 export function PageHead({ icon, title, sub, children, proto = true }) {
@@ -79,6 +75,8 @@ const toMeetingItem = (b) => ({
   to: `/w/meeting?id=${b.id}`,
   booking: b,
 });
+// 공문 회신 기한 (내 담당 · 내 부서 담당 · 내가 등록한 것, 처리 안 끝난 것)
+const toDocItem = (d) => ({ id: `d${d.id}`, date: d.dueDate, time: '종일', title: `[회신 기한] ${d.title}`, kind: 'document', to: `/w/request?id=${d.id}`, doc: d });
 const toGoogleItem = (e) => ({ id: `g${e.id}`, date: e.date, time: e.time, end: e.end, title: e.title, kind: 'google', link: e.link, location: e.location });
 // 캘린더 일정: 내 것(mine, 누르면 수정) / 남이 부서·전체에 공개한 것(shared, 보기만, 이름 표시)
 const toMineItem = (e) => ({
@@ -169,6 +167,7 @@ function SearchResults({ range, words, demoItems, holidayItems, order, renderIte
     ...loaded.mine.map((e) => toMineItem({ ...e, day: e.date < from ? from : e.date })),
     ...loaded.notices.map(toNoticeItem),
     ...loaded.meetings.map(toMeetingItem),
+    ...loaded.docs.map(toDocItem),
     ...loaded.google.map(toGoogleItem),
     ...demoItems.filter((e) => e.date >= from && e.date <= to && (e.first !== false || e.date === from)),
     ...holidayItems.filter((e) => e.date >= from && e.date <= to),
@@ -224,6 +223,8 @@ export function CalendarPage({ toast }) {
   const noticeSoon = useNoticeEvents(t, soonTo);
   const meetMonth = useMyMeetings(monthFrom, monthTo); // 내 회의실 예약 · 초대받은 회의 (실제)
   const meetSoon = useMyMeetings(t, soonTo);
+  const docMonth = useDueDocs(monthFrom, monthTo); // 공문 회신 기한 (실제)
+  const docSoon = useDueDocs(t, soonTo);
   const loadError = month.error ? `Google 일정: ${month.error}` : (mineMonth.error ?? soon.error ?? (noticeMonth.error && `공지 일정: ${noticeMonth.error}`) ?? (meetMonth.error && `회의실 예약: ${meetMonth.error}`));
   const holidays = useHolidays();
   const [hidden, setHidden] = useState(readHidden);
@@ -256,6 +257,7 @@ export function CalendarPage({ toast }) {
     ...spreadByDay(mineMonth.events, monthFrom, monthTo).map(toMineItem),
     ...noticeMonth.events.map(toNoticeItem),
     ...meetMonth.bookings.map(toMeetingItem),
+    ...docMonth.docs.map(toDocItem),
     ...demoItems,
     ...month.events.map(toGoogleItem),
     ...holidayItems.filter((e) => e.date >= monthFrom && e.date <= monthTo),
@@ -273,6 +275,7 @@ export function CalendarPage({ toast }) {
       .map(toMineItem),
     ...noticeSoon.events.map(toNoticeItem),
     ...meetSoon.bookings.filter((b) => !b.past).map(toMeetingItem),
+    ...docSoon.docs.map(toDocItem),
     // 여러 날 휴가는 시작하는 날(이미 시작했으면 오늘)에만 한 번
     ...demoItems.filter((e) => e.date >= t && e.date <= soonTo && (e.first !== false || e.date === t)),
     ...soon.events.map(toGoogleItem),
@@ -487,6 +490,7 @@ function dayLabel(e) {
   if (e.kind === 'mine') return shareSummary(e.event);
   if (e.kind === 'shared') return `${sharedLabel(e.event.visibility)}${e.event.owner.department ? ` · ${e.event.owner.department}` : ''}`;
   if (e.kind === 'notice') return `공지 · ${e.notice.scope === 'all' ? '전체' : e.notice.department}${e.notice.read ? '' : ' · 안 읽음'}`;
+  if (e.kind === 'document') return `공문 ${e.doc.docNo} · ${e.doc.org}`;
   if (e.kind === 'meeting') return `회의실 · ${e.booking.room.name} · ${e.booking.mine ? '내 예약' : `${e.booking.owner.nickname} 초대`}`;
   return `${EVENT_KINDS[e.kind].label}${e.kind === 'google' || e.kind === 'holiday' ? '' : ' (시연)'}`;
 }
@@ -530,90 +534,4 @@ function EventChip({ e, className, onOpen }) {
 
 // 주간보고 → reports/ReportPage.jsx (실제 저장)
 
-// ── 요청 (공문 수신·발신) ──
-export function RequestPage({ rooms, toast }) {
-  const { user } = useAuth();
-  const { state, setState } = useDemo();
-  const [dir, setDir] = useState('전체');
-  const list = state.requests.filter((r) => dir === '전체' || r.dir === dir);
-  const [selId, setSelId] = useState(null);
-  const sel = state.requests.find((r) => r.id === selId) ?? list[0];
-  const [roomId, setRoomId] = useState('');
-
-  const setStatus = (r, status) => setState((s) => ({ ...s, requests: s.requests.map((x) => (x.id === r.id ? { ...x, status } : x)) }));
-  const shareToChat = async () => {
-    if (!roomId) return toast('공유할 대화방을 골라 주세요');
-    const card = { kind: 'request', title: sel.title, fields: [['문서번호', sel.id], [sel.dir === '수신' ? '보낸 곳' : '받는 곳', sel.from], ['상태', sel.status], ...(sel.files.length ? [['첨부', sel.files.join(', ')]] : [])], note: `${user.nickname}님이 공유` };
-    const result = await emitAck('message:send-card', { roomId: Number(roomId), card });
-    toast(result.ok ? `# ${rooms.find((r) => r.id === Number(roomId))?.name} 에 공유했어요` : result.message);
-  };
-
-  return (
-    <div className="tt-page">
-      <PageHead title="요청 (공문)" sub="외부 기관·협력사와 주고받는 공문. 채팅으로 공유해 함께 검토해요.">
-        <button type="button" onClick={() => toast('공문 등록 (다음 단계 기능)')}>＋ 등록</button>
-      </PageHead>
-      <div className="tt-tabs">
-        {['전체', '수신', '발신'].map((d) => (
-          <button key={d} type="button" className={dir === d ? 'active' : ''} onClick={() => { setDir(d); setSelId(null); }}>
-            {d}
-          </button>
-        ))}
-      </div>
-      <div className="tt-split">
-        <ul className="tt-rows">
-          {list.map((r) => (
-            <li key={r.id}>
-              <button type="button" className={sel?.id === r.id ? 'active' : ''} onClick={() => setSelId(r.id)}>
-                <span>
-                  <small className={`tt-tag ${r.dir === '수신' ? '' : 'blue'}`}>{r.dir}</small> {r.title}
-                </span>
-                <small className="muted">
-                  {r.from} · {md(r.date)} · {r.status}
-                </small>
-              </button>
-            </li>
-          ))}
-        </ul>
-        {sel && (
-          <article className="tt-detail">
-            <h2>{sel.title}</h2>
-            <dl className="tt-fields">
-              <dt>문서번호</dt>
-              <dd>{sel.id}</dd>
-              <dt>{sel.dir === '수신' ? '보낸 곳' : '받는 곳'}</dt>
-              <dd>{sel.from}</dd>
-              <dt>일자</dt>
-              <dd>{dateLabel(sel.date)}</dd>
-            </dl>
-            <p className="tt-body">{sel.body}</p>
-            {sel.files.length > 0 && (
-              <p className="muted">
-                첨부: {sel.files.join(' · ')}
-              </p>
-            )}
-            <div className="tt-tabs small">
-              {['접수', '검토중', '처리완료'].map((s) => (
-                <button key={s} type="button" className={sel.status === s ? 'active' : ''} onClick={() => setStatus(sel, s)}>
-                  {s}
-                </button>
-              ))}
-            </div>
-            <div className="tt-actions">
-              <select value={roomId} onChange={(e) => setRoomId(e.target.value)} aria-label="공유할 대화방">
-                <option value="">공유할 대화방 선택</option>
-                {rooms.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    # {r.name}
-                  </option>
-                ))}
-              </select>
-              <button type="button" className="primary" onClick={shareToChat}>채팅으로 공유</button>
-            </div>
-          </article>
-        )}
-      </div>
-    </div>
-  );
-}
-
+// 공문 → documents/DocumentPage.jsx (실제 저장)

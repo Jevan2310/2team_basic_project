@@ -312,6 +312,33 @@
 - 채팅 카드: `kind: 'report'`, fields 의 `보고번호` 로 주간보고 화면(`/w/report?id=`)에 링크
 - 봇 도구 (`bot/tools/reports.js`, 보기만): `weekly_report_status`(내 보고 · 부서 현황), `read_weekly_report`
 
+## 공문 API (`/api/documents`, 모두 로그인 필요) — 시연 데이터 → 실제 저장 (DB `0010_documents.sql` — 공문 · 첨부 · 검토 의견/기록)
+
+받은 뒤 `cd worker && npm run db:migrate` 한 번.
+
+| 메서드 | 주소 | 보내는 값 | 받는 값 | 오류 |
+|---|---|---|---|---|
+| GET | `/api/documents?dir=&status=&q=&mine=&offset=&limit=` | — | `{ docs, total, counts: { in: {상태: 수}, out: {…} }, myOpen }` `dir` in·out, `status` 상태 하나 또는 `open`(처리 안 끝남), `mine` assigned(나 · 내 부서 담당) · created, `q` 제목 · 기관 · 문서번호 · 상대 번호 · 본문 | — |
+| GET | `/api/documents/due?from=&to=` | — | `{ docs }` 캘린더: 그 기간에 회신 기한인 내 공문 (담당 · 내 부서 담당 · 내가 등록, 처리 안 끝난 것, 62일까지) | 400 |
+| POST | `/api/documents/parse` | `{ text }` 첨부에서 뽑은 글 (브라우저가 `extractText`) | `{ fields: { title, org, orgRef, docDate, dueDate, summary }, ai, note? }` 공문 서식 규칙으로 + AI 가 켜져 있으면 다듬기 (저장 안 함, AI 는 10분에 10번) | 400 글이 거의 없음 |
+| GET | `/api/documents/:id` | — | `{ doc }` (+ `notes`, `replies`, `original`) | 404 |
+| POST | `/api/documents` | `{ dir: 'in'\|'out', title, org, orgRef, docDate, body, department, assigneeId, dueDate(수신), replyTo(발신), cc, signer, fileIds }` | 201 `{ doc }` 문서번호는 서버가 `수신-2026-001` · `발신-2026-001` (해마다 1번부터) | 400 규칙 · 첨부 권한 / 403 봇 |
+| PATCH | `/api/documents/:id` | 위와 같음 (`dir` 은 못 바꿈) | `{ doc }` | 400 발송한 공문 (먼저 발송 취소) / 403 |
+| PUT | `/api/documents/:id/status` | `{ status }` 수신 `접수 · 검토중 · 처리완료`, 발신 `작성중 · 발송완료` | `{ doc }` 회신(발신)을 발송완료하면 원문(수신)도 처리완료. 발송완료 → 작성중 = 발송 취소 | 400 / 403 |
+| DELETE | `/api/documents/:id` | — | `{ ok }` (회신 공문은 남고 연결만 풀림) | 403 등록한 사람 · 관리자 아님 |
+| POST | `/api/documents/:id/notes` | `{ body }` (1000자) | `{ doc }` 검토 의견 | 400 |
+| DELETE | `/api/documents/notes/:noteId` | — | `{ doc }` | 403 쓴 사람 · 관리자 아님 |
+
+- `doc` = `{ id, dir, docNo, title, org, orgRef, docDate, body, status, department, assignee: { id, nickname, department } | null, dueDate, dueIn(오늘부터 남은 날, 처리 끝났으면 null), replyTo, cc, signer, createdBy, sentAt, doneAt, createdAt, updatedAt, fileIds, replyCount, noteCount, canEdit, canDelete, mineAssigned }`
+- `notes[]` = `{ id, kind: 'comment'|'event', body, createdAt, user, canDelete }` — event 는 등록 · 상태 · 담당 · 기한 바뀜 자동 기록
+- **권한**: 보기는 직원 누구나 (회사 공문 대장). 고치기 · 상태: 등록한 사람 · 담당자 · 담당 부서 사람 · 관리자. 지우기: 등록한 사람 · 관리자
+- **담당**: 담당자를 고르면 그 사람 부서가 담당 부서. 담당자 없이 부서만 정하면 그 부서 사람 모두가 "내 담당"
+- **회신 기한 알림**: 예약 실행(2시간마다)이 기한 하루 전 · 당일인 처리 중 수신 공문의 담당에게 `document:due` (하루 한 번)
+- 바뀌면 모두에게 소켓 `document:changed`, 담당 배정 `document:assigned`, 상태 `document:status`, 의견 `document:note` ([소켓 이벤트](소켓-이벤트.md))
+- 채팅 카드: `kind: 'request'`, fields 의 `공문번호`(공문 id) 로 공문 화면(`/w/request?id=`)에 링크 (결재 카드의 `문서번호` 와 다른 이름)
+- 발신 공문 서식 PDF 는 화면에서 만듦 (`client/src/documents/docPdf.js`, 결재 PDF 와 같은 캔버스 방식)
+- 봇 도구 (`bot/tools/officialDocs.js`, 보기만): `list_official_docs`, `read_official_doc`
+
 ## 구글 문서 파일 (`/api/drive`, 로그인 필요)
 드라이브 "새 파일"에서 구글 문서·시트·슬라이드를 만들고 편집기 탭에 구글 편집 화면을 띄워요. 구글 계정 연결(위 ②)이 필요하고, 서버에 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET` 이 없으면 503.
 

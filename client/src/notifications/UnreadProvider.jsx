@@ -122,6 +122,19 @@ export function UnreadProvider({ children }) {
       setToasts((prev) => [...prev.slice(-2), toast]);
       setTimeout(() => dismiss(toast.id), TOAST_MS);
     };
+    // 공문 (실제): 담당 배정 · 상태 바뀜 · 검토 의견 · 회신 기한 (하루 전 · 당일) → 누르면 그 공문
+    const DOC_HEAD = { assigned: '📄 공문 담당이 됐어요', status: '📄 공문 상태가 바뀌었어요', note: '📄 공문에 검토 의견', due: '📄 공문 회신 기한이 다가와요' };
+    const onDoc = (kind) => ({ id, docNo, title, org, by, status, note, dueIn }) => {
+      if (by?.id === myId) return;
+      const content = kind === 'status' ? `${docNo} ${title} → ${status}` : kind === 'note' ? `${title}: ${note}` : kind === 'due' ? `${docNo} ${title} (${org}) · ${dueIn === 0 ? '오늘까지' : '내일까지'}` : `${docNo} ${title} (${org})`;
+      const toast = { id: `doc-${kind}-${id}-${Date.now()}`, kind: 'document', roomName: DOC_HEAD[kind], author: by?.nickname, content, link: `/w/request?id=${id}` };
+      setToasts((prev) => [...prev.slice(-2), toast]);
+      setTimeout(() => dismiss(toast.id), kind === 'due' ? TOAST_MS * 2 : TOAST_MS);
+    };
+    const onDocAssigned = onDoc('assigned');
+    const onDocStatus = onDoc('status');
+    const onDocNote = onDoc('note');
+    const onDocDue = onDoc('due');
     const onReportChecked = onReport('checked');
     const onReportRemind = onReport('remind');
     const onNoticeNew = onNotice('new');
@@ -154,6 +167,10 @@ export function UnreadProvider({ children }) {
     socket.on('report:checked', onReportChecked);
     socket.on('report:remind', onReportRemind);
     socket.on('report:auto', onReportAuto);
+    socket.on('document:assigned', onDocAssigned);
+    socket.on('document:status', onDocStatus);
+    socket.on('document:note', onDocNote);
+    socket.on('document:due', onDocDue);
     return () => {
       socket.off('notify:message', onNotify);
       socket.off('room:read', onRead);
@@ -169,6 +186,10 @@ export function UnreadProvider({ children }) {
       socket.off('report:checked', onReportChecked);
       socket.off('report:remind', onReportRemind);
       socket.off('report:auto', onReportAuto);
+      socket.off('document:assigned', onDocAssigned);
+      socket.off('document:status', onDocStatus);
+      socket.off('document:note', onDocNote);
+      socket.off('document:due', onDocDue);
     };
   }, [dismiss, myId]);
 

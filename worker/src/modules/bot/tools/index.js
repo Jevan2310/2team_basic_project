@@ -7,5 +7,6 @@ import './people.js';
 import './notices.js';
 import './meetings.js';
 import './reports.js';
+import './officialDocs.js';
 
 export { getTool, allTools, specsOf, checkArgs } from './registry.js';

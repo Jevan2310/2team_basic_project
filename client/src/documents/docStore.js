@@ -1,0 +1,105 @@
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { api } from '../lib/api.js';
+import { socket } from '../lib/socket.js';
+import { useAuth } from '../auth/useAuth.js';
+
+// 공문 대장 (서버 /api/documents). 공문 화면 · 캘린더 · 홈이 같이 씀
+//   useDocList(filters)   → { data: { docs, total, counts, myOpen }, loaded, error }
+//   useDoc(id)            → { doc, error }   자세히 (files, notes, replies, original)
+//   useDueDocs(from, to)  → { docs, error }  캘린더: 회신 기한인 내 공문
+//   docApi.*              → 서버에 쓰기 (끝나면 실시간 document:changed 로 모든 화면이 다시 받음)
+
+// 서버 규칙과 같게 (worker/src/modules/documents/documents.rules.js)
+export const DOC_LIMITS = { title: 100, org: 60, orgRef: 40, body: 5000, cc: 100, signer: 60, files: 10, note: 1000 };
+export const DIR_LABEL = { in: '수신', out: '발신' };
+export const STATUSES = { in: ['접수', '검토중', '처리완료'], out: ['작성중', '발송완료'] };
+export const DONE = { in: '처리완료', out: '발송완료' };
+
+let version = 0;
+const listeners = new Set();
+const bump = () => {
+  version += 1;
+  listeners.forEach((fn) => fn());
+};
+socket.on('document:changed', bump);
+socket.on('connect', bump);
+const subscribe = (fn) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
+const useVersion = () => useSyncExternalStore(subscribe, () => version);
+
+function useFetched(path) {
+  const { token } = useAuth();
+  const ver = useVersion();
+  const key = `${token}|${path}`;
+  const [result, setResult] = useState({ key: null, data: null, error: '', loaded: false });
+  useEffect(() => {
+    if (!token || !path) return undefined;
+    let alive = true;
+    api(path, { token })
+      .then((d) => alive && setResult({ key, data: d, error: '', loaded: true }))
+      .catch((err) => alive && setResult((prev) => ({ key, data: prev.key === key ? prev.data : null, error: err.message, loaded: true })));
+    return () => {
+      alive = false;
+    };
+  }, [key, token, path, ver]);
+  return result.key === key ? result : { data: null, error: '', loaded: false };
+}
+
+// filters = { dir, status, q, mine }
+export function useDocList({ dir = '', status = '', q = '', mine = '' } = {}) {
+  const qs = new URLSearchParams(Object.entries({ dir, status, q, mine, limit: '100' }).filter(([, v]) => v)).toString();
+  return useFetched(dir === 'skip' ? null : `/documents?${qs}`); // dir 'skip': 받지 않음 (훅은 늘 불러야 해서)
+}
+
+export function useDoc(id) {
+  const r = useFetched(id ? `/documents/${id}` : null);
+  return { doc: r.data?.doc ?? null, error: r.error, loaded: r.loaded };
+}
+
+export function useDueDocs(from, to) {
+  const r = useFetched(from && to ? `/documents/due?from=${from}&to=${to}` : null);
+  return { docs: r.data?.docs ?? [], error: r.error };
+}
+
+export const docApi = {
+  get: (tk, id) => api(`/documents/${id}`, { token: tk }).then((d) => d.doc),
+  create: (tk, input) => api('/documents', { token: tk, method: 'POST', body: input }).then((d) => d.doc),
+  update: (tk, id, input) => api(`/documents/${id}`, { token: tk, method: 'PATCH', body: input }).then((d) => d.doc),
+  status: (tk, id, status) => api(`/documents/${id}/status`, { token: tk, method: 'PUT', body: { status } }).then((d) => d.doc),
+  remove: (tk, id) => api(`/documents/${id}`, { token: tk, method: 'DELETE' }),
+  note: (tk, id, body) => api(`/documents/${id}/notes`, { token: tk, method: 'POST', body: { body } }).then((d) => d.doc),
+  removeNote: (tk, noteId) => api(`/documents/notes/${noteId}`, { token: tk, method: 'DELETE' }).then((d) => d.doc),
+  parse: (tk, text) => api('/documents/parse', { token: tk, method: 'POST', body: { text } }),
+};
+
+// ── 표시 도우미 ──
+export const md = (key) => `${Number(key.slice(5, 7))}/${Number(key.slice(8, 10))}`;
+// "2026. 12. 9."
+export const dotDate = (key) => (key ? `${key.slice(0, 4)}. ${Number(key.slice(5, 7))}. ${Number(key.slice(8, 10))}.` : '');
+// 회신 기한 글: D-3 · D-day · 2일 지남 (처리 끝났으면 '')
+export function dueLabel(d) {
+  if (d.dueIn === null || d.dueIn === undefined) return '';
+  if (d.dueIn > 0) return `D-${d.dueIn}`;
+  if (d.dueIn === 0) return 'D-day';
+  return `${-d.dueIn}일 지남`;
+}
+export const dueTone = (d) => (d.dueIn === null || d.dueIn === undefined ? '' : d.dueIn < 0 ? 'over' : d.dueIn <= 2 ? 'soon' : '');
+
+// 채팅방에 보낼 공문 카드 (WorkCard 가 "공문번호"로 공문 화면 링크를 만듦. 결재 카드의 "문서번호"와 다른 이름)
+export const DOC_FIELD = '공문번호';
+export function docCard(d, me) {
+  return {
+    kind: 'request',
+    title: d.title,
+    fields: [
+      [DOC_FIELD, String(d.id)],
+      ['문서', `${d.docNo} · ${d.status}`],
+      [d.dir === 'in' ? '보낸 곳' : '받는 곳', d.org],
+      ...(d.dueDate && d.status !== DONE[d.dir] ? [['회신 기한', `${md(d.dueDate)}${d.dueIn !== null ? ` (${dueLabel(d)})` : ''}`]] : []),
+      ...(d.assignee ? [['담당', d.assignee.nickname]] : d.department ? [['담당', d.department]] : []),
+    ],
+    note: `${me.nickname}님이 공유`,
+  };
+}
