@@ -165,3 +165,9 @@ body .tt-page.ap-page.has-sel button.ap-row { box-sizing: border-box; height: 81
   body .tt-page.ap-page button.ap-row { grid-template-areas: 'kind title who turn status'; }
   .ap-r-no, .ap-r-date, .ap-thead .ap-th-no, .ap-thead .ap-th-date { display: none; }
 }
+/* 넓은 화면 (찾기 도구가 탭과 한 줄): 검색칸은 지금 너비로 고정하고 오른쪽에 붙임 → 더 넓어지면 탭과 검색칸 사이가 벌어짐
+   좁아서 아랫줄로 꺾일 때는 위 규칙대로 검색칸이 줄 전체를 채움 */
+@container (min-width: 840px) {
+  .ap-filter-btns { justify-content: flex-end; }
+  .ap-search { flex: 0 0 244px; }
+}
