@@ -2,9 +2,9 @@
 .tt-page.mt-page { --mt-mine: var(--primary); --mt-inv: #0d9488; --mt-other: #64748b; --mt-room-w: 148px; max-width: 1180px; width: 100%; margin: 0 auto; }
 
 /* 머리줄 */
-.mt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.mt-head { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; margin-bottom: 14px; }
 .mt-head h1 { margin: 0; font-size: 22px; }
-.mt-tools { display: flex; align-items: center; gap: 8px; }
+.mt-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 body .tt-page.mt-page button.mt-iconbtn { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muted); opacity: 0.75; }
 body .tt-page.mt-page button.mt-iconbtn:hover, body .tt-page.mt-page button.mt-iconbtn:focus-visible { opacity: 1; background: #f1f3f5; color: var(--text); }
 body .tt-page.mt-page button.mt-ghost-btn { height: 38px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-weight: 600; color: var(--text); }

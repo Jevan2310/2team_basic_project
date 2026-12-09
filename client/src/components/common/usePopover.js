@@ -5,7 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 // - 화면 맨 위층(body)에 고정 위치로 띄움 → 스크롤되는 창에 잘리지 않고, <label> 안에 있어도 누를 때 버튼이 다시 눌리지 않음
 // - 버튼 아래(자리가 모자라면 위), 화면 오른쪽 끝을 넘지 않게
 // - 바깥을 누르거나 바깥이 스크롤되면 닫힘, Esc 는 이 창만 닫음 (바깥 Dialog 는 그대로)
-export function usePopover({ width = 240, height = 300 } = {}) {
+// align: 'start' 버튼 왼쪽 끝에 맞춤(기본) · 'end' 버튼 오른쪽 끝에 맞춤. pos.above: 버튼 위로 열림 (말풍선 꼬리 방향용)
+export function usePopover({ width = 240, height = 300, align = 'start' } = {}) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState(null);
   const btn = useRef(null);
@@ -18,8 +19,9 @@ export function usePopover({ width = 240, height = 300 } = {}) {
     const w = Math.max(r.width, width);
     const below = window.innerHeight - r.bottom - 8;
     const top = below >= h || below >= r.top ? r.bottom + 6 : Math.max(8, r.top - h - 6);
-    setPos({ top, left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), width: w, maxHeight: h });
-  }, [open, width, height]);
+    const start = align === 'end' ? r.right - w : r.left;
+    setPos({ top, left: Math.max(8, Math.min(start, window.innerWidth - w - 8)), width: w, maxHeight: h, above: top < r.top });
+  }, [open, width, height, align]);
 
   useEffect(() => {
     if (!open) return undefined;

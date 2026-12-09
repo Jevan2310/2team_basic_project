@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import Skeleton from '../components/common/Skeleton.jsx';
 import { Link, useSearchParams } from 'react-router-dom';
 import GoogleConnect from '../google/GoogleConnect.jsx';
 import { useGoogleEvents, CONNECT_RESULT } from '../google/googleCalendar.js';
@@ -108,7 +109,8 @@ const saveHidden = (set) => {
   }
 };
 
-// ── 일정 검색 (다가오는 일정 아래): 처음엔 오늘부터 3개월, 돋보기를 누르면 기간(최대 1년)을 고른다 ──
+// ── 일정 검색: 머리줄 검색칸 → 오른쪽 칸이 검색 결과로 (처음엔 오늘부터 3개월, 기간 칩을 누르면 최대 1년) ──
+// 달력에서는 검색어에 맞는 일정만 진하게, 나머지는 흐리게 (2026-12-09 위치 개편)
 // 띄어쓰기·대소문자는 무시하고 제목(남의 일정은 이름 포함)·예약자·장소에 들어 있으면 찾는다.
 // 여러 단어를 넣으면 모두 들어간 것만 ("한지호 반차"). 아래 묶음 단어는 넓혀서 찾는다:
 //   "휴가" → 휴가 종류 일정 + 제목에 연차·반차·병가 등이 있는 일정, "회의"·"미팅" → 회의 종류 + 회의·미팅이 들어간 일정
@@ -127,39 +129,36 @@ function matchesSearch(item, words) {
     return text.includes(w);
   });
 }
-function CalendarSearch({ today, demoItems, holidayItems, order, renderItem }) {
-  const [query, setQuery] = useState('');
-  const defaultRange = { from: today, to: shiftDay(today, SEARCH_DAYS) };
-  const [range, setRange] = useState(defaultRange);
-  const [picking, setPicking] = useState(false);
-  const words = query.split(/\s+/).map(normText).filter(Boolean);
-  const rangeLabel = `${rangeText(range.from)} ~ ${rangeText(range.to)}`;
+// 머리줄 검색칸 (공문 · 결재 화면과 같은 둥근 칸). Esc 로 지우기
+function CalendarSearchBox({ query, onChange }) {
   return (
-    <section className="tt-card tt-upcoming tt-cal-search">
-      <h2>일정 검색</h2>
-      <div className="tt-cal-search-box">
-        {/* 돋보기: 누르면 검색 기간 고르기 */}
-        <button type="button" className="tt-cal-search-btn" onClick={() => setPicking((v) => !v)} aria-expanded={picking} aria-haspopup="dialog" aria-label={`검색 기간 고르기 (지금 ${rangeLabel})`} data-tip="기간 고르기">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" />
-            <path d="M20 20l-3.5-3.5" />
+    <label className="tt-cal-searchbar">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="M20 20l-3.5-3.5" />
+      </svg>
+      <input
+        value={query}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => e.key === 'Escape' && query && (e.preventDefault(), onChange(''))}
+        placeholder="일정 검색 (이름, 휴가, 회의…)"
+        aria-label="일정 검색"
+        maxLength={50}
+      />
+      {query && (
+        <button type="button" className="tt-cal-searchclear" onClick={() => onChange('')} aria-label="검색 지우기">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
-        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="이름, 휴가, 회의…" aria-label="일정 검색" maxLength={50} />
-      </div>
-      <div className="tt-cal-search-rangewrap">
-        <button type="button" className="tt-cal-search-range tt-cal-search-btn" onClick={() => setPicking((v) => !v)} aria-label={`검색 기간 ${rangeLabel}, 바꾸기`}>
-          {rangeLabel}
-        </button>
-        {picking && <RangePicker value={range} today={today} maxDays={SEARCH_MAX_DAYS} defaultRange={defaultRange} onApply={setRange} onClose={() => setPicking(false)} />}
-      </div>
-      {/* 검색어가 있을 때만 그 기간 일정을 받는다 */}
-      {words.length > 0 && <SearchResults range={range} words={words} demoItems={demoItems} holidayItems={holidayItems} order={order} renderItem={renderItem} />}
-    </section>
+      )}
+    </label>
   );
 }
 
-function SearchResults({ range, words, demoItems, holidayItems, order, renderItem }) {
+// 검색 결과: 오른쪽 칸에서 '다가오는 일정' 자리를 대신함. 머리에 [검색어 · 건수] 와 기간 칩(누르면 기간 고르기), ✕ 로 닫기
+function SearchPanel({ query, words, range, defaultRange, today, onRange, onClose, demoItems, holidayItems, order, renderItem }) {
+  const [picking, setPicking] = useState(false);
   const { from, to } = range;
   const loaded = useRangeEvents(from, to);
   const items = [
@@ -174,28 +173,48 @@ function SearchResults({ range, words, demoItems, holidayItems, order, renderIte
   ]
     .filter((e) => matchesSearch(e, words))
     .sort((a, b) => a.date.localeCompare(b.date) || order(a, b));
+  const rangeLabel = `${rangeText(from)} ~ ${rangeText(to)}`;
+  const searching = loaded.loading && items.length === 0;
 
   return (
-    <div className="tt-cal-search-result">
+    <aside className="tt-card tt-upcoming tt-cal-results" aria-label="일정 검색 결과">
+      <h2 className="tt-cal-results-head">
+        <span className="tt-cal-results-q">‘{query.trim()}’</span>
+        <small className="muted" aria-live="polite">{searching ? '찾는 중' : `${items.length}건`}</small>
+        <button type="button" className="tt-cal-results-close" onClick={onClose} aria-label="검색 닫기" title="검색 닫기 (Esc)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </h2>
+      <div className="tt-cal-search-rangewrap">
+        <button type="button" className="tt-cal-rangechip" onClick={() => setPicking((v) => !v)} aria-expanded={picking} aria-haspopup="dialog" aria-label={`검색 기간 ${rangeLabel}, 바꾸기`}>
+          {rangeLabel}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+        {picking && <RangePicker value={range} today={today} maxDays={SEARCH_MAX_DAYS} defaultRange={defaultRange} onApply={onRange} onClose={() => setPicking(false)} />}
+      </div>
       {loaded.error && <p className="form-error">일부 일정을 불러오지 못했어요 ({loaded.error})</p>}
-      {items.length > 0 && (
-        <p className="muted tt-cal-search-count" aria-live="polite">
-          {items.length}건
-        </p>
-      )}
-      {loaded.loading && items.length === 0 ? (
-        <p className="muted tt-empty">찾는 중…</p>
+      {searching ? (
+        <Skeleton count={4} />
       ) : (
-        // 검색어·기간이 바뀌면 첫 페이지부터
+        // 검색어 · 기간이 바뀌면 첫 페이지부터
         <UpcomingPager key={`${words.join(' ')}|${from}|${to}`} items={items} perPage={6} empty="이 기간에 맞는 일정이 없어요" renderItem={renderItem} label="검색 결과 페이지" />
       )}
-    </div>
+    </aside>
   );
 }
 
 export function CalendarPage({ toast }) {
   const { state } = useDemo();
   const t = todayKey();
+  // 일정 검색: 머리줄 검색칸 → 오른쪽 칸이 검색 결과로, 달력에서는 맞는 일정만 진하게 (처음 기간: 오늘 ~ 90일 뒤)
+  const [query, setQuery] = useState('');
+  const searchDefault = { from: t, to: shiftDay(t, SEARCH_DAYS) };
+  const [searchRange, setSearchRange] = useState(searchDefault);
+  const words = query.split(/\s+/).map(normText).filter(Boolean);
   const [ym, setYm] = useState(() => t.slice(0, 7));
   const [y, m] = ym.split('-').map(Number);
   const first = new Date(y, m - 1, 1).getDay();
@@ -329,10 +348,19 @@ export function CalendarPage({ toast }) {
 
   return (
     <div className="tt-page">
-      <PageHead title="캘린더" proto={false} />
+      {/* 제목 바로 옆: Google 연결 · 사용법 (다른 화면의 ❔ 자리와 같게) */}
+      <header className="tt-page-head tt-cal-pagehead">
+        <h1>캘린더</h1>
+        <div className="tt-cal-actions tt-cal-titleacts">
+          <GoogleConnect toast={toast} />
+          <button type="button" className="tt-iconbtn" onClick={() => setGuide(true)} aria-label="캘린더 사용법" data-tip="사용법">
+            <Icon name="help" size={20} />
+          </button>
+        </div>
+      </header>
       {loadError && <p className="form-error">{loadError}</p>}
-      {/* 맨 위 한 줄: [달 이동 · 색 설명 · 버튼], 그 아래 [달력 | 다가오는 일정] — 두 칸의 윗선이 맞는다 */}
-      <div className="tt-cal-wrap">
+      {/* 맨 위 한 줄: [달 이동 | 일정 검색], 그 아래 [달력 | 다가오는 일정] — 두 칸의 너비 · 윗선이 맞는다 */}
+      <div className={`tt-cal-wrap ${words.length ? 'is-searching' : ''}`}>
         <div className="tt-cal-top">
           <div className="tt-cal-nav">
             <div className="tt-month-wrap">
@@ -345,12 +373,10 @@ export function CalendarPage({ toast }) {
               {picker && <MonthPicker value={ym} today={t} onPick={setYm} onClose={() => setPicker(false)} />}
             </div>
           </div>
-        <div className="tt-cal-actions">
-          <GoogleConnect toast={toast} />
-          <button type="button" className="tt-iconbtn" onClick={() => setGuide(true)} aria-label="캘린더 사용법" data-tip="사용법">
-            <Icon name="help" size={20} />
-          </button>
         </div>
+        {/* 검색칸: 오른쪽 칸(다가오는 일정 · 검색 결과) 바로 위, 같은 너비 */}
+        <div className="tt-cal-searchcell">
+          <CalendarSearchBox query={query} onChange={setQuery} />
         </div>
           <div className="tt-cal">
             {/* 달 넘기기: 달력 양옆에 흐릿한 화살표 (마우스를 올리면 진해짐) */}
@@ -401,7 +427,7 @@ export function CalendarPage({ toast }) {
                     )}
                   </span>
                   {evs.slice(0, 4).map((e) => (
-                    <EventChip key={e.id} e={e} className="tt-cal-ev" onOpen={openEvent} />
+                    <EventChip key={e.id} e={e} className={`tt-cal-ev ${words.length && !matchesSearch(e, words) ? 'is-dim' : ''}`} onOpen={openEvent} />
                   ))}
                   {evs.length > 4 && <small className="muted tt-cal-more">+{evs.length - 4}</small>}
                 </div>
@@ -429,13 +455,28 @@ export function CalendarPage({ toast }) {
             </svg>
           </button>
         </div>
-        {/* 오른쪽 칸: 다가오는 일정, 그 아래 일정 검색 */}
+        {/* 오른쪽 칸: 다가오는 일정 — 검색어가 있으면 그 자리가 검색 결과로 (검색어가 있을 때만 그 기간 일정을 받음) */}
         <div className="tt-cal-sidecol">
-          <aside className="tt-card tt-upcoming">
-            <h2>다가오는 일정 <small className="muted">7일</small></h2>
-            <UpcomingPager items={upcoming} perPage={6} empty="7일 안에 일정이 없어요" renderItem={upcomingRow} />
-          </aside>
-          <CalendarSearch today={t} demoItems={demoItems} holidayItems={holidayItems} order={order} renderItem={upcomingRow} />
+          {words.length > 0 ? (
+            <SearchPanel
+              query={query}
+              words={words}
+              range={searchRange}
+              defaultRange={searchDefault}
+              today={t}
+              onRange={setSearchRange}
+              onClose={() => setQuery('')}
+              demoItems={demoItems}
+              holidayItems={holidayItems}
+              order={order}
+              renderItem={upcomingRow}
+            />
+          ) : (
+            <aside className="tt-card tt-upcoming">
+              <h2>다가오는 일정 <small className="muted">7일</small></h2>
+              <UpcomingPager items={upcoming} perPage={6} empty="7일 안에 일정이 없어요" renderItem={upcomingRow} />
+            </aside>
+          )}
         </div>
       </div>
 

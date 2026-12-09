@@ -239,7 +239,8 @@
 
 | 메서드 | 주소 | 보내는 값 | 받는 값 | 오류 |
 |---|---|---|---|---|
-| GET | `/api/approvals?box=&q=&form=&from=&to=&offset=&limit=` | — | `{ docs: [doc], total }` 결재함 + 걸러내기 · 페이지 (`q` 제목 · 기안자 · 문서번호, `form` 양식, `from` · `to` 상신일, `limit` 기본 200 · 최대 200). 관리자는 진행 중 · 완료 · 반려 함에서 모든 문서(임시 빼고). `box`: `todo`(내 차례, 기본) · `mine`(내 기안, 임시 빼고) · `draft`(임시·회수) · `progress` · `done`(승인) · `rejected` — 뒤 셋은 내가 볼 수 있는 문서 중. 목록에는 서명 이미지 대신 `signature: true` | — |
+| GET | `/api/approvals?box=&q=&form=&from=&to=&drafter=&approver=&statuses=&offset=&limit=` | — | `{ docs: [doc], total }` 결재함 + 걸러내기 · 페이지 (`q` 제목 · 기안자 · 문서번호, `form` 양식, `from` · `to` 상신일, `drafter` 기안자 id, `approver` 결재선에 든 사람 id 또는 `turn`(지금 내 차례), `statuses` 상태 여러 개(쉼표), `limit` 기본 200 · 최대 200). 관리자는 진행 중 · 완료 · 반려 함에서 모든 문서(임시 빼고). `box`: `todo`(내 차례, 기본) · `mine`(내 기안, 임시 빼고) · `draft`(임시·회수) · `progress` · `done`(승인) · `rejected` — 뒤 셋은 내가 볼 수 있는 문서 중. 목록에는 서명 이미지 대신 `signature: true` | — |
+| GET | `/api/approvals/facets?box=` | — | `{ drafters: [{ id, name, n }], approvers: [{ id, name, n }], statuses: [{ status, n }], myTurn }` 목록 머리줄 걸러내기에 고를 것 (그 결재함 안에서, 많은 순) | — |
 | GET | `/api/approvals/counts` | — | `{ counts: { todo, mine, draft, progress, done, rejected } }` | — |
 | GET | `/api/approvals/rules` | — | `{ rules: [{ id, label, forms, maxAmount, department, position }] }` 전결 규칙 (`forms` 에 `"*"` = 모든 양식, `maxAmount`·`department` 가 `null` 이면 상관없음). 처음엔 "팀장 전결" 하나 | — |
 | GET | `/api/approvals/me/signature` | — | `{ image }` 내 서명 PNG data URL 또는 `null` | — |

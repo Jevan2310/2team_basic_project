@@ -78,6 +78,11 @@ const pickList = (d) => d;
 // 목록 주소 (화면과 미리 받기가 같은 주소를 쓰게)
 export const approvalListPath = (box, opts = {}) =>
   `/approvals?${new URLSearchParams(Object.entries({ box, ...opts }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])).toString()}`;
+// 머리줄 걸러내기 목록 (그 결재함 안에서): { drafters: [{ id, name, n }], approvers: [{ id, name, n }], statuses: [{ status, n }], myTurn }
+const NO_FACETS = { drafters: [], approvers: [], statuses: [], myTurn: 0 };
+export function useApprovalFacets(box) {
+  return useLoad(`/approvals/facets?box=${box}`, pickList).data ?? NO_FACETS; // 함을 바꾸면 새 목록이 올 때까지 비움 (앞 함의 사람을 고르지 않게)
+}
 export function useApprovalList(box, opts = {}) {
   const r = useLoad(approvalListPath(box, opts), pickList, undefined, true);
   // loaded: 보여 줄 목록이 있음 (받아 온 것이든 기억한 것이든). 비어 있어도 true → 화면은 회색 자리 대신 '문서가 없어요'

@@ -17,7 +17,7 @@ import ApprovalGuide from './ApprovalGuide.jsx';
 import './approval.css';
 import Skeleton from '../components/common/Skeleton.jsx';
 import {
-  useApprovalList, useApprovalCounts, useApprovalDoc, useMySignature,
+  useApprovalList, useApprovalFacets, useApprovalCounts, useApprovalDoc, useMySignature,
   createDoc, updateDoc, removeDoc, submitDoc, withdrawDoc, approveDoc, delegateDoc, rejectDoc, saveSignature,
 } from './approvalApi.js';
 
@@ -48,6 +48,16 @@ function deciderText(d) {
   const last = d.history?.findLast((h) => DECIDED.includes(h.action));
   return last ? `${last.who} ${last.action === '최종 승인' ? '승인' : last.action}` : '';
 }
+
+// 빈 결재함 안내 (함 이름 + '문서가 없어요'를 붙이면 '결재할 문서 문서가 없어요'가 돼서 함마다 따로)
+const EMPTY_TEXT = {
+  todo: '결재할 문서가 없어요',
+  mine: '내가 올린 기안이 없어요',
+  draft: '임시 저장 · 회수한 문서가 없어요',
+  progress: '진행 중인 문서가 없어요',
+  done: '완료된 문서가 없어요',
+  rejected: '반려된 문서가 없어요',
+};
 
 const BOARD_PER_PAGE = 10; // 넓은 목록
 const SIDE_PER_PAGE = 7; // 문서를 연 옆 목록
@@ -82,14 +92,19 @@ export default function ApprovalPage({ rooms, toast }) {
   }, [q]);
   const [form, setForm] = useState('');
   const [range, setRange] = useState(null);
+  // 머리줄 걸러내기: 기안자 · 결재(결재선에 든 사람, 'turn' = 내 차례) · 상태 여러 개 — 결재함을 바꾸면 풀림
+  const [drafter, setDrafter] = useState('');
+  const [approver, setApprover] = useState('');
+  const [statuses, setStatuses] = useState([]);
   const [anchor, setAnchor] = useState(0);
   const perPage = docId ? SIDE_PER_PAGE : BOARD_PER_PAGE;
   const [lastTotal, setLastTotal] = useState(null);
   const maxPage = lastTotal === null ? Infinity : Math.max(0, Math.ceil(lastTotal / perPage) - 1);
   const page = Math.min(Math.floor(anchor / perPage), maxPage);
-  const { docs: list, total, loading: listLoading, loaded: listLoaded, error: listError } = useApprovalList(box, { q: qSent, form, from: range?.from, to: range?.to, offset: page * perPage, limit: perPage });
+  const { docs: list, total, loading: listLoading, loaded: listLoaded, error: listError } = useApprovalList(box, { q: qSent, form, from: range?.from, to: range?.to, drafter, approver, statuses: statuses.join(','), offset: page * perPage, limit: perPage });
   if (!listLoading && total !== lastTotal) setLastTotal(total);
   const pages = Math.max(1, Math.ceil(total / perPage));
+  const facets = useApprovalFacets(box);
   const refilter = (fn) => (v) => {
     fn(v);
     setAnchor(0);
@@ -100,7 +115,7 @@ export default function ApprovalPage({ rooms, toast }) {
   const [opened, setOpened] = useState(null);
   if (docId && sel?.id === docId && opened !== docId) {
     setOpened(docId);
-    setBox(boxOf(sel, user.id));
+    goBox(boxOf(sel, user.id));
   }
   const missing = docId && selError?.status === 404;
   const open = Boolean(docId && sel?.id === docId);
@@ -124,9 +139,16 @@ export default function ApprovalPage({ rooms, toast }) {
     if (location.state?.apDoc) navigate(-1);
     else setParams({}, { replace: true });
   };
-  const changeBox = (key) => {
+  // 결재함 바꾸기 (누르기 · 저장 · 회수 · 링크로 열기 모두): 첫 페이지 + 머리줄 걸러내기 풀기 (함마다 사람 · 상태가 달라서)
+  const goBox = (key) => {
     setBox(key);
     setAnchor(0);
+    setDrafter('');
+    setApprover('');
+    setStatuses([]);
+  };
+  const changeBox = (key) => {
+    goBox(key);
     resetDecision();
     if (docId) setParams({}, { replace: true });
   };
@@ -177,8 +199,7 @@ export default function ApprovalPage({ rooms, toast }) {
       else toast(`상신은 됐지만 카드를 못 보냈어요: ${sent.message}`);
     }
     // 저장한 문서가 보이는 결재함으로 (반려 문서를 임시저장하면 상태가 '반려' 그대로라 반려 함)
-    setBox(doc.status === '진행' ? 'mine' : doc.status === '반려' ? 'rejected' : 'draft');
-    setAnchor(0);
+    goBox(doc.status === '진행' ? 'mine' : doc.status === '반려' ? 'rejected' : 'draft');
     select(doc.id);
     const resubmit = doc.history.at(-1)?.action === '재상신';
     toast(submit ? `${doc.title} — ${resubmit ? '재상신' : '상신'}했어요${sentTo ? ` · # ${sentTo.name} 에 카드를 보냈어요` : ''}` : '임시저장했어요');
@@ -209,18 +230,20 @@ export default function ApprovalPage({ rooms, toast }) {
     const d = await run(() => withdrawDoc(token, doc.id, reason.trim()));
     if (!d) return;
     resetDecision();
-    if (d.drafterId === user.id) setBox('draft');
+    if (d.drafterId === user.id) goBox('draft');
     toast(d.drafterId === user.id ? `${d.title} — 회수했어요. 고쳐서 다시 상신할 수 있어요` : `${d.title} — 강제 회수했어요. 기안자에게 알림이 갔어요`);
   };
 
+  // 서명 저장 · 지우기 → 됐으면 true (서명 창이 그리는 칸을 닫을지 정함)
   const onSignature = async (dataUrl) => {
     try {
       await saveSignature(token, dataUrl);
     } catch (err) {
       toast(err.message);
-      return;
+      return false;
     }
-    toast(dataUrl ? '서명을 저장했어요. 다음 승인부터 자동으로 들어가요' : '서명을 지웠어요. 이미 결재한 문서의 서명은 그대로예요');
+    toast(dataUrl ? '서명을 등록했어요. 이제 승인 · 전결할 때마다 자동으로 들어가요' : '서명을 지웠어요. 이미 결재한 문서의 서명은 그대로예요');
+    return true;
   };
 
   const switchAccount = async (username) => {
@@ -239,7 +262,8 @@ export default function ApprovalPage({ rooms, toast }) {
   const remain = sel ? sel.line.length - 1 - sel.step : 0;
   const mine = sel?.drafterId === user.id;
   const printable = sel && (mine || sel.status === '승인');
-  const filtered = Boolean(qSent || form || range);
+  const filtered = Boolean(qSent || form || range || drafter || approver || statuses.length);
+  const headFiltered = Boolean(form || drafter || approver || statuses.length);
   const boxLabel = BOXES.find((b) => b.key === box)?.label ?? '';
 
   return (
@@ -260,10 +284,6 @@ export default function ApprovalPage({ rooms, toast }) {
               ))}
             </select>
           )}
-          <label className="ap-search">
-            <Glyph name="search" size={18} />
-            <input value={q} onChange={(e) => refilter(setQ)(e.target.value)} placeholder="결재 문서 검색" aria-label="결재 문서 검색 (제목 · 기안자 · 문서번호)" />
-          </label>
           <button type="button" className="ap-btn" onClick={() => setSigOpen(true)}>
             내 서명{mySig ? '' : ' 등록'}
           </button>
@@ -284,13 +304,33 @@ export default function ApprovalPage({ rooms, toast }) {
             </button>
           ))}
         </div>
+        {/* 찾기 도구는 한 줄에: 검색 · 양식 · 기간 */}
         <span className="ap-filter-btns">
+          <label className="ap-search">
+            <Glyph name="search" size={18} />
+            <input value={q} onChange={(e) => refilter(setQ)(e.target.value)} placeholder="결재 문서 검색" aria-label="결재 문서 검색 (제목 · 기안자 · 문서번호)" />
+          </label>
           <FormFilter value={form} onChange={refilter(setForm)} />
           <DateFilter value={range} onChange={refilter(setRange)} label="기간" className="ap-fbtn" />
         </span>
       </div>
-      {(form || range) && (
+      {(form || range || drafter || approver || statuses.length > 0) && (
         <div className="dcf-chips ap-chips">
+          {drafter && (
+            <button type="button" className="dcf-chip" onClick={() => refilter(setDrafter)('')}>
+              기안 {facets.drafters.find((x) => String(x.id) === drafter)?.name ?? ''} ✕
+            </button>
+          )}
+          {approver && (
+            <button type="button" className="dcf-chip" onClick={() => refilter(setApprover)('')}>
+              {approver === 'turn' ? '내 차례' : `결재선 ${facets.approvers.find((x) => String(x.id) === approver)?.name ?? ''}`} ✕
+            </button>
+          )}
+          {statuses.length > 0 && (
+            <button type="button" className="dcf-chip" onClick={() => refilter(setStatuses)([])}>
+              {statuses.join(' · ')} ✕
+            </button>
+          )}
           {form && (
             <button type="button" className="dcf-chip" onClick={() => refilter(setForm)('')}>
               {FORMS[form].label} ✕
@@ -317,18 +357,25 @@ export default function ApprovalPage({ rooms, toast }) {
                   <path d="M14 3v5h5M9 14l2 2 4-4" />
                 </svg>
               </span>
-              <strong>{filtered ? '고른 조건에 맞는 결재 문서가 없어요' : `${boxLabel} 문서가 없어요`}</strong>
+              <strong>{filtered ? '고른 조건에 맞는 결재 문서가 없어요' : EMPTY_TEXT[box]}</strong>
             </div>
           )}
-          {list.length > 0 && (
-            <div className="ap-thead" aria-hidden="true">
-              <span>구분</span>
-              <span>문서번호</span>
+          {/* 머리줄: 구분(= 위 양식) · 기안자 · 결재 · 상태는 눌러서 걸러내기. 걸러서 비었을 때도 보여서 바로 바꿀 수 있게 */}
+          {(list.length > 0 || headFiltered) && (
+            <div className="ap-thead">
+              <FormFilter value={form} onChange={refilter(setForm)} label="구분" className="ap-th" />
+              <span className="ap-th-no">문서번호</span>
               <span>제목</span>
-              <span>기안자</span>
-              <span>결재</span>
-              <span>상태</span>
-              <span className="end">기안일</span>
+              <PickFilter label="기안자" value={drafter} onChange={refilter(setDrafter)} options={facets.drafters.map((x) => ({ value: String(x.id), label: x.name, n: x.n }))} />
+              <PickFilter
+                label="결재"
+                value={approver}
+                onChange={refilter(setApprover)}
+                options={[...(facets.myTurn > 0 && box !== 'todo' ? [{ value: 'turn', label: '내 차례', n: facets.myTurn }] : []), ...facets.approvers.map((x) => ({ value: String(x.id), label: x.name, n: x.n }))]}
+                hint="결재선에 든 사람"
+              />
+              <MultiFilter label="상태" value={statuses} onChange={refilter(setStatuses)} options={facets.statuses.map((x) => ({ value: x.status, label: x.status, n: x.n }))} />
+              <span className="end ap-th-date">기안일</span>
             </div>
           )}
           <ul className={list.length === 0 ? 'empty' : ''}>
@@ -513,28 +560,32 @@ export default function ApprovalPage({ rooms, toast }) {
 }
 
 // 양식으로 걸러내기: 카테고리별 양식 목록에서 하나 (공문 걸러내기와 같은 작은 창)
-function FormFilter({ value, onChange }) {
-  const p = usePopover({ width: 240, height: 360 });
+function FormFilter({ value, onChange, label = '양식', className = 'ap-fbtn' }) {
+  const p = usePopover({ width: 240, height: 420 });
   const pick = (k) => {
     onChange(k);
     p.close();
   };
   return (
     <>
-      <HeadButton p={p} label="양식" active={Boolean(value)} className="ap-fbtn" />
+      <HeadButton p={p} label={label} active={Boolean(value)} className={className} />
       {p.open &&
         p.pos &&
         createPortal(
           <div ref={p.pop} className="dcf-pop" role="dialog" aria-label="양식으로 걸러내기" style={p.style}>
-            <ul className="dcf-list">
-              <li>
+            {/* 카테고리마다 구분선 + 머리글(이름 · 양식 수), 양식은 들여 써서 어느 묶음인지 보이게 */}
+            <ul className="dcf-list ap-formlist">
+              <li className="ap-fl-all">
                 <button type="button" className={!value ? 'on' : ''} onClick={() => pick('')}>
-                  모든 양식
+                  <span>모든 양식</span>
                 </button>
               </li>
               {FORM_CATEGORIES.map((cat) => (
-                <li key={cat} className="dcf-group">
-                  <small>{cat}</small>
+                <li key={cat} className="ap-fl-group" role="group" aria-label={cat}>
+                  <span className="ap-fl-head">
+                    {cat}
+                    <small>{formsOf(cat).length}</small>
+                  </span>
                   {formsOf(cat).map((k) => (
                     <button key={k} type="button" className={value === k ? 'on' : ''} onClick={() => pick(k)}>
                       <span>{FORMS[k].label}</span>
@@ -543,6 +594,81 @@ function FormFilter({ value, onChange }) {
                 </li>
               ))}
             </ul>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
+// 머리줄 걸러내기 (하나 고르기): options [{ value, label, n }], '모두'로 풀기
+function PickFilter({ label, value, onChange, options, hint = '' }) {
+  const p = usePopover({ width: 220, height: 340 });
+  const pick = (v) => {
+    onChange(v);
+    p.close();
+  };
+  return (
+    <>
+      <HeadButton p={p} label={label} active={Boolean(value)} className="ap-th" />
+      {p.open &&
+        p.pos &&
+        createPortal(
+          <div ref={p.pop} className="dcf-pop" role="dialog" aria-label={`${label}로 걸러내기`} style={p.style}>
+            {hint && <p className="ap-pick-hint">{hint}</p>}
+            <ul className="dcf-list">
+              <li>
+                <button type="button" className={!value ? 'on' : ''} onClick={() => pick('')}>
+                  <span>모두</span>
+                </button>
+              </li>
+              {options.map((o) => (
+                <li key={o.value}>
+                  <button type="button" className={value === o.value ? 'on' : ''} onClick={() => pick(o.value)}>
+                    <span>{o.label}</span>
+                    <small>{o.n}</small>
+                  </button>
+                </li>
+              ))}
+              {options.length === 0 && <li className="ap-pick-empty">고를 사람이 없어요</li>}
+            </ul>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
+// 머리줄 걸러내기 (여러 개 고르기): 상태
+function MultiFilter({ label, value, onChange, options }) {
+  const p = usePopover({ width: 200, height: 300 });
+  const toggle = (v) => onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
+  return (
+    <>
+      <HeadButton p={p} label={label} active={value.length > 0} className="ap-th" />
+      {p.open &&
+        p.pos &&
+        createPortal(
+          <div ref={p.pop} className="dcf-pop" role="dialog" aria-label={`${label}로 걸러내기`} style={p.style}>
+            <ul className="dcf-list">
+              {options.map((o) => (
+                <li key={o.value}>
+                  <label className="dcf-check">
+                    <input type="checkbox" checked={value.includes(o.value)} onChange={() => toggle(o.value)} />
+                    <span className={`ap-r-status ${STATUS_TONE[o.value] ?? ''}`}>{o.label}</span>
+                    <small className="ap-pick-n">{o.n}</small>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <div className="dcf-foot">
+              <button type="button" onClick={() => onChange([])} disabled={!value.length}>
+                모두 풀기
+              </button>
+              <button type="button" className="primary" onClick={p.close}>
+                닫기
+              </button>
+            </div>
           </div>,
           document.body,
         )}

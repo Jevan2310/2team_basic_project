@@ -75,10 +75,11 @@ export default function MeetingPage({ rooms: chatRooms, toast }) {
     <div className="tt-page mt-page">
       <header className="mt-head">
         <h1>회의실 예약</h1>
+        {/* 사용법은 제목 바로 옆 (공문 · 결재 · 주간보고 · 캘린더와 같은 자리) */}
+        <button type="button" className="mt-iconbtn" onClick={() => setGuide(true)} aria-label="회의실 예약 사용법" data-tip="사용법">
+          <Icon name="help" size={20} />
+        </button>
         <div className="mt-tools">
-          <button type="button" className="mt-iconbtn" onClick={() => setGuide(true)} aria-label="회의실 예약 사용법" data-tip="사용법">
-            <Icon name="help" size={20} />
-          </button>
           {canManage && (
             <button type="button" className="mt-ghost-btn" onClick={() => setAdmin(true)}>
               회의실 관리
