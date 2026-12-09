@@ -30,7 +30,11 @@ router.get('/users', async (c) => {
 // POST /api/admin/users/:userId/temp-password → { tempPassword }
 // 임시 비밀번호는 이 응답에서 한 번만 보인다 (DB 에는 해시만). 그 사람은 다음 로그인 때 새 비밀번호를 정해야 함
 router.post('/users/:userId{[0-9]+}/temp-password', async (c) => {
-  const temp = await issueTempPassword(Number(c.req.param('userId')), c.get('user').id);
+  const userId = Number(c.req.param('userId'));
+  // 나 자신에게는 발급 안 됨 (2026-12-09): 발급하는 순간 내 계정이 "새 비밀번호부터" 상태가 돼서
+  // 이 화면의 다음 요청부터 전부 403 이 됨 → 내 비밀번호는 내 프로필 → 비밀번호 변경에서
+  if (userId === c.get('user').id) return c.json({ message: '내 비밀번호는 내 프로필에서 변경해요.' }, 400);
+  const temp = await issueTempPassword(userId, c.get('user').id);
   if (!temp) return c.json({ message: '없는 사용자예요.' }, 404);
   return c.json({ tempPassword: temp });
 });

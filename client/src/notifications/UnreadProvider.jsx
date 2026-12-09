@@ -31,8 +31,10 @@ export function UnreadProvider({ children }) {
   }, []);
 
   // 로그인할 때, 그리고 끊겼다 다시 연결될 때(그사이 놓친 알림이 있을 수 있음) 서버 기준으로 다시 맞춘다
+  // 임시 비밀번호 상태에서는 안 부름 (서버가 403 으로 막음). 새 비밀번호를 정하면 locked 가 풀리며 그때 받는다
+  const locked = Boolean(user?.mustChangePassword);
   useEffect(() => {
-    if (!token) return;
+    if (!token || locked) return;
     const resync = (fresh = false) =>
       fetchRooms(token, { fresh: fresh === true })
         .then((data) => syncFromRooms(data.rooms))
@@ -41,7 +43,7 @@ export function UnreadProvider({ children }) {
     const again = () => resync(true);
     socket.io.on('reconnect', again); // 첫 연결 때는 안 함 (방금 받았음)
     return () => socket.io.off('reconnect', again);
-  }, [token, syncFromRooms]);
+  }, [token, locked, syncFromRooms]);
 
   const dismiss = useCallback((id) => setToasts((prev) => prev.filter((t) => t.id !== id)), []);
 

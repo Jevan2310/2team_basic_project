@@ -3,7 +3,7 @@ import { createUser, checkLogin, signToken } from './auth.service.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { checkProfile, cleanContact, isUnknownDepartment, UNKNOWN_DEPARTMENT } from '../users/users.rules.js';
 import { createLimiter, tooMany, clientIp } from '../../lib/rateLimit.js';
-import { checkPassword, emailTakenMessage, emailDuplicateMessage, findUsername, requestPasswordReset } from './recovery.service.js';
+import { cancelResetRequestOnLogin, checkPassword, emailTakenMessage, emailDuplicateMessage, findUsername, requestPasswordReset } from './recovery.service.js';
 
 // 로그인 시도 제한: 같은 곳+같은 아이디 15분에 10번, 같은 곳 전체 15분에 50번 틀리면 막음 / 회원가입 1시간에 20번
 const loginPerUser = createLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
@@ -71,6 +71,9 @@ router.post('/login', async (c) => {
     return c.json({ message: '아이디 또는 비밀번호가 틀려요.' }, 401);
   }
   loginPerUser.reset(userKey);
+  // 비밀번호 찾기 요청을 해 둔 사람이 로그인에 성공했으면 그 요청은 취소 (관리자 목록에서 빠짐).
+  // 취소에 실패해도 로그인은 그대로 되게 (요청이 목록에 남을 뿐)
+  await cancelResetRequestOnLogin(user.id).catch((err) => console.error('비밀번호 찾기 요청 취소 실패', err));
   return c.json({ token: await signToken(user), user });
 });
 

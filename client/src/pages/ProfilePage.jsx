@@ -22,6 +22,8 @@ export default function ProfilePage() {
   //   leaving — 사라지는 움직임(아래로 내려가며 흐려짐) 중인지. 움직임이 끝나면 지운다
   const [toast, setToast] = useState(null);
   const [error, setError] = useState('');
+  // 사진 올리기·지우기 실패 안내는 사진 칸 바로 아래에 (예전엔 맨 아래 저장 버튼 위라 사진 칸에서는 안 보였음, 2026-12-09 점검)
+  const [photoError, setPhotoError] = useState('');
   const toastTimers = useRef([]);
   const formRef = useRef(null);
   const clearToastTimers = () => {
@@ -59,16 +61,18 @@ export default function ProfilePage() {
   const missing = !user.workEmail || !user.officePhone; // 이 칸이 생기기 전에 가입한 사람
   const onChange = (e) => setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
 
-  // 서버 요청 하나를 돌리고 결과를 안내 문구로 보여 준다
-  const run = async (doRequest, doneText) => {
+  // 서버 요청 하나를 돌리고 결과를 안내 문구로 보여 준다. setFail: 실패 안내를 어디에 띄울지 (사진 칸 / 저장 버튼 위)
+  const run = async (doRequest, doneText, setFail = setError) => {
     setBusy(true);
     setError('');
+    setPhotoError('');
     try {
       const data = await doRequest();
       updateUser(data.user);
       showToast(doneText);
+      return data;
     } catch (err) {
-      setError(err.message);
+      setFail(err.message);
     } finally {
       setBusy(false);
     }
@@ -81,14 +85,14 @@ export default function ProfilePage() {
     await run(async () => {
       const image = await toSquareJpeg(file);
       return api('/users/me/avatar', { method: 'PUT', body: image, token });
-    }, '사진을 변경했어요.');
+    }, '사진을 변경했어요.', setPhotoError);
   };
 
-  const onRemovePhoto = () => run(() => api('/users/me/avatar', { method: 'DELETE', token }), '사진을 지웠어요.');
+  const onRemovePhoto = () => run(() => api('/users/me/avatar', { method: 'DELETE', token }), '사진을 지웠어요.', setPhotoError);
 
-  const onSubmit = (e) => {
+  const onSubmit = async (e) => {
     e.preventDefault();
-    run(
+    const data = await run(
       () =>
         api('/users/me', {
           method: 'PATCH',
@@ -97,6 +101,10 @@ export default function ProfilePage() {
         }),
       '저장했어요.',
     );
+    // 저장되면 칸을 서버에 저장된 값으로 맞춘다 (2026-12-09 점검).
+    // 서버가 메일을 소문자로, 앞뒤 빈칸을 빼서 저장하는데 칸은 입력한 그대로라 "바뀐 게 있음"으로 보여
+    // 저장 버튼이 계속 켜져 있었음 (예: Name@Company.com → name@company.com)
+    if (data?.user) setForm({ nickname: data.user.nickname, department: data.user.department ?? '', ...contactOf(data.user) });
   };
 
   return (
@@ -117,6 +125,7 @@ export default function ProfilePage() {
           )}
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={onPickPhoto} />
           <small className="muted">가운데를 정사각형으로 잘라 작게 줄여서 올려요.</small>
+          {photoError && <small className="field-error" role="alert">{photoError}</small>}
         </div>
       </section>
 

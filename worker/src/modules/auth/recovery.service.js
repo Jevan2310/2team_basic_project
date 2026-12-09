@@ -65,7 +65,7 @@ export async function findUsername({ nickname, workEmail }) {
 // 아이디 + 회사 메일이 맞으면 요청을 남기고 관리자들에게 알림. 이미 처리 안 한 요청이 있으면 시각만 새로 (요청은 한 사람당 하나).
 // 반환: true = 요청 남김, false = 맞는 계정 없음
 export async function requestPasswordReset({ username, workEmail }) {
-  const [rows] = await pool.query("SELECT id, nickname FROM users WHERE username = ? AND lower(work_email) = ? AND role <> 'bot'", [
+  const [rows] = await pool.query("SELECT id, nickname FROM users WHERE lower(username) = lower(?) AND lower(work_email) = ? AND role <> 'bot'", [
     String(username).trim(),
     String(workEmail).trim().toLowerCase(),
   ]);
@@ -75,6 +75,17 @@ export async function requestPasswordReset({ username, workEmail }) {
   if (!updated.affectedRows) await pool.query('INSERT INTO password_reset_requests (user_id) VALUES (?)', [user.id]);
   await notifyAdmins();
   return true;
+}
+
+// 요청한 사람이 (원래 비밀번호가 생각나서) 로그인에 성공하면 → 그 사람의 처리 안 한 요청을 취소 (2026-12-09 포너).
+// 관리자가 필요 없는 임시 비밀번호를 만들어 주지 않게. resolved_by 에 본인 번호 = "본인이 로그인해서 취소됨" (관리자가 처리하면 관리자 번호)
+// 취소된 게 있을 때만 관리자들에게 알림 → 계정 관리 화면 목록·빨간 숫자가 바로 줄어듦
+export async function cancelResetRequestOnLogin(userId) {
+  const [res] = await pool.query(
+    "UPDATE password_reset_requests SET resolved_at = datetime('now', '+9 hours'), resolved_by = ? WHERE user_id = ? AND resolved_at IS NULL",
+    [userId, userId],
+  );
+  if (res.affectedRows) await notifyAdmins();
 }
 
 // 관리자들의 모든 탭에 "요청 수가 바뀌었다" → 계정 관리 화면·아이콘 줄의 빨간 숫자가 다시 불러옴
@@ -124,6 +135,10 @@ export async function issueTempPassword(userId, adminId) {
     adminId,
     userId,
   ]);
+  // 그 사람이 지금 로그인해 있으면 열린 탭들에 바로 알림 → 화면이 새 비밀번호 화면으로 넘어감 (2026-12-09).
+  // 안 보내면 열려 있던 화면의 요청이 403 "새 비밀번호를 먼저 정해 주세요." 로 실패해 빨간 글씨만 뜸
+  // (본인 방 user:N 에만 보냄. user:updated 를 쓰면 방 목록·메시지 쪽 리스너까지 괜히 다시 불러서 따로 이름을 둠)
+  getIo().to(`user:${userId}`).emit('account:must-change-password');
   await notifyAdmins();
   return temp;
 }

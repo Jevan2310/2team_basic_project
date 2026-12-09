@@ -37,7 +37,9 @@ export async function createUser({ username, password, nickname, department, con
 
 // 아이디·비밀번호가 맞으면 사용자, 틀리면 null
 export async function checkLogin(username, password) {
-  const [rows] = await pool.query('SELECT id, password_hash, role FROM users WHERE username = ?', [username]);
+  // 아이디는 대소문자 무시로 찾는다 (휴대폰 자판이 첫 글자를 대문자로 바꿔도 로그인되게, 2026-12-09 점검).
+  // 양쪽을 다 lower() — 규칙(소문자만)이 생기기 전 대문자 아이디가 있어도 그대로 로그인됨
+  const [rows] = await pool.query('SELECT id, password_hash, role FROM users WHERE lower(username) = lower(?)', [username]);
   const row = rows[0];
   if (!row || row.role === 'bot') return null; // 봇 계정은 로그인할 수 없음
   const ok = await verifyPassword(password, row.password_hash);
