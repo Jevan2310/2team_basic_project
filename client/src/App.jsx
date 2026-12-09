@@ -5,6 +5,9 @@ import Toasts from './notifications/Toasts.jsx';
 import StatusPage from './pages/StatusPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import SignupPage from './pages/SignupPage.jsx';
+import FindAccountPage from './pages/FindAccountPage.jsx';
+import PasswordPage from './pages/PasswordPage.jsx';
+import AdminAccountsPage from './pages/AdminAccountsPage.jsx';
 import ChatWidget from './chat/ChatWidget.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
 import DrivePage from './pages/DrivePage.jsx';
@@ -20,6 +23,9 @@ export default function App() {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const messenger = isMessengerPath(pathname);
+  // 임시 비밀번호로 들어와 새 비밀번호를 정해야 하는 동안은 비밀번호 화면만 (아이콘 줄·채팅·알림 숨김 — 눌러도 서버가 막아서, 2026-12-09)
+  const locked = Boolean(user?.mustChangePassword);
+  const shell = user && !locked;
 
   // [편집기 시험판 A] 저장 안 한 탭이 있을 때 위쪽 메뉴로 드라이브를 떠나면(프로필·상태·로그아웃) 한 번 묻기
   const guardLeave = (e) => {
@@ -36,14 +42,14 @@ export default function App() {
       {/* 사진·이름을 누르면 뜨는 프로필 카드 (로그인했을 때만 — 로그인 전에는 누를 사람이 없음) */}
       <ProfileCardProvider enabled={Boolean(user)}>
       {/* 로그인하면 왼쪽 아이콘 줄(피그마 시안) + 오른쪽 화면, 로그인 전에는 위쪽에 얇은 메뉴 */}
-      <div className={`app-shell ${user ? 'with-rail' : ''}`}>
-        {user ? (
+      <div className={`app-shell ${shell ? 'with-rail' : ''}`}>
+        {shell ? (
           <AppRail onClickCapture={guardLeave} />
         ) : (
           <nav className="topnav">
             <NavLink to="/" end className="brand" aria-label="TAVO 처음으로"><Logo size={28} /></NavLink>
-            <NavLink to="/status" className="topnav-tab">상태</NavLink>
-            {/* 로그인·회원가입 바로가기는 두 화면 아래쪽 "계정이 없나요? / 이미 계정이 있나요?" 링크와 겹쳐서 뺐다 */}
+            {/* 로그인 전 위쪽 "상태"(개발용 서버 상태 화면) 링크는 사용자에게 필요 없어서 뺐다 (2026-12-09). 주소 /status 는 그대로 */}
+            {/* 로그인·회원가입 바로가기는 두 화면 아래쪽 "계정이 없으신가요? / 이미 계정이 있으신가요?" 링크와 겹쳐서 뺐다 */}
           </nav>
         )}
         <div className="app-content">
@@ -56,6 +62,10 @@ export default function App() {
             <Route path="/status" element={<StatusPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
+            {/* 아이디·비밀번호 찾기 · 비밀번호 바꾸기 · 계정 관리(관리자) — 2026-12-09 */}
+            <Route path="/find" element={<FindAccountPage />} />
+            <Route path="/password" element={<RequireAuth><PasswordPage /></RequireAuth>} />
+            <Route path="/admin/accounts" element={<RequireAuth><AdminAccountsPage /></RequireAuth>} />
             <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
             <Route path="/drive" element={<RequireAuth><DrivePage /></RequireAuth>} />
             <Route path="/drive/trash" element={<RequireAuth><DrivePage key="trash" trash /></RequireAuth>} />
@@ -64,9 +74,9 @@ export default function App() {
           </Routes>
         </div>
       </div>
-      {user && <Toasts />}
+      {shell && <Toasts />}
       {/* 메인(메신저)에서는 채팅이 가운데에 있으니 팝업을 띄우지 않는다 */}
-      {!messenger && <ChatWidget />}
+      {!messenger && !locked && <ChatWidget />}
       </ProfileCardProvider>
     </DemoProvider>
   );

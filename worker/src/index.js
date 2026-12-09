@@ -13,6 +13,7 @@ import noticeRoutes from './modules/notices/notices.routes.js';
 import googleRoutes from './modules/google/google.routes.js';
 import botRoutes from './modules/bot/bot.routes.js';
 import approvalRoutes from './modules/approval/approval.routes.js';
+import adminRoutes from './modules/admin/admin.routes.js'; // 계정 관리 (관리자) — 비밀번호 찾기 요청·임시 비밀번호
 import { REALTIME_NAME } from './realtime/io.js';
 import { pullGoogleChanges } from './modules/drive/googleFiles.js';
 export { Realtime } from './realtime/Realtime.js';
@@ -37,6 +38,7 @@ app.route('/api/notices', noticeRoutes);
 app.route('/api/google', googleRoutes);
 app.route('/api/bot', botRoutes);
 app.route('/api/approvals', approvalRoutes);
+app.route('/api/admin', adminRoutes);
 
 // 실시간: WebSocket 연결은 Durable Object 로 그대로 넘긴다 (로그인 확인은 Durable Object 안에서)
 app.get('/ws', (c) => {

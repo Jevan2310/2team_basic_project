@@ -7,7 +7,8 @@ import { hashPassword, verifyPassword } from '../../lib/crypto.js';
 // 본인에게 돌려주는 칸 (로그인·내 정보·프로필 수정). email·phone 은 본인만 — 남에게는 publicProfile 만
 // (예외: 사내 전화번호·회사 메일은 프로필 카드 GET /api/users/:userId 에서 같은 회사 사람에게 보여 줌)
 const PUBLIC_COLUMNS = `id, username, nickname, department, role, position, avatar_url AS avatarUrl,
-  work_email AS workEmail, google_email AS googleEmail, office_phone AS officePhone, mobile_phone AS mobilePhone, created_at AS createdAt`;
+  work_email AS workEmail, google_email AS googleEmail, office_phone AS officePhone, mobile_phone AS mobilePhone, created_at AS createdAt,
+  must_change_password AS mustChangePassword`; // 임시 비밀번호로 들어온 사람 → 새 비밀번호부터 (0011, 본인에게만)
 
 // 다른 사람에게 보여도 되는 칸만 (username 은 로그인 아이디라 남에게 보내지 않는다)
 export const publicProfile = (u) => ({
@@ -21,7 +22,8 @@ export const publicProfile = (u) => ({
 
 export async function findUserById(id) {
   const [rows] = await pool.query(`SELECT ${PUBLIC_COLUMNS} FROM users WHERE id = ?`, [id]);
-  return rows[0] ?? null;
+  if (!rows[0]) return null;
+  return { ...rows[0], mustChangePassword: Boolean(rows[0].mustChangePassword) }; // D1 은 0/1 숫자로 줘서 참·거짓으로
 }
 
 export async function createUser({ username, password, nickname, department, contact = {} }) {

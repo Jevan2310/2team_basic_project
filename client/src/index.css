@@ -58,17 +58,20 @@ a { color: var(--primary); text-decoration: none; }
 .topnav .me:hover { color: var(--text); }
 .link-button { background: none; border: none; color: var(--primary); cursor: pointer; font: inherit; padding: 0; }
 
-.auth-page { max-width: 380px; }
+.auth-page { max-width: 500px; } /* 2026-12-09: 380 → 440 → 500, 카드에 여유 (로그인·회원가입·계정 찾기·비밀번호 화면 같이) */
 .auth-page > h1 { text-align: center; } /* 로그인·회원가입 제목 가운데 (2026-12-07 점검) */
-.auth-form { display: flex; flex-direction: column; gap: 14px; background: var(--surface); padding: 20px; border: 1px solid var(--border); border-radius: 10px; }
+.auth-form { display: flex; flex-direction: column; gap: 18px; background: var(--surface); padding: 40px 44px 34px; border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 4px 24px rgb(16 24 40 / 0.06); }
+/* 휴대폰에서는 안쪽 여백을 조금 줄여 칸 폭을 확보 */
+@media (max-width: 480px) { .auth-form { padding: 24px 20px 22px; } }
 .auth-form label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; }
 .auth-form small { color: var(--muted); font-weight: 400; }
-.auth-form input, .auth-form select { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font: inherit; background: var(--surface); }
+.auth-form input, .auth-form select { padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; font: inherit; background: var(--surface); }
 .auth-form input:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
-.auth-form button { padding: 11px; border: none; border-radius: 8px; background: var(--primary); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.auth-form button { padding: 13px; border: none; border-radius: 8px; background: var(--primary); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .auth-form button:disabled { opacity: 0.6; cursor: default; }
 .form-error { color: #d14343; margin: 0; font-size: 14px; }
 .auth-switch { text-align: center; color: var(--muted); font-size: 14px; }
+.auth-switch-link { margin-left: 6px; } /* 앞 문구("계정이 없으신가요?" 등)와 링크 사이 간격 (2026-12-09) — 링크만 있는 줄은 가운데 그대로 */
 
 .muted { color: var(--muted); }
 .room-create { display: flex; gap: 8px; padding: 0 12px 12px; }
@@ -225,7 +228,7 @@ a { color: var(--primary); text-decoration: none; }
 .profile-card-actions .primary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 /* 내 프로필 */
-.profile-photo { display: flex; align-items: center; gap: 20px; margin-bottom: 16px; padding: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.profile-photo { display: flex; align-items: center; gap: 20px; margin-bottom: 20px; padding: 20px 28px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; } /* 아래 묶음 상자와 모서리·간격 맞춤 (2026-12-09) */
 .profile-photo-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .profile-photo-buttons button { padding: 8px 14px; border: none; border-radius: 8px; background: var(--primary); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .profile-photo-buttons button.secondary { background: #eef1f5; color: var(--text); }
@@ -561,7 +564,7 @@ button.widget-room-title:hover { background: #f5f3ef; }
 }
 /* mo5 버튼 누르는 순간 살짝 작아짐 (목록 줄은 제외) */
 /* 누르면 살짝 작아지는 효과. 프로필 카드를 여는 사람 줄·사진·이름은 글자·그림처럼 보이는 버튼이라 빼고 배경색만 바뀜 */
-button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.tt-org-person):not(.person-button):not(.msg-avatar-btn):not(.msg-author-btn):active, .rail-btn:active { transform: scale(0.96); }
+button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.tt-org-person):not(.person-button):not(.msg-avatar-btn):not(.msg-author-btn):not(.pw-toggle):active, .rail-btn:active { transform: scale(0.96); }
 
 /* ── TAVO 공통 로고 (components/common/Logo.jsx) — 아이콘 크기(--logo-size)에 글자 크기 · 간격을 맞춘다 ── */
 .tavo-logo { display: inline-flex; align-items: center; gap: calc(var(--logo-size) * 0.3); line-height: 1; }
@@ -711,3 +714,139 @@ button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.tt-org-person):not
 .invite-person .person-text { display: flex; flex-direction: column; min-width: 0; }
 .invite-person input { width: 16px; height: 16px; accent-color: var(--primary); margin: 0; }
 .invite-picked { margin: 0; font-size: 13px; color: var(--text-2); }
+
+/* ── 로그인·회원가입·계정 찾기·비밀번호 바꾸기 손질 (2026-12-09 포너) ── */
+/* 부서 고르기 칸: 다른 입력칸과 같은 글자 굵기·높이, 누르면 같은 보라 테두리 (예전엔 굵고 커 보이고 테두리가 없었음) */
+.auth-form select { font-weight: 400; color: var(--text); height: 46px; cursor: pointer; }
+.auth-form select:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+.auth-form input::placeholder { color: #9aa3b2; }
+/* 틀린 칸: 빨간 테두리 + 아래 한 줄 안내 */
+.auth-form input[aria-invalid='true'] { border-color: #d14343; }
+.auth-form input[aria-invalid='true']:focus { outline-color: #d14343; }
+.field-error { display: block; font-size: 12.5px; font-weight: 400; line-height: 1.4; color: #d14343 !important; animation: fade-in 0.15s ease-out; }
+/* 비밀번호 칸 + 눈 모양 보기/숨기기 (오른쪽 안쪽에 겹쳐 둠).
+   세로 가운데는 transform 대신 top·bottom + margin auto 로 맞춘다 — 예전엔 translateY(-50%) 였는데,
+   누를 때 작아지는 공통 효과(button:active scale)가 transform 을 덮어써서 누르는 동안 버튼이 칸 밖으로 튀었다 (2026-12-09) */
+.pw-input { position: relative; display: block; }
+.pw-input input { width: 100%; padding-right: 46px; box-sizing: border-box; }
+.auth-form .pw-toggle { position: absolute; top: 0; bottom: 0; right: 4px; margin: auto 0; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 8px; background: none; color: var(--muted); }
+.auth-form .pw-toggle:hover { background: #f1f3f5; color: var(--text); }
+.auth-form .pw-toggle:active { background: #e8ebf0; }
+.auth-form .pw-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 0; }
+/* 위쪽 안내 한 줄 · 아이디/비밀번호 찾기 링크 줄 */
+.auth-note { margin: 0 0 2px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+.auth-note small { font-size: inherit; }
+/* 긴 설명은 한 문장씩 줄로 (가운뎃점 목록) */
+.hint-lines { display: block; margin: 2px 0 0; font-size: 12.5px; font-weight: 400; line-height: 1.6; color: var(--muted); }
+.hint-lines > span { display: block; position: relative; padding-left: 12px; }
+.hint-lines > span::before { content: '·'; position: absolute; left: 2px; font-weight: 700; }
+.auth-find { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 0; font-size: 13.5px; color: var(--muted); }
+.auth-find-sep { color: #c9ced8; font-size: 12px; }
+/* "아이디가 기억나지 않나요? 아이디 찾기" — 링크를 보라 굵은 글씨로 눈에 띄게 */
+.auth-find a.auth-find-strong { color: var(--primary); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.auth-find a, .auth-form .auth-find .link-button { color: var(--text-2); text-decoration: none; font-size: 13.5px; }
+.auth-find a:hover, .auth-form .auth-find .link-button:hover { color: var(--primary); text-decoration: underline; }
+/* .auth-form button(보라 꽉 찬 버튼)이 글자 버튼에 묻지 않게 */
+.auth-form .link-button { padding: 0; background: none; color: var(--primary); font-weight: 500; border-radius: 0; }
+/* 계정 찾기 탭 (알약 두 칸) */
+.auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 14px; border-radius: 12px; background: #eef0f4; }
+.auth-tabs button { height: 38px; border: none; border-radius: 9px; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.auth-tabs button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(16 24 40 / 0.12); }
+.auth-tabs button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+/* 찾은 아이디 · 요청 보냄 · 바꿈 결과 */
+.auth-result { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 6px; padding: 14px; border-radius: 10px; background: var(--primary-soft); font-size: 15px; }
+.auth-result strong { font-size: 18px; letter-spacing: 0.5px; color: var(--primary); }
+.auth-result small { flex-basis: 100%; text-align: center; font-size: 12px; }
+.auth-done { text-align: center; }
+.auth-done > strong { font-size: 17px; }
+.auth-done p { margin: 0; line-height: 1.6; font-size: 14px; }
+.auth-link-button { display: block; padding: 11px; border-radius: 8px; background: var(--primary); color: #fff; font-weight: 600; text-decoration: none; }
+.auth-banner { margin: 0 0 14px; padding: 12px 14px; border-radius: 10px; background: #fff7e6; border: 1px solid #f5d9a4; color: #7a4b00; font-size: 14px; line-height: 1.5; }
+.profile-password { display: flex; justify-content: space-between; align-items: center; margin: 0; font-size: 14px; font-weight: 600; }
+.profile-password a { font-weight: 500; color: var(--primary); text-decoration: none; }
+.profile-password a:hover { text-decoration: underline; }
+
+/* ── 계정 관리 (관리자, AdminAccountsPage) ── */
+.admin-page { max-width: 760px; }
+.admin-page h1 { margin-bottom: 4px; }
+.admin-section { margin-top: 24px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.admin-section h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 16px; }
+.admin-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 12px; }
+.admin-search { width: 100%; box-sizing: border-box; margin-bottom: 10px; padding: 9px 12px; border: 1px solid var(--border-strong, var(--border)); border-radius: 8px; font: inherit; }
+.admin-search:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+.admin-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.admin-list li { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-top: 1px solid var(--border); }
+.admin-list li:first-child { border-top: none; }
+.admin-person { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.admin-person .person-text { display: flex; flex-direction: column; min-width: 0; }
+.admin-person small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-when { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.admin-btn { flex-shrink: 0; padding: 7px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.admin-btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+.admin-btn.primary { border-color: var(--primary); background: var(--primary); color: #fff; }
+.admin-btn.primary:hover { filter: brightness(1.08); color: #fff; }
+.admin-btn:disabled { opacity: 0.45; cursor: default; }
+.dialog.admin-dialog { width: min(420px, 100%); }
+.dialog.admin-dialog p { margin: 0 0 10px; line-height: 1.55; }
+.admin-temp { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; padding: 10px 12px; border-radius: 10px; background: #f3f4f8; }
+.admin-temp code { flex: 1; font-size: 20px; font-weight: 700; letter-spacing: 1.5px; user-select: all; }
+.admin-temp button { padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font: inherit; font-size: 13px; cursor: pointer; }
+@media (max-width: 600px) {
+  .admin-list li { flex-wrap: wrap; }
+  .admin-when { order: 3; }
+}
+/* 아이콘 줄 🔒 위 빨간 숫자 (처리 안 한 비밀번호 찾기 요청) */
+.rail-btn { position: relative; }
+.rail-badge { position: absolute; top: 4px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 10.5px; font-weight: 700; line-height: 16px; text-align: center; box-shadow: 0 0 0 2px var(--surface); }
+
+/* ── 칸 안 이름표 (FloatField, 로그인 화면 — 2026-12-09) ──
+   비어 있으면 이름표가 칸 안 왼쪽에 보통 글씨로 → 칸을 누르거나 값이 있으면 테두리 위로 작게 올라감 (뒤에 흰 바탕을 깔아 테두리 선을 가림) */
+.float-field { position: relative; }
+.float-field input { width: 100%; box-sizing: border-box; padding-top: 14px; padding-bottom: 14px; }
+.auth-form .float-label {
+  position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+  display: block; padding: 0 4px; border-radius: 4px;
+  font-size: 15px; font-weight: 400; color: #8a93a3; background: transparent;
+  pointer-events: none; /* 이름표 위를 눌러도 칸이 눌리게 */
+  transition: top 0.15s ease, font-size 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+.float-field:focus-within .float-label,
+.float-field.filled .float-label,
+.float-field:has(input:-webkit-autofill) .float-label {
+  top: 0; font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--surface);
+}
+.float-field:focus-within .float-label { color: var(--primary); }
+/* 자동 완성되면 칸 바탕이 노랗게 바뀌는데 이름표 바탕은 흰색이라, 이름표만 떠 보이지 않게 칸 바탕도 흰색으로 */
+.float-field input:-webkit-autofill { -webkit-box-shadow: 0 0 0 40px var(--surface) inset; }
+@media (prefers-reduced-motion: reduce) { .auth-form .float-label { transition: none; } }
+
+/* 비밀번호 바꾸기 ② 단계 위 "본인 확인이 됐어요" (2026-12-09) */
+.auth-verified { display: flex; align-items: center; gap: 6px; margin: 0; padding: 10px 12px; border-radius: 10px; background: #ecfdf3; color: #157347; font-size: 13.5px; }
+
+/* 저장 성공 팝업 (내 프로필, 2026-12-09) — 화면 아래 가운데 작은 알약, 아래에서 살짝 올라오며 나타남 */
+.save-toast { position: fixed; left: 50%; bottom: 32px; z-index: 1000; display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; background: #1f2937; color: #fff; font-size: 14px; font-weight: 500; box-shadow: 0 8px 24px rgb(0 0 0 / 0.22); transform: translateX(-50%); animation: save-toast-in 0.2s ease-out; pointer-events: none; }
+.save-toast-check { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #22c55e; color: #fff; font-size: 11px; font-weight: 700; }
+@keyframes save-toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+/* 사라질 때: 나타날 때의 반대 — 아래로 살짝 내려가며 흐려짐 (2026-12-09). 0.2s 는 ProfilePage TOAST_LEAVE_MS 와 같게 */
+.save-toast.leaving { animation: save-toast-out 0.2s ease-in forwards; }
+@keyframes save-toast-out { from { opacity: 1; transform: translate(-50%, 0); } to { opacity: 0; transform: translate(-50%, 8px); } }
+@media (prefers-reduced-motion: reduce) { .save-toast, .save-toast.leaving { animation: none; } }
+
+/* 내 프로필 묶음 (2026-12-09): 기본 정보 · 이메일 · 연락처를 각각 테두리 상자로 (포너 요청)
+   - 바깥 폼은 상자 없이 묶음 상자만 세로로 쌓음 (오류 안내·저장 버튼은 상자 밖 맨 아래)
+   - 묶음 제목은 칸 이름보다 크게, 아래에 옅은 선
+   - 묶음 안: 칸 사이에 옅은 선 */
+.auth-form.profile-form { gap: 20px; padding: 0; background: none; border: none; box-shadow: none; }
+.profile-group { display: flex; flex-direction: column; gap: 16px; padding: 24px 28px 26px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 2px 12px rgb(16 24 40 / 0.04); }
+.profile-group-title { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--border); font-size: 18px; font-weight: 700; color: var(--text); }
+.profile-group > label + label,
+.profile-group > label + .profile-password,
+.profile-group > .profile-password + label { padding-top: 16px; border-top: 1px solid #eef1f5; }
+@media (max-width: 480px) { .profile-group { padding: 20px 18px 22px; } }
+
+/* 내 프로필: 칸 이름(이름·아이디·비밀번호·회사 메일 …)과 그 아래 설명 글자를 조금 크게 (2026-12-09 포너)
+   칸 이름 14 → 15.5px, 설명("채팅에 보이는 이름…", "선택", 구글 메일 안내 줄) 약 11.7 → 13px. 묶음 제목(18px)보다는 작게 */
+.profile-group > label,
+.profile-group > .profile-password { font-size: 15.5px; }
+.profile-group small,
+.profile-group .hint-lines { font-size: 13px; }

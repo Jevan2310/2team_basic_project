@@ -7,12 +7,16 @@
 | 메서드 | 주소 | 로그인 | 보내는 값 | 받는 값 | 오류 |
 |---|---|---|---|---|---|
 | GET | `/api/health` | — | — | `{ ok, db, rooms, time }` | 503 `{ ok: false, db: false, message }` (오류 내용은 서버 로그에만) |
-| POST | `/api/auth/signup` | — | `{ username, password, nickname, department?, workEmail, officePhone, googleEmail?, mobilePhone? }` (회사 메일·사내 전화번호 필수) | `201 { token, user }` | 400 입력 규칙, 409 아이디 중복 |
+| POST | `/api/auth/signup` | — | `{ username, password, nickname, department?, workEmail, officePhone, googleEmail?, mobilePhone? }` (회사 메일·사내 전화번호 필수) | `201 { token, user }` | 400 입력 규칙, 409 아이디 중복 · 남이 쓰는 회사 메일·구글 메일 |
 | POST | `/api/auth/login` | — | `{ username, password }` | `{ token, user }` | 401 아이디·비밀번호 틀림 |
 | GET | `/api/auth/me` | ✅ | — | `{ user }` | 401 토큰 없음·만료 (화면은 401 일 때만 로그아웃, 500·네트워크 오류면 3초 뒤 다시 시도) |
+| POST | `/api/auth/find-id` | — | `{ nickname, workEmail }` | `{ username: "te**1" }` 아이디 일부를 가려서 (앞 2글자 + 끝 1글자) | 400 빈 칸, 404 맞는 계정 없음, 429 같은 곳에서 15분에 10번 넘게 (비밀번호 찾기와 같이 셈) |
+| POST | `/api/auth/password-reset` | — | `{ username, workEmail }` | `{ ok: true }` 관리자에게 요청 남김 (한 사람당 처리 안 한 요청 하나) + 관리자에게 소켓 `admin:resets` | 400 빈 칸, 404 맞는 계정 없음, 429 |
 | GET | `/api/users` | ✅ | — | `{ users: [{ id, nickname, department, role, avatarUrl }] }` (권한 줄 사람 고르기용, 공개 정보만) | — |
 | GET | `/api/users/:userId` | ✅ | — | `{ user: { id, nickname, department, role, avatarUrl, officePhone, workEmail } }` 프로필 카드용. 공개 정보 + **사내 전화번호(내선)·회사 메일** (로그인 아이디는 안 보냄) (구글 메일·핸드폰은 안 보냄). 없으면 `null` | 404 없는 사용자·봇 |
-| PATCH | `/api/users/me` | ✅ | `{ nickname?, department?, workEmail?, googleEmail?, officePhone?, mobilePhone? }` 보낸 칸만 바뀜 (`department: null` = 부서 없음). 회사 메일·사내 전화번호는 비울 수 없고, 구글 메일·핸드폰은 빈 글자 = 지움. 연락처는 본인 `user` 에만 (사람 목록·`user:updated` 에는 없음). 구글 메일은 구글 문서 공유에 쓰여서 공유 창에서 문서 만든 사람에게 보임 | `{ user }` + 소켓 `user:updated` | 400 입력 규칙·바꿀 내용 없음 |
+| PATCH | `/api/users/me` | ✅ | `{ nickname?, department?, workEmail?, googleEmail?, officePhone?, mobilePhone? }` 보낸 칸만 바뀜 (`department: null` = 부서 없음). 회사 메일·사내 전화번호는 비울 수 없고, 구글 메일·핸드폰은 빈 글자 = 지움. 연락처는 본인 `user` 에만 (사람 목록·`user:updated` 에는 없음). 구글 메일은 구글 문서 공유에 쓰여서 공유 창에서 문서 만든 사람에게 보임 | `{ user }` + 소켓 `user:updated` | 400 입력 규칙·바꿀 내용 없음, 409 남이 쓰는 회사 메일·구글 메일 |
+| POST | `/api/users/me/password/verify` | ✅ | `{ currentPassword }` | `{ ok: true }` — 비밀번호 바꾸기 1단계: 맞아야 화면이 새 비밀번호 칸을 연다 | 400 지금 비밀번호 틀림, 429 한 사람당 15분에 5번 넘게 틀림 (아래 PUT 과 같이 셈, 맞히면 초기화) |
+| PUT | `/api/users/me/password` | ✅ | `{ currentPassword, newPassword }` (2단계에서도 지금 비밀번호를 다시 확인) | `{ user }` (`mustChangePassword: false`) | 400 지금 비밀번호 틀림 · 6자 미만 · 지금과 같음, 429 |
 | PUT | `/api/users/me/avatar` | ✅ | 본문 = 이미지 파일 그대로, `Content-Type: image/jpeg \| image/png \| image/webp` (2MB 이하) | `{ user }` + 소켓 `user:updated` | 400 사진이 아님, 413 너무 큼 |
 | DELETE | `/api/users/me/avatar` | ✅ | — | `{ user }` (`avatarUrl: null`) + 소켓 `user:updated` | — |
 | GET | `/api/departments` | — | — | `{ departments: [{ id, name }] }` | — |
@@ -34,12 +38,24 @@
 
 ```json
 { "id": 1, "username": "test1", "nickname": "김테스트", "department": "개발팀", "role": "user",
-  "avatarUrl": "/uploads/avatars/1-3f9a0c2b7d1e.jpg", "createdAt": "2026-11-27 12:56:34" }
+  "avatarUrl": "/uploads/avatars/1-3f9a0c2b7d1e.jpg", "createdAt": "2026-11-27 12:56:34", "mustChangePassword": false }
 ```
+- `mustChangePassword: true` = 관리자가 만든 임시 비밀번호로 들어온 사람. 새 비밀번호를 정하기 전에는 `GET /api/auth/me`·`PUT /api/users/me/password` ·`POST /api/users/me/password/verify` 말고 모든 API 가 `403 { code: 'MUST_CHANGE_PASSWORD' }` (화면은 `/password` 로만 보냄)
+
+## 계정 관리 API (`/api/admin`, 관리자 `role = 'admin'` 만 — 아니면 403) — 비밀번호 찾기 (DB `0011_auth_recovery.sql`)
+메일을 보낼 수단이 없어서 **관리자가 임시 비밀번호를 만들어 직접 전해 주는** 방식. 흐름: 사용자 `POST /api/auth/password-reset` → 관리자 화면 `/admin/accounts` 에서 확인 → 임시 비밀번호 발급(응답에서 한 번만 보임) → 사용자가 임시 비밀번호로 로그인 → `/password` 에서 새 비밀번호
+
+| 메서드 | 주소 | 보내는 것 | 받는 것 | 실패 |
+|---|---|---|---|---|
+| GET | `/api/admin/password-resets` | — | `{ requests: [{ id, userId, createdAt, username, nickname, department, avatarUrl, role }] }` 처리 안 한 요청, 오래된 것부터 | 403 |
+| GET | `/api/admin/password-resets/count` | — | `{ count }` (아이콘 줄 🔒 빨간 숫자) | 403 |
+| GET | `/api/admin/users` | — | `{ users: [{ id, username, nickname, department, role, avatarUrl, mustChangePassword }] }` (관리자에게는 아이디도 보임) | 403 |
+| POST | `/api/admin/users/:userId/temp-password` | — | `{ tempPassword }` 10글자 (헷갈리는 0·O·1·l·I 뺌). 그 사람 `mustChangePassword = true`, 요청은 처리됨 + 관리자들에게 `admin:resets` | 403, 404 없는 사람·봇 |
 
 ## 입력 규칙
 - `username`: 영어 소문자·숫자·`_` 4~20자, 중복 불가
-- `password`: 6자 이상 (DB에는 bcrypt로 암호화해서 저장)
+- `password`: 6~100자 (DB에는 PBKDF2 해시로 저장)
+- `workEmail`·`googleEmail`: 사람마다 달라야 함 — 대소문자 무시, 남의 회사 메일을 내 구글 메일로 넣는 것도 안 됨 (내 두 칸끼리는 같아도 됨). DB 에도 `lower()` 고유 인덱스 (0011)
 - `nickname`: 1~20자 · `department`: 선택, 50자 이하 (회원가입·프로필 수정 공통, `modules/users/users.rules.js`)
 
 ## 공유 드라이브 API (9·10단계, 서명 주소 내려받기 말고는 모두 로그인 필요)
