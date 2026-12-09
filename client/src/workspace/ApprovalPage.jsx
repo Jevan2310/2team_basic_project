@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { emitAck } from '../lib/socket.js';
+import Dialog from '../components/common/Dialog.jsx';
+import Icon from '../components/common/Icon.jsx';
 import { PageHead } from './FeaturePages.jsx';
 import ApprovalForm from './ApprovalForm.jsx';
 import { useDemo } from './demoData.js';
@@ -47,6 +49,9 @@ export default function ApprovalPage({ rooms, toast }) {
   const [sigOpen, setSigOpen] = useState(false);
   const [preview, setPreview] = useState(null); // 출력 미리보기할 문서
   const [seq, setSeq] = useState(0); // 누를 때마다 늘려서 같은 문서도 다시 밀려 들어오게
+  const [confirm, setConfirm] = useState(null); // 확인 창: '반려' | '전결' | '회수' | '삭제'
+  const [query, setQuery] = useState(''); // 목록 검색 (제목 · 기안자 · 양식)
+  const commentRef = useRef(null);
 
   const { docs: list, loading: listLoading, error: listError } = useApprovalList(box);
   const { doc: sel, error: selError } = useApprovalDoc(docId);
@@ -79,12 +84,13 @@ export default function ApprovalPage({ rooms, toast }) {
   };
   const changeBox = (key) => {
     setBox(key);
+    setQuery('');
     resetDecision();
     if (docId) setParams({}, { replace: true });
   };
 
   // Esc 로 닫기 (창이 떠 있을 때는 창이 먼저)
-  const dialogOpen = Boolean(editing || sigOpen || preview);
+  const dialogOpen = Boolean(editing || sigOpen || preview || confirm);
   useEffect(() => {
     if (!docId || dialogOpen) return undefined;
     const onKey = (e) => {
@@ -146,6 +152,24 @@ export default function ApprovalPage({ rooms, toast }) {
     toast(`${d.title} — ${what}`);
   };
 
+  // 반려 · 전결 · 회수 · 삭제는 확인 창을 한 번 거친다. 반려 · 전결은 의견부터 확인 (서버도 다시 확인)
+  const ask = (action) => {
+    if ((action === '반려' || action === '전결') && !comment.trim()) {
+      setError(action === '반려' ? '반려 의견을 적어 주세요.' : '전결 사유를 적어 주세요.');
+      commentRef.current?.focus();
+      return;
+    }
+    setError('');
+    setConfirm(action);
+  };
+  const confirmed = () => {
+    const action = confirm;
+    setConfirm(null);
+    if (action === '반려' || action === '전결') decide(action);
+    else if (action === '회수') withdraw(sel);
+    else if (action === '삭제') removeDraft(sel);
+  };
+
   const removeDraft = async (doc) => {
     if ((await run(() => removeDoc(token, doc.id))) === null) return;
     close();
@@ -184,6 +208,9 @@ export default function ApprovalPage({ rooms, toast }) {
   const remain = sel ? sel.line.length - 1 - sel.step : 0;
   const mine = sel?.drafterId === user.id;
   const printable = sel && (mine || sel.status === '승인');
+  const q = query.trim().toLowerCase();
+  const shown = q ? list.filter((d) => [d.title, d.drafter, FORMS[d.form]?.label].some((v) => String(v ?? '').toLowerCase().includes(q))) : list;
+  const emptyText = q ? `"${query.trim()}"에 맞는 문서가 없어요` : BOXES.find((b) => b.key === box)?.empty ?? '문서가 없어요';
 
   return (
     <div className="tt-page ap-page">
@@ -211,19 +238,22 @@ export default function ApprovalPage({ rooms, toast }) {
         </p>
       )}
 
-      <div className="tt-tabs">
-        {BOXES.map((b) => (
-          <button key={b.key} type="button" className={box === b.key ? 'active' : ''} onClick={() => changeBox(b.key)}>
-            {b.label} {b.key !== 'done' && b.key !== 'rejected' && <small>{counts[b.key]}</small>}
-          </button>
-        ))}
+      <div className="ap-toolbar">
+        <div className="tt-tabs">
+          {BOXES.map((b) => (
+            <button key={b.key} type="button" className={box === b.key ? 'active' : ''} onClick={() => changeBox(b.key)}>
+              {b.label} <small>{counts[b.key]}</small>
+            </button>
+          ))}
+        </div>
+        <input type="search" id="ap-search" className="ap-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="제목 · 기안자 · 양식 검색" aria-label="결재 문서 검색" />
       </div>
 
       <div className={`tt-split ap-split${open ? ' open' : ''}`}>
         <ul className="tt-rows ap-rows">
           {listError && <li className="form-error tt-empty">{listError}</li>}
-          {!listError && list.length === 0 && <li className="muted tt-empty">{listLoading ? '불러오는 중…' : '없어요'}</li>}
-          {list.map((d) => (
+          {!listError && shown.length === 0 && <li className="muted tt-empty">{listLoading ? '불러오는 중…' : emptyText}</li>}
+          {shown.map((d) => (
             <li key={d.id}>
               <button type="button" className={docId === d.id ? 'active' : ''} aria-current={docId === d.id ? 'true' : undefined} onClick={() => select(d.id)}>
                 <span className="ap-row-main">
@@ -245,10 +275,10 @@ export default function ApprovalPage({ rooms, toast }) {
             <div className="ap-detail-top">
               <button type="button" className="ap-back" onClick={close}>← 목록</button>
               <small className="ap-detail-kind">{FORMS[sel.form].category} · {FORMS[sel.form].label} · {sel.id}</small>
-              <button type="button" className="ap-close" onClick={close} aria-label="문서 닫기" title="닫기 (Esc)">✕</button>
+              <button type="button" className="ap-close" onClick={close} aria-label="문서 닫기" title="닫기 (Esc)"><Icon name="close" size={18} /></button>
             </div>
             <h2>{sel.title}</h2>
-            {sel.form === 'vacation' && <LeaveLine />}
+            {sel.form === 'vacation' && mine && <LeaveLine /> /* 연차는 지금 로그인한 사람 값이라 기안자 본인에게만 */}
 
             <Summary doc={sel} remain={remain} myTurn={can.approve} />
 
@@ -292,8 +322,8 @@ export default function ApprovalPage({ rooms, toast }) {
             {can.approve && (
               <div className="ap-decide">
                 <label>
-                  의견 <small>반려할 때는 꼭 적어 주세요</small>
-                  <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={2} maxLength={200} />
+                  의견 <small>반려 · 전결할 때는 꼭 적어 주세요 (300자까지)</small>
+                  <textarea ref={commentRef} value={comment} onChange={(e) => { setComment(e.target.value); if (error) setError(''); }} rows={2} maxLength={300} aria-invalid={Boolean(error) || undefined} />
                 </label>
                 {error && <p className="form-error">{error}</p>}
                 <div className="tt-actions ap-bar">
@@ -309,11 +339,11 @@ export default function ApprovalPage({ rooms, toast }) {
                     )}
                   </span>
                   {can.delegate && (
-                    <button type="button" onClick={() => decide('전결')} disabled={busy} title={`팀장 전결: 남은 ${remain}단계를 생략하고 바로 완료돼요 (의견 필요)`}>
+                    <button type="button" onClick={() => ask('전결')} disabled={busy} title={`팀장 전결: 남은 ${remain}단계를 생략하고 바로 완료돼요 (의견 필요)`}>
                       전결
                     </button>
                   )}
-                  <button type="button" className="ap-reject" onClick={() => decide('반려')} disabled={busy}>반려</button>
+                  <button type="button" className="ap-reject" onClick={() => ask('반려')} disabled={busy}>반려</button>
                   <button type="button" className="primary" onClick={() => decide('승인')} disabled={busy}>
                     {sel.step === sel.line.length - 1 ? '최종 승인' : '승인'}
                   </button>
@@ -324,8 +354,8 @@ export default function ApprovalPage({ rooms, toast }) {
             {!can.approve && (can.withdraw || can.edit || printable) && (
               <div className="tt-actions ap-bar">
                 <span className="muted">{ownerNote(sel, can, mine)}</span>
-                {can.remove && <button type="button" onClick={() => removeDraft(sel)} disabled={busy}>삭제</button>}
-                {can.withdraw && <button type="button" onClick={() => withdraw(sel)} disabled={busy}>회수</button>}
+                {can.remove && <button type="button" onClick={() => ask('삭제')} disabled={busy}>삭제</button>}
+                {can.withdraw && <button type="button" onClick={() => ask('회수')} disabled={busy}>회수</button>}
                 {printable && <button type="button" onClick={() => setPreview(sel)}>출력</button>}
                 {can.edit && (
                   <button type="button" className="primary" onClick={() => setEditing(sel)}>{sel.status === '임시' ? '편집 · 상신' : '재상신'}</button>
@@ -341,6 +371,19 @@ export default function ApprovalPage({ rooms, toast }) {
         <ApprovalForm doc={editing === 'new' ? null : editing} rooms={rooms} onSave={onSave} onClose={() => setEditing(null)} onSampleSaved={pdfSaved} />
       )}
       {sigOpen && <SignatureDialog key={user.id} name={user.nickname} current={mySig} onSave={onSignature} onClose={() => setSigOpen(false)} />}
+      {confirm && sel && (
+        <Dialog title={confirm === '삭제' ? '임시 문서 지우기' : `문서 ${confirm}`} onClose={() => setConfirm(null)}>
+          <p>
+            <strong>{sel.title}</strong> {confirmText(confirm, sel, remain)}
+          </p>
+          <div className="dialog-buttons">
+            <button type="button" onClick={() => setConfirm(null)}>취소</button>
+            <button type="button" className={confirm === '반려' || confirm === '삭제' ? 'danger-fill' : 'primary'} onClick={confirmed} disabled={busy}>
+              {confirm === '삭제' ? '지우기' : confirm}
+            </button>
+          </div>
+        </Dialog>
+      )}
       {preview && <PdfPreviewDialog doc={preview} onClose={() => setPreview(null)} onSaved={pdfSaved} />}
     </div>
   );
@@ -376,6 +419,17 @@ function Summary({ doc, remain, myTurn }) {
   );
 }
 
+// 확인 창 본문
+function confirmText(action, doc, remain) {
+  if (action === '반려') return '문서를 반려할까요? 기안자에게 돌아가고, 기안자가 고쳐서 다시 상신해야 해요.';
+  if (action === '전결') return `문서를 전결할까요? 남은 ${remain}단계를 생략하고 바로 완료돼요. 되돌릴 수 없어요.`;
+  if (action === '회수') return '문서를 회수할까요? 임시 · 회수 결재함으로 옮겨지고, 고쳐서 다시 상신할 수 있어요.';
+  return '임시 문서를 지울까요? 되돌릴 수 없어요.';
+}
+
+// 결재선 칸 시각은 짧게: 2026-12-07 17:41 → 12/7 17:41 (전체 시각은 마우스를 올리면)
+const shortAt = (at) => String(at).replace(/^\d{4}-0?(\d{1,2})-0?(\d{1,2})/, '$1/$2');
+
 // 내 기안 · 완료 문서 아래 버튼 줄의 안내
 function ownerNote(doc, can, mine) {
   if (can.withdraw) return '아직 아무도 처리하지 않았어요';
@@ -403,7 +457,7 @@ function StepDots({ doc }) {
             {c.step === 0 ? '기안' : `${c.step}차`} · {c.who}
             {c.title && ` ${c.title}`}
           </span>
-          <small className="ap-dotcell-result">{c.at ? `${c.result} · ${c.at}` : c.result === '-' ? '대기 전' : c.result}</small>
+          <small className="ap-dotcell-result" title={c.at || undefined}>{c.at ? `${c.result} · ${shortAt(c.at)}` : c.result === '-' ? '대기 전' : c.result}</small>
         </li>
       ))}
     </ol>

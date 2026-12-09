@@ -873,3 +873,11 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
   .ap-split.open .ap-detail .ap-bar { margin-top: auto; }
   .ap-split.open .ap-detail > .ap-decide .ap-bar { margin-top: auto; }
 }
+
+/* 결재: 결재함 탭 + 검색 칸 한 줄 (좁으면 검색이 아래 줄 전체) */
+.ap-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.ap-toolbar .tt-tabs { margin-bottom: 0; }
+.ap-search { margin-left: auto; width: 220px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 13px; }
+.ap-search:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+@media (max-width: 860px) { .ap-search { margin-left: 0; width: 100%; font-size: 16px; } }
+.ap-close svg { display: block; margin: auto; }
