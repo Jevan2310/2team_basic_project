@@ -2,11 +2,13 @@ import { Hono } from 'hono';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { toId } from '../../lib/validate.js';
 import { notFound } from './documents.rules.js';
-import { listDocs, getDoc, createDoc, updateDoc, setStatus, deleteDoc, addNote, deleteNote, dueList } from './documents.service.js';
+import { listDocs, listOrgs, getDoc, createDoc, updateDoc, setStatus, deleteDoc, addNote, deleteNote, dueList } from './documents.service.js';
 import { parseDocText } from './documents.parse.js';
 
 // /api/documents — 공문 대장 (실제 저장). 실제 처리는 documents.service.js · 첨부 읽기는 documents.parse.js
-//   GET    /?dir=&status=&q=&mine=&offset=&limit= → { docs, total, counts, myOpen }   mine: assigned | created, status: 상태 · open · done
+//   GET    /?dir=&status=&q=&mine=&org=&statuses=&from=&to=&offset=&limit= → { docs, total, counts, myOpen, mineCount, openCount }
+//          mine: assigned | created, status: 상태 · open · done, org: 상대 기관, statuses: 상태 여러 개(쉼표), from · to: 공문 일자
+//   GET    /orgs?dir=          → { orgs: [{ org, n }] }  상대 기관 목록 (머리줄 걸러내기, 많은 순)
 //   GET    /due?from=&to=      → { docs }   캘린더: 그 기간에 회신 기한인 내 공문 (62일까지)
 //   POST   /parse              → { fields, ai, note? }  { text } 첨부에서 뽑은 글 → 등록 칸 (저장 안 함)
 //   GET    /:id                → { doc }    (+ files, notes, replies, original)
@@ -29,8 +31,10 @@ const me = (c) => c.get('user');
 
 router.get('/', async (c) => {
   const q = (k) => c.req.query(k);
-  return c.json(await listDocs(me(c), { dir: q('dir'), status: q('status'), q: q('q'), mine: q('mine'), offset: q('offset'), limit: q('limit') }));
+  const statuses = (q('statuses') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  return c.json(await listDocs(me(c), { dir: q('dir'), status: q('status'), q: q('q'), mine: q('mine'), org: q('org'), statuses, from: q('from'), to: q('to'), offset: q('offset'), limit: q('limit') }));
 });
+router.get('/orgs', async (c) => c.json({ orgs: await listOrgs(me(c), { dir: c.req.query('dir') }) }));
 router.get('/due', async (c) => c.json({ docs: await dueList(me(c), c.req.query('from'), c.req.query('to')) }));
 router.post('/parse', async (c) => c.json(await parseDocText(me(c), (await body(c)).text)));
 router.delete('/notes/:noteId', async (c) => c.json({ doc: await deleteNote(me(c), idOf(c, 'noteId')) }));

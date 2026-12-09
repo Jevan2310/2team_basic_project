@@ -7,6 +7,7 @@ import DocumentEditor from './DocumentEditor.jsx';
 import DocumentDetail from './DocumentDetail.jsx';
 import DocumentGuide from './DocumentGuide.jsx';
 import Pager from './Pager.jsx';
+import { OrgFilter, StatusFilter, DateFilter, FilterChips } from './DocFilters.jsx';
 import './documents.css';
 
 // 공문 대장 (실제 저장, /api/documents)
@@ -35,6 +36,9 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
   const [dir, setDir] = useState('');
   const [state, setState] = useState('');
   const [mine, setMine] = useState(false);
+  const [org, setOrg] = useState(''); // 머리줄 걸러내기: 상대 기관
+  const [statuses, setStatuses] = useState([]); // 상태 여러 개
+  const [range, setRange] = useState(null); // 일자 { from, to, label }
   const [q, setQ] = useState('');
   const [qSent, setQSent] = useState(''); // 서버에 보낼 검색어 (치는 동안 0.3초 쉬면)
   useEffect(() => {
@@ -52,13 +56,15 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
   const maxPage = lastTotal === null ? Infinity : Math.max(0, Math.ceil(lastTotal / perPage) - 1);
   const page = Math.min(Math.floor(anchor / perPage), maxPage);
   const offset = page * perPage;
-  const { data, error } = useDocList({ dir, status: state, q: qSent, mine: mine ? 'assigned' : '', offset, limit: perPage });
+  const { data, error } = useDocList({ dir, status: state, q: qSent, mine: mine ? 'assigned' : '', org, statuses, from: range?.from ?? '', to: range?.to ?? '', offset, limit: perPage });
   if (data && data.total !== lastTotal) setLastTotal(data.total);
   const docs = data?.docs ?? [];
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / perPage));
   // 볼 공문이 없을 때 한 줄: "전체 공문이 없어요" · "내 담당 공문이 없어요" · "처리 중인 수신 공문이 없어요" · "'○○' 공문이 없어요"
   const emptyText = q.trim()
     ? `'${q.trim()}' 공문이 없어요`
+    : org || statuses.length || range
+      ? '고른 조건에 맞는 공문이 없어요'
     : `${mine ? '내 담당 ' : ''}${{ open: '처리 중인 ', done: '완료된 ' }[state] ?? ''}${dir ? `${DIR_LABEL[dir]} ` : !mine && !state ? '전체 ' : ''}공문이 없어요`;
   const refilter = (fn) => (v) => {
     fn(v);
@@ -100,7 +106,10 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
       <div className="dc-filters">
         <div className="dc-seg" role="tablist" aria-label="수신 · 발신">
           {TABS.map((t) => (
-            <button key={t.key} type="button" role="tab" aria-selected={dir === t.key} className={dir === t.key ? 'on' : ''} onClick={() => refilter(setDir)(t.key)}>
+            <button key={t.key} type="button" role="tab" aria-selected={dir === t.key} className={dir === t.key ? 'on' : ''} onClick={() => {
+                refilter(setDir)(t.key);
+                setStatuses([]);
+              }}>
               {t.label}
             </button>
           ))}
@@ -119,6 +128,7 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
         </button>
       </div>
 
+      <FilterChips org={org} statuses={statuses} range={range} onOrg={refilter(setOrg)} onStatuses={refilter(setStatuses)} onRange={refilter(setRange)} />
       {error && <p className="form-error">{error}</p>}
       <div className="dc-split">
         <div className="dc-list" aria-label="공문 목록">
@@ -138,12 +148,12 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
               <span>구분</span>
               <span>문서번호</span>
               <span>제목</span>
-              <span>상대 기관</span>
-              <span>상태</span>
+              <OrgFilter value={org} onChange={refilter(setOrg)} dir={dir} />
+              <StatusFilter value={statuses} onChange={refilter(setStatuses)} dir={dir} />
               <span>회신 기한</span>
               <span>회신 · 의견</span>
               <span>담당</span>
-              <span className="end">일자</span>
+              <DateFilter value={range} onChange={refilter(setRange)} />
             </div>
           )}
           <ul className={docs.length === 0 ? 'empty' : ''}>

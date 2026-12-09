@@ -1,7 +1,7 @@
 import { pool, batch, queryIn } from '../../lib/db.js';
 import { getIo } from '../../realtime/io.js';
 import { findFile } from '../drive/drive.service.js';
-import { checkRange } from '../calendar/calendar.rules.js';
+import { checkRange, isDate } from '../calendar/calendar.rules.js';
 import { nowKst, addDays, daysBetween } from '../meetings/meetings.rules.js';
 import { cleanDoc, checkStatus, cleanNote, LIMITS, DIR_LABEL, FIRST_STATUS, DONE_STATUS, STATUSES, badRequest, forbidden, notFound } from './documents.rules.js';
 
@@ -118,9 +118,27 @@ const fileRows = (docId, ids) => ids.map((fid, i) => ['INSERT INTO official_doc_
 
 // ── 읽기 ──
 // 걸러내기 조건 → [where, args]
-function whereOf(user, { dir, status, q, mine }) {
+// org: 상대 기관 (정확히 같은 이름), statuses: 상태 여러 개 ['접수', '검토중'], from · to: 공문 일자 범위 (둘 다 포함)
+function whereOf(user, { dir, status, q, mine, org, statuses, from, to }) {
   const conds = ['1 = 1'];
   const args = [];
+  if (org) {
+    conds.push('d.org = ?');
+    args.push(String(org).slice(0, LIMITS.org));
+  }
+  const pick = (Array.isArray(statuses) ? statuses : []).filter((x) => Object.values(STATUSES).flat().includes(x));
+  if (pick.length) {
+    conds.push(`d.status IN (${pick.map(() => '?').join(', ')})`);
+    args.push(...pick);
+  }
+  if (from && isDate(from)) {
+    conds.push('d.doc_date >= ?');
+    args.push(from);
+  }
+  if (to && isDate(to)) {
+    conds.push('d.doc_date <= ?');
+    args.push(to);
+  }
   if (dir === 'in' || dir === 'out') {
     conds.push('d.dir = ?');
     args.push(dir);
@@ -151,22 +169,32 @@ const countWhere = async ([where, args]) => (await pool.query(`SELECT COUNT(*) A
 // mine: 'assigned' 내 담당(나 또는 내 부서) · 'created' 내가 등록 / status: 상태 하나 · 'open'(처리 안 끝남) · 'done'(끝남)
 // → { docs, total, counts(종류·상태별 전체), myOpen(처리 중인 내 담당 — 홈 · 봇),
 //     mineCount(지금 고른 다른 조건 안에서 내 담당 수), openCount(지금 고른 다른 조건 안에서 처리 중 수) — 버튼 옆 숫자가 누르면 보이는 수와 같게 }
-export async function listDocs(user, { dir, status, q, mine, offset = 0, limit = 50 } = {}) {
-  const [where, args] = whereOf(user, { dir, status, q, mine });
+export async function listDocs(user, { dir, status, q, mine, org, statuses, from, to, offset = 0, limit = 50 } = {}) {
+  const extra = { org, statuses, from, to }; // 머리줄 걸러내기 (상대 기관 · 상태 · 일자)
+  const [where, args] = whereOf(user, { dir, status, q, mine, ...extra });
   const size = Math.min(Math.max(Number(limit) || 50, 1), 100);
-  const from = Math.max(Number(offset) || 0, 0);
-  const [rows] = await pool.query(`${SELECT} WHERE ${where} ORDER BY d.doc_date DESC, d.id DESC LIMIT ? OFFSET ?`, [...args, size, from]);
+  const skip = Math.max(Number(offset) || 0, 0);
+  const [rows] = await pool.query(`${SELECT} WHERE ${where} ORDER BY d.doc_date DESC, d.id DESC LIMIT ? OFFSET ?`, [...args, size, skip]);
   // 서로 기대지 않는 세기라 한꺼번에
   const [total, mineCount, openCount, [counts], myOpen] = await Promise.all([
     countWhere([where, args]),
-    countWhere(whereOf(user, { dir, status, q, mine: 'assigned' })),
-    countWhere(whereOf(user, { dir, status: 'open', q, mine })),
+    countWhere(whereOf(user, { dir, status, q, mine: 'assigned', ...extra })),
+    countWhere(whereOf(user, { dir, status: 'open', q, mine, ...extra })),
     pool.query('SELECT dir, status, COUNT(*) AS n FROM official_docs GROUP BY dir, status'),
     countWhere(whereOf(user, { status: 'open', mine: 'assigned' })),
   ]);
   const byDir = { in: {}, out: {} };
   for (const c of counts) byDir[c.dir][c.status] = c.n;
   return { docs: rows.map((d) => shape(user, d)), total, counts: byDir, myOpen, mineCount, openCount };
+}
+
+// 상대 기관 목록 (머리줄 걸러내기): 많이 주고받은 순 [{ org, n }], dir 을 주면 그 종류만
+export async function listOrgs(_user, { dir } = {}) {
+  const [rows] = await pool.query(
+    `SELECT org, COUNT(*) AS n FROM official_docs ${dir === 'in' || dir === 'out' ? 'WHERE dir = ?' : ''} GROUP BY org ORDER BY n DESC, org LIMIT 200`,
+    dir === 'in' || dir === 'out' ? [dir] : [],
+  );
+  return rows;
 }
 
 export async function getDoc(user, id) {

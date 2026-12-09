@@ -49,10 +49,18 @@ function useFetched(path, keep = false) {
   return { data: keep ? result.data : null, error: '', loaded: false };
 }
 
-// filters = { dir, status(상태 · open · done), q, mine, offset, limit }
-export function useDocList({ dir = '', status = '', q = '', mine = '', offset = 0, limit = 100 } = {}) {
-  const qs = new URLSearchParams(Object.entries({ dir, status, q, mine, offset: String(offset), limit: String(limit) }).filter(([, v]) => v && v !== '0')).toString();
+// filters = { dir, status(상태 · open · done), q, mine, org(상대 기관), statuses([상태]), from, to(공문 일자), offset, limit }
+export function useDocList({ dir = '', status = '', q = '', mine = '', org = '', statuses = [], from = '', to = '', offset = 0, limit = 100 } = {}) {
+  const qs = new URLSearchParams(
+    Object.entries({ dir, status, q, mine, org, statuses: statuses.join(','), from, to, offset: String(offset), limit: String(limit) }).filter(([, v]) => v && v !== '0'),
+  ).toString();
   return useFetched(dir === 'skip' ? null : `/documents?${qs}`, true); // dir 'skip': 받지 않음 (훅은 늘 불러야 해서)
+}
+
+// 상대 기관 목록 (머리줄 걸러내기): [{ org, n }] 많이 주고받은 순
+export function useDocOrgs(dir = '') {
+  const r = useFetched(`/documents/orgs${dir ? `?dir=${dir}` : ''}`, true);
+  return r.data?.orgs ?? [];
 }
 
 export function useDoc(id) {
