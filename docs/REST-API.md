@@ -239,7 +239,7 @@
 
 | 메서드 | 주소 | 보내는 값 | 받는 값 | 오류 |
 |---|---|---|---|---|
-| GET | `/api/approvals?box=` | — | `{ docs: [doc] }` 결재함. `box`: `todo`(내 차례, 기본) · `mine`(내 기안, 임시 빼고) · `draft`(임시·회수) · `progress` · `done`(승인) · `rejected` — 뒤 셋은 내가 볼 수 있는 문서 중. 목록에는 서명 이미지 대신 `signature: true` | — |
+| GET | `/api/approvals?box=&q=&form=&from=&to=&offset=&limit=` | — | `{ docs: [doc], total }` 결재함 + 걸러내기 · 페이지 (`q` 제목 · 기안자 · 문서번호, `form` 양식, `from` · `to` 상신일, `limit` 기본 200 · 최대 200). 관리자는 진행 중 · 완료 · 반려 함에서 모든 문서(임시 빼고). `box`: `todo`(내 차례, 기본) · `mine`(내 기안, 임시 빼고) · `draft`(임시·회수) · `progress` · `done`(승인) · `rejected` — 뒤 셋은 내가 볼 수 있는 문서 중. 목록에는 서명 이미지 대신 `signature: true` | — |
 | GET | `/api/approvals/counts` | — | `{ counts: { todo, mine, draft, progress, done, rejected } }` | — |
 | GET | `/api/approvals/rules` | — | `{ rules: [{ id, label, forms, maxAmount, department, position }] }` 전결 규칙 (`forms` 에 `"*"` = 모든 양식, `maxAmount`·`department` 가 `null` 이면 상관없음). 처음엔 "팀장 전결" 하나 | — |
 | GET | `/api/approvals/me/signature` | — | `{ image }` 내 서명 PNG data URL 또는 `null` | — |
@@ -250,7 +250,7 @@
 | PATCH | `/api/approvals/:docNo` | `{ title, values, line, roomId? }` (결재선은 통째로 다시) | `{ doc }` | 400 진행 중·끝난 문서 / 404 기안자 아님 / 409 |
 | DELETE | `/api/approvals/:docNo` | — | `{ ok }` | 400 임시 문서만 / 404 |
 | POST | `/api/approvals/:docNo/submit` | `{ roomId? }` | `{ doc }` 상신 (임시) · 재상신 (반려·회수) → 1차부터 다시 | 400 이미 상신·결재자 없음 / 404 / 409 |
-| POST | `/api/approvals/:docNo/withdraw` | — | `{ doc }` 회수 (아직 아무도 처리 안 했을 때) | 400 결재 시작됨 / 404 |
+| POST | `/api/approvals/:docNo/withdraw` | `{ comment? }` (300자) | `{ doc }` 회수 → 임시·회수 함, 고쳐서 재상신하면 1차부터. 기안자: 진행 중이면 언제든 (1차가 처리하기 전이면 사유 없이, 결재가 시작됐으면 사유 필수). 관리자: 남의 진행 중 문서도 강제 회수 (사유 필수, 이력에 `[관리자 강제 회수]`, 기안자 · 결재자에게 알림) | 400 진행 중 아님 · 사유 없음 / 404 / 409 |
 | POST | `/api/approvals/:docNo/approve` | `{ comment?, useSignature? }` | `{ doc }` 승인, 마지막 결재자면 최종 승인 | 400 서명 없음 / 403 내 차례 아님 / 409 |
 | POST | `/api/approvals/:docNo/delegate` | `{ comment, useSignature? }` 사유 필수 | `{ doc }` 전결 → 바로 승인, 뒤 결재자는 `skipped` | 400 사유 없음·마지막 결재자 / 403 차례 아님·규칙 없음 / 409 |
 | POST | `/api/approvals/:docNo/reject` | `{ comment }` 의견 필수 | `{ doc }` 반려 | 400 의견 없음 / 403 / 409 |
@@ -270,6 +270,92 @@
 - 휴가 신청이 끝까지 승인되면 기안자 캘린더에 종일 일정 (내 팀 공개, 초록)
 - 한도: 제목 100자, 의견 300자
 - 바뀌면 관련된 사람에게 소켓 `approval:changed` ([소켓 이벤트](소켓-이벤트.md))
+
+## 회의실 예약 API (`/api/meetings`, 모두 로그인 필요) — 시연 데이터 → 실제 저장 (DB `0008_meetings.sql` — 회의실·예약·참석자, id 는 AUTOINCREMENT)
+
+받은 뒤 `cd worker && npm run db:migrate` 한 번 (회의실 4개가 처음 값으로 들어감).
+
+| 메서드 | 주소 | 보내는 값 | 받는 값 | 오류 |
+|---|---|---|---|---|
+| GET | `/api/meetings/rooms` | — | `{ rooms: [room], canManage }` (`canManage`: 관리자) | — |
+| POST | `/api/meetings/rooms` | `{ name, location, capacity, equipment, open }` | 201 `{ room }` | 400 / 403 관리자 아님 / 409 같은 이름 |
+| PATCH | `/api/meetings/rooms/:id` | 위와 같음 (전체를 다시) | `{ room }` | 400 / 403 / 404 / 409 |
+| DELETE | `/api/meetings/rooms/:id` | — | `{ ok }` | 403 / 404 / 409 앞으로(오늘 포함) 예약이 있음 → "잠시 닫기"(`open: false`)를 쓰게 |
+| GET | `/api/meetings?date=YYYY-MM-DD` | — | `{ bookings: [booking] }` 그날 모든 회의실 예약 (시간표, 누구나 봄) | 400 날짜 |
+| GET | `/api/meetings/mine?from=&to=` | — | `{ bookings }` 내가 예약했거나 초대받은 것 (62일까지, 캘린더·홈) | 400 |
+| GET | `/api/meetings/free?date=` | — | `{ rooms: [{ room, free: [[start, end]] }] }` 열린 회의실마다 빈 시간 (오늘이면 지금 이후) | 400 |
+| GET | `/api/meetings/:id` | — | `{ booking }` | 404 |
+| POST | `/api/meetings` | `{ roomId, date, start, end, title, memo?, attendees?: [사람 id], repeatWeeks?: 1~12, skipTaken? }` | 201 `{ bookings, skipped: [날짜] }` 매주 반복이면 여러 개 | 400 규칙 / 409 `code: 'taken'` 겹침 (반복 중 일부만 겹치면 `skipTaken: true` 로 그 주만 빼고) · 닫은 회의실 |
+| PATCH | `/api/meetings/:id` | `{ roomId, date, start, end, title, memo, attendees }` (반복은 그대로, 이 예약 하나만) | `{ booking }` | 400 끝난 예약 / 403 예약한 사람·관리자 아님 / 409 겹침 |
+| DELETE | `/api/meetings/:id?series=1` | — | `{ cancelled }` 취소. `series=1`: 이 예약부터 뒤의 반복까지 | 400 끝난 예약 / 403 |
+| DELETE | `/api/meetings/:id/attend` | — | `{ ok }` 초대받은 사람이 참석 빠지기 | 400 초대받지 않음 |
+
+- `room` = `{ id, name, location, capacity, equipment, open, sortOrder }` (`open: false` = 잠시 닫음: 새 예약만 막고 있던 예약은 그대로)
+- `booking` = `{ id, room: { id, name, location }, date, start, end, title, memo, owner: { id, nickname, department }, attendees: [{ id, nickname, department }], seriesId, mine, invited, canEdit, past, createdAt, updatedAt }`
+  - `seriesId`: 매주 반복으로 만든 예약끼리 같은 값 (첫 예약 id), 아니면 `null`
+- **규칙**: 08:00~20:00, 30분 단위(`HH:00`·`HH:30`), 지난 시간 안 됨, 오늘부터 180일 뒤까지 (반복의 마지막 주도). 같은 회의실·날짜에 시간이 겹치면 안 됨 (끝 = 다음 시작은 괜찮음). 이름 40자, 메모 300자, 참석자 30명 (봇·예약한 사람 빼고)
+- **동시에 눌러도 하나만**: 겹치는지 확인과 넣기를 한 쿼리로 (`INSERT … WHERE NOT EXISTS`)
+- **권한**: 시간표는 누구나 봄. 고치기·취소는 예약한 사람과 관리자, 참석 빠지기는 초대받은 사람. 회의실 관리는 관리자만. 봇 계정은 예약 못 함
+- 바뀌면 모두에게 소켓 `meeting:changed`, 참석자에게 `meeting:invite` · `meeting:update` · `meeting:cancel`, 예약한 사람에게 `meeting:leave` ([소켓 이벤트](소켓-이벤트.md))
+- 채팅 카드: `kind: 'meeting'`, fields 의 `예약번호` 로 회의실 화면(`/w/meeting?id=`)에 링크
+- 봇 도구 (`bot/tools/meetings.js`, 보기만): `find_free_rooms`(시간을 주면 빈 회의실, 안 주면 회의실마다 빈 시간), `list_my_meetings`
+
+## 주간보고 API (`/api/reports`, 모두 로그인 필요) — 시연 데이터 → 실제 저장 (DB `0009_reports.sql` — 보고 · 다시 알리기 기록)
+
+받은 뒤 `cd worker && npm run db:migrate` 한 번. 주(`week`)는 그 주 **월요일** `YYYY-MM-DD` (다른 날을 보내면 그 주 월요일로, 비우면 이번 주).
+
+| 메서드 | 주소 | 보내는 값 | 받는 값 | 오류 |
+|---|---|---|---|---|
+| GET | `/api/reports?week=` | — | `{ week, thisWeek, missed, deadline, closed, mine, lastNext, teams, team, totals }` 그 주 내 보고 + **모든 부서** 제출 현황 (순위, `team` 은 내 부서, `missed`: 지난 4주 중 내가 안 낸 주 — 사후 작성 바로가기). 부를 때 마감 지난 임시 저장을 먼저 자동 제출 | 400 날짜 |
+| GET | `/api/reports/activity?week=` | — | `{ week, meetings, events, approvals, notices, lastNext }` 그 주(지금까지) 내 끝난 회의 · 일정 · 결재 처리 · 쓴 공지 + 지난주 "다음 주 할 일" | 400 |
+| POST | `/api/reports/draft?week=` | `{ done, next }` 지금 적어 둔 글 | `{ done, next }` 봇이 쓴 초안 (저장 안 함) | 400 기록 없음 / 429 10분에 5번 · 하루 AI 한도 / 503 AI 꺼짐 |
+| PUT | `/api/reports/week/:week` | `{ done, next, issue, submit }` | `{ report }` 임시 저장 · 제출. 제출한 보고를 고치면 제출 그대로, 내용이 바뀌면 확인이 풀림 (의견은 남음) | 400 빈 내용 · 제출에 한 일/다음 주 없음 · 다음 주 · 12주 넘게 지난 주 / 403 봇 |
+| GET | `/api/reports/user/:id` | — | `{ reports }` 그 사람 최근 보고 12개 (볼 수 있는 것만) | — |
+| POST | `/api/reports/remind` | `{ week, department }` | `{ sent }` 그 부서에서 아직 안 낸 사람에게 알림 | 403 그 부서 팀장·관리자 아님 / 429 10분 안 |
+| GET | `/api/reports/:id` | — | `{ report }` | 404 없거나 못 봄 |
+| POST | `/api/reports/:id/unsubmit` | — | `{ report }` 제출 취소 → 임시 저장 | 400 확인된 보고 · 제출 안 함 / 403 |
+| POST | `/api/reports/:id/check` | `{ feedback }` (300자) | `{ report }` 확인 + 의견 (다시 하면 의견 고치기) | 403 같은 부서 팀장·관리자 아님 · 내 보고 |
+
+- `report` = `{ id, week, department, done, next, issue, status: 'draft'|'submitted', submittedAt, late, posthoc, auto, author: { id, nickname, department, position }, checked: { by, at } | null, feedback, mine, canEdit, canCheck, updatedAt }`
+- `teams[]` = `{ rank, department, mine, members: [{ id, nickname, position, me, status: 'none'|'draft'|'submitted', reportId, submittedAt, late, checked }], submitted, total, rate, completedAt, canCheck, canRemind, remindedAt, toCheck }` — 제출률 높은 순, 같으면 먼저 다 낸 팀 (`completedAt`). 남의 임시 저장은 `none`, `reportId` 는 내용을 볼 수 있을 때만
+- `totals` = `{ submitted, total }` 전체 제출 수
+- **보이는 범위**: 임시 저장은 나만. 제출한 보고 **내용**은 같은 부서(쓸 때의 부서) 사람과 관리자. 누가 냈는지(현황)는 모든 부서를 모두 봄
+- **마감**: 그 주 금요일 18:00. 그 뒤 제출은 `late`, 그 주(일요일)가 지나서 낸 것은 `posthoc`(사후 작성). 쓰기·고치기·사후 작성은 이번 주부터 12주 전까지
+- **자동 제출**: 마감 전에 임시 저장해 둔 보고(내용 있는 것)는 마감이 지나면 자동으로 제출 (`auto`, 제출 시각 = 마감 시각이라 `late` 아님). 예약 실행(2시간마다)과 `GET /api/reports` 때. 마감 뒤에 쓰기 시작한 임시 저장(사후 작성 중)은 그대로. 자동 제출된 사람에게 `report:auto`
+- **팀장**: `users.position = '팀장'` (0007 결재와 같은 칸) — 같은 부서 보고 확인 · 다시 알리기. 관리자는 모든 부서
+- 한도: 한 일 · 다음 주 할 일 1500자, 이슈 600자, 의견 300자
+- 바뀌면 그 부서 사람 + 관리자에게 소켓 `report:changed`, 확인하면 쓴 사람에게 `report:checked`, 다시 알리기는 `report:remind` ([소켓 이벤트](소켓-이벤트.md))
+- 채팅 카드: `kind: 'report'`, fields 의 `보고번호` 로 주간보고 화면(`/w/report?id=`)에 링크
+- 봇 도구 (`bot/tools/reports.js`, 보기만): `weekly_report_status`(내 보고 · 부서 현황), `read_weekly_report`
+
+## 공문 API (`/api/documents`, 모두 로그인 필요) — 시연 데이터 → 실제 저장 (DB `0010_documents.sql` — 공문 · 첨부 · 검토 의견/기록)
+
+받은 뒤 `cd worker && npm run db:migrate` 한 번.
+
+| 메서드 | 주소 | 보내는 값 | 받는 값 | 오류 |
+|---|---|---|---|---|
+| GET | `/api/documents?dir=&status=&q=&mine=&org=&statuses=&from=&to=&offset=&limit=` | — | `{ docs, total, counts: { in: {상태: 수}, out: {…} }, myOpen, mineCount, openCount }` (`mineCount` · `openCount`: 지금 고른 다른 조건 안에서 내 담당 · 처리 중 수 — 화면 버튼 옆 숫자) `dir` in·out, `status` 상태 하나 · `open`(처리 안 끝남) · `done`(끝남), `mine` assigned(나 · 내 부서 담당) · created, `q` 제목 · 기관 · 문서번호 · 상대 번호 · 본문, `org` 상대 기관(같은 이름), `statuses` 상태 여러 개(쉼표), `from` · `to` 공문 일자 범위 | — |
+| GET | `/api/documents/orgs?dir=` | — | `{ orgs: [{ org, n }] }` 상대 기관 목록 (많이 주고받은 순, 머리줄 걸러내기) | — |
+| GET | `/api/documents/due?from=&to=` | — | `{ docs }` 캘린더: 그 기간에 회신 기한인 내 공문 (담당 · 내 부서 담당 · 내가 등록, 처리 안 끝난 것, 62일까지) | 400 |
+| POST | `/api/documents/parse` | `{ text }` 첨부에서 뽑은 글 (브라우저가 `extractText`) | `{ fields: { title, org, orgRef, docDate, dueDate, summary }, ai, note? }` 공문 서식 규칙으로 + AI 가 켜져 있으면 다듬기 (저장 안 함, AI 는 10분에 10번) | 400 글이 거의 없음 |
+| GET | `/api/documents/:id` | — | `{ doc }` (+ `notes`, `replies`, `original`) | 404 |
+| POST | `/api/documents` | `{ dir: 'in'\|'out', title, org, orgRef, docDate, body, department, assigneeId, dueDate(수신), replyTo(발신), cc, signer, fileIds }` | 201 `{ doc }` 문서번호는 서버가 `수신-2026-001` · `발신-2026-001` (해마다 1번부터) | 400 규칙 · 첨부 권한 / 403 봇 |
+| PATCH | `/api/documents/:id` | 위와 같음 (`dir` 은 못 바꿈) | `{ doc }` | 400 발송한 공문 (먼저 발송 취소) · 철회한 공문 (먼저 철회 취소) / 403 |
+| PUT | `/api/documents/:id/status` | `{ status, reason? }` 수신 `접수 · 검토중 · 처리완료`, 발신 `작성중 · 발송완료` | `{ doc }` 회신(발신)을 발송완료하면 원문(수신)도 처리완료. 발송완료 → 작성중 = 발송 취소 (`reason` 필수, 기록에 남음, 회신이면 원문을 검토중으로). 철회한 공문에 단계를 고르면 철회 취소 | 400 상태 · 사유 없음 / 403 / 409 그사이 바뀜 |
+| POST | `/api/documents/:id/withdraw` | `{ reason }` (300자, 필수) | `{ doc }` 상태 `철회` (단계 밖 끝 상태). 수신: 보낸 곳이 철회를 알려 옴 (어느 단계든, 회신 기한 알림 멈춤) / 발신: 발송한 공문을 거둬들임 (발송완료일 때만, 회신이면 원문을 검토중으로). 처리 중 수 · 할 일 · 캘린더 기한에서 빠짐, `statuses=철회` 로 찾기 | 400 이미 철회 · 보내기 전 발신 · 사유 없음 / 403 / 409 |
+| DELETE | `/api/documents/:id` | — | `{ ok }` (회신 공문은 남고 연결만 풀림) | 403 등록한 사람 · 관리자 아님 |
+| POST | `/api/documents/:id/notes` | `{ body }` (1000자) | `{ doc }` 검토 의견 | 400 |
+| DELETE | `/api/documents/notes/:noteId` | — | `{ doc }` | 403 쓴 사람 · 관리자 아님 |
+
+- `doc` = `{ id, dir, docNo, title, org, orgRef, docDate, body, status, department, assignee: { id, nickname, department } | null, dueDate, dueIn(오늘부터 남은 날, 처리 끝났으면 null), replyTo, cc, signer, createdBy, sentAt, doneAt, createdAt, updatedAt, fileIds, replyCount, noteCount, canEdit, canDelete, mineAssigned }`
+- `notes[]` = `{ id, kind: 'comment'|'event', body, createdAt, user, canDelete }` — event 는 등록 · 상태 · 담당 · 기한 바뀜 자동 기록
+- **권한**: 보기는 직원 누구나 (회사 공문 대장). 고치기 · 상태: 등록한 사람 · 담당자 · 담당 부서 사람 · 관리자. 지우기: 등록한 사람 · 관리자
+- **담당**: 담당자를 고르면 그 사람 부서가 담당 부서. 담당자 없이 부서만 정하면 그 부서 사람 모두가 "내 담당"
+- **회신 기한 알림**: 예약 실행(2시간마다)이 기한 하루 전 · 당일인 처리 중 수신 공문의 담당에게 `document:due` (하루 한 번)
+- 바뀌면 모두에게 소켓 `document:changed`, 담당 배정 `document:assigned`, 상태 `document:status`, 의견 `document:note` ([소켓 이벤트](소켓-이벤트.md))
+- 채팅 카드: `kind: 'request'`, fields 의 `공문번호`(공문 id) 로 공문 화면(`/w/request?id=`)에 링크 (결재 카드의 `문서번호` 와 다른 이름)
+- 발신 공문 서식 PDF 는 화면에서 만듦 (`client/src/documents/docPdf.js`, 결재 PDF 와 같은 캔버스 방식)
+- 봇 도구 (`bot/tools/officialDocs.js`, 보기만): `list_official_docs`, `read_official_doc`
 
 ## 구글 문서 파일 (`/api/drive`, 로그인 필요)
 드라이브 "새 파일"에서 구글 문서·시트·슬라이드를 만들고 편집기 탭에 구글 편집 화면을 띄워요. 구글 계정 연결(위 ②)이 필요하고, 서버에 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET` 이 없으면 503.

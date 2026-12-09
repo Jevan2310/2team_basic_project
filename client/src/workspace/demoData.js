@@ -1,8 +1,9 @@
 import { createContext, useContext } from 'react';
 
 // 업무 메뉴 시연 데이터 (초안).
-// 결재·회의실·캘린더·주간보고·요청은 아직 서버가 없는 "화면만" 기능이라 예시 데이터로 보여 준다. (공지는 실제 저장 → notices/)
-// 새로 만든 것(예약·휴가 신청·공지·보고)은 이 브라우저 화면에만 잠깐 남고 새로고침하면 처음으로 돌아간다.
+// 캘린더의 일부 예시 일정은 아직 서버가 없는 "화면만" 기능이라 예시 데이터로 보여 준다.
+// (공지 → notices/, 회의실 예약 → meetings/, 주간보고 → reports/, 공문 → documents/, 결재 → approvalApi.js 는 실제 저장)
+// 시연 데이터를 바꾼 것은 이 브라우저 화면에만 잠깐 남고 새로고침하면 처음으로 돌아간다.
 // 채팅으로 보내는 카드는 진짜 메시지로 저장된다.
 // 모든 이름과 내용은 예시다.
 
@@ -26,17 +27,11 @@ export function shiftDay(key, n) {
   return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 }
 
-export const MEETING_ROOMS = [
-  { id: 'big', name: '대회의실', where: '3층', size: 12 },
-  { id: 'a', name: '소회의실 A', where: '3층', size: 6 },
-  { id: 'b', name: '소회의실 B', where: '4층', size: 4 },
-  { id: 'video', name: '화상회의실', where: '4층', size: 8 },
-];
-
 export const EVENT_KINDS = {
   mine: { label: '내 일정', color: '#3e63dd' }, // 실제 저장 (일정마다 색은 사용자가 고름)
   shared: { label: '공유 일정', color: '#64748b' }, // 남이 부서·전체에 공개한 일정 (실제, 보기만)
-  meeting: { label: '회의', color: '#3b6fd8' },
+  meeting: { label: '회의', color: '#3b6fd8' }, // 내 회의실 예약 · 초대받은 회의 (실제, 누르면 회의실 화면)
+  document: { label: '공문 기한', color: '#475569' }, // 내 담당 공문의 회신 기한 (실제, 누르면 공문 화면)
   notice: { label: '공지', color: '#d97706' }, // 일시가 있는 실제 공지 (누르면 공지 화면)
   vacation: { label: '휴가', color: '#16a34a' },
   personal: { label: '개인', color: '#9333ea' },
@@ -48,28 +43,11 @@ export const EVENT_KINDS = {
 export function initialDemo() {
   const t = todayKey();
   return {
-    // 전자결재 문서 · 서명은 서버(D1)에 있다 (approvalApi.js). 공지도 서버 (noticeStore.js). 연차 수는 아직 시연 값
+    // 전자결재 문서 · 서명은 서버(D1)에 있다 (approvalApi.js). 공지·회의실 예약도 서버 (noticeStore.js · meetingStore.js). 연차 수는 아직 시연 값
     leave: { total: 15, used: 4.5 },
-    bookings: [
-      { id: 1, room: 'big', date: t, start: 10, end: 11, title: '주간 전체 회의', who: '정우진', mine: false },
-      { id: 2, room: 'a', date: t, start: 14, end: 16, title: '채팅 프로젝트 회의', who: '나', mine: true },
-      { id: 3, room: 'video', date: t, start: 15, end: 16, title: '신입 면접', who: '최유나', mine: false },
-    ],
     events: [
-      { id: 1, date: shiftDay(t, 1), time: '11:00', title: '협력사 화상 미팅 (화상회의실)', kind: 'meeting' },
       { id: 3, date: shiftDay(t, 5), time: '종일', title: '한지호 연차', kind: 'vacation' },
       { id: 4, date: shiftDay(t, 8), time: '19:00', title: '팀 송년회', kind: 'personal' },
-    ],
-    reports: [
-      { who: '박민수', team: '백엔드팀', submitted: true, done: 'REST API 명세 초안, 소켓 이벤트 정리', next: '메시지 저장 API 개발' },
-      { who: '이서연', team: '디자인팀', submitted: true, done: '채팅 UI 컬러 팔레트', next: '모바일 화면 시안' },
-      { who: '한지호', team: '프론트엔드팀', submitted: true, done: '채팅방 목록 화면', next: '읽음 표시 연결' },
-      { who: '나', team: '', submitted: false, done: '', next: '' },
-    ],
-    requests: [
-      { id: '수신-0412', dir: '수신', title: '2027년 유지보수 계약 갱신 요청', from: '한별시스템(주)', date: shiftDay(t, -2), status: '검토중', files: ['계약갱신_요청서.pdf', '2027_견적서.xlsx'], body: '현재 유지보수 계약이 이번 달 말 만료되어 2027년 계약 갱신을 요청드립니다. 견적서를 첨부하오니 검토 후 회신 부탁드립니다.' },
-      { id: '발신-0398', dir: '발신', title: '사내 메신저 구축 관련 협조 요청', from: '다온테크', date: shiftDay(t, -4), status: '발송완료', files: [], body: '메신저 구축 일정 협조를 요청드립니다.' },
-      { id: '수신-0377', dir: '수신', title: '정보보호 실태 점검 결과 통보', from: '새솔시 정보통신과', date: shiftDay(t, -6), status: '접수', files: ['점검결과.pdf'], body: '정보보호 실태 점검 결과를 통보합니다.' },
     ],
     status: '근무중',
   };

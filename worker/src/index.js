@@ -14,8 +14,13 @@ import googleRoutes from './modules/google/google.routes.js';
 import botRoutes from './modules/bot/bot.routes.js';
 import approvalRoutes from './modules/approval/approval.routes.js';
 import adminRoutes from './modules/admin/admin.routes.js'; // 계정 관리 (관리자) — 비밀번호 찾기 요청·임시 비밀번호
+import meetingRoutes from './modules/meetings/meetings.routes.js';
+import reportRoutes from './modules/reports/reports.routes.js';
+import documentRoutes from './modules/documents/documents.routes.js';
 import { REALTIME_NAME } from './realtime/io.js';
 import { pullGoogleChanges } from './modules/drive/googleFiles.js';
+import { autoSubmitDue } from './modules/reports/reports.service.js';
+import { remindDue } from './modules/documents/documents.service.js';
 export { Realtime } from './realtime/Realtime.js';
 
 // TeamTalk Worker 입구: /api/* 는 Hono 라우터, /ws 는 실시간(Durable Object), /uploads/* 는 R2 의 사진, 나머지는 화면(정적 파일)
@@ -39,6 +44,9 @@ app.route('/api/google', googleRoutes);
 app.route('/api/bot', botRoutes);
 app.route('/api/approvals', approvalRoutes);
 app.route('/api/admin', adminRoutes);
+app.route('/api/meetings', meetingRoutes);
+app.route('/api/reports', reportRoutes);
+app.route('/api/documents', documentRoutes);
 
 // 실시간: WebSocket 연결은 Durable Object 로 그대로 넘긴다 (로그인 확인은 Durable Object 안에서)
 app.get('/ws', (c) => {
@@ -65,14 +73,21 @@ app.onError((err, c) => {
   return c.json({ message: '서버 오류가 났어요.' }, 500);
 });
 
-// 예약 실행 (wrangler.jsonc triggers.crons, 2시간마다): 구글에서 지우거나 되살린 구글 문서를 TeamTalk 드라이브에 맞춤
+// 예약 실행 (wrangler.jsonc triggers.crons, 2시간마다): 구글에서 지우거나 되살린 구글 문서를 TeamTalk 드라이브에 맞춤 + 주간보고 마감 자동 제출 + 공문 회신 기한 알림
 export default {
   fetch: app.fetch,
   async scheduled(event, env, ctx) {
     ctx.waitUntil(
       runWith({ env, ctx }, async () => {
-        const result = await pullGoogleChanges();
-        if (result.trashed || result.restored || result.skipped) console.log('[google pull]', JSON.stringify(result));
+        // 일마다 따로 잡음 — 하나가 실패해도 나머지는 돌게
+        const result = await pullGoogleChanges().catch((err) => (console.error('[google pull]', err), null));
+        if (result && (result.trashed || result.restored || result.skipped)) console.log('[google pull]', JSON.stringify(result));
+        // 주간보고: 마감(금 18:00)이 지난 임시 저장을 자동 제출
+        const auto = await autoSubmitDue().catch((err) => console.error('[report auto]', err));
+        if (auto) console.log('[report auto]', auto);
+        // 공문: 회신 기한 하루 전 · 당일 알림
+        const due = await remindDue().catch((err) => console.error('[document due]', err));
+        if (due) console.log('[document due]', due);
       }),
     );
   },

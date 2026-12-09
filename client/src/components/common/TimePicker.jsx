@@ -6,6 +6,7 @@ import { usePopover } from './usePopover.js';
 //   value 'HH:MM' | '' · onChange('HH:MM' | '')
 //   from: 끝 시각을 고를 때 시작 시각 → 그 뒤 시각만, "(1시간)"처럼 걸리는 시간도 보여 줌
 //   allowEmpty: 맨 위에 "없음" (끝 시각처럼 비워 둘 수 있을 때), placeholder: 비었을 때 글자
+//   min·max: 고를 수 있는 시각 범위 'HH:MM' (회의실 08:00~20:00 등, max 는 포함)
 // 키보드: ↑↓ 로 움직이고 Enter, Esc 는 목록만 닫음 (바깥 창은 그대로). 자리·닫기는 usePopover
 const STEP = 30;
 const toMin = (t) => (t && /^\d{2}:\d{2}$/.test(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : null);
@@ -24,12 +25,14 @@ const lengthLabel = (min) => {
   return `${Number.isInteger(h) ? h : h.toFixed(1)}시간`;
 };
 
-export default function TimePicker({ value, onChange, from = null, allowEmpty = false, placeholder = '시간', ariaLabel, disabled = false }) {
+export default function TimePicker({ value, onChange, from = null, min = null, max = null, allowEmpty = false, placeholder = '시간', ariaLabel, disabled = false }) {
   const start = toMin(from);
+  const lo = Math.max(toMin(min) ?? 0, start === null ? 0 : start + STEP);
+  const hi = toMin(max) ?? 24 * 60 - STEP;
   const p = usePopover({ width: start === null ? 148 : 188, height: 264 });
 
   const options = [];
-  for (let m = start === null ? 0 : start + STEP; m < 24 * 60; m += STEP) options.push(toHM(m));
+  for (let m = lo; m <= hi && m < 24 * 60; m += STEP) options.push(toHM(m));
   const cur = toMin(value);
   if (cur !== null && !options.includes(value) && (start === null || cur > start)) {
     options.push(value);

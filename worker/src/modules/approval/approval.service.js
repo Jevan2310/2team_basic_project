@@ -1,4 +1,5 @@
-import { pool, batch, NOW } from '../../lib/db.js';
+import { pool, batch, queryIn, NOW } from '../../lib/db.js';
+import { isDate } from '../calendar/calendar.rules.js';
 import { getIo } from '../../realtime/io.js';
 import { createEvent } from '../calendar/calendar.service.js';
 
@@ -33,27 +34,31 @@ const isPos = (u) => (u?.position === '팀장' ? '팀장' : '사원'); // 비어
 // ── 읽기 ──
 
 // 내가 볼 수 있는 문서 (? 두 개: 내 id, 내 id)
-const VISIBLE = `(d.drafter_id = ? OR (d.status NOT IN ('임시', '회수') AND EXISTS (SELECT 1 FROM approval_lines l WHERE l.doc_id = d.id AND l.user_id = ?)))`;
+// 관리자는 임시 문서만 빼고 모든 문서 (멈춘 결재를 찾아 풀고, 강제 회수한 문서도 볼 수 있게) — ? 하나 더: 관리자면 1
+const VISIBLE = `(d.drafter_id = ? OR (d.status NOT IN ('임시', '회수') AND EXISTS (SELECT 1 FROM approval_lines l WHERE l.doc_id = d.id AND l.user_id = ?)) OR (? = 1 AND d.status <> '임시'))`;
+const visibleArgs = (me) => [me.id, me.id, me.role === 'admin' ? 1 : 0];
 // 지금 내 차례 (? 하나: 내 id)
 const MY_TURN = `(d.status = '진행' AND EXISTS (SELECT 1 FROM approval_lines l WHERE l.doc_id = d.id AND l.step = d.current_step AND l.user_id = ?))`;
+// 결재함 조건 → [where, args(me)]
 const BOX_WHERE = {
-  todo: [MY_TURN, 1],
-  mine: [`(d.drafter_id = ? AND d.status <> '임시')`, 1],
-  draft: [`(d.drafter_id = ? AND d.status IN ('임시', '회수'))`, 1],
-  progress: [`(d.status = '진행' AND ${VISIBLE})`, 2],
-  done: [`(d.status = '승인' AND ${VISIBLE})`, 2],
-  rejected: [`(d.status = '반려' AND ${VISIBLE})`, 2],
+  todo: [MY_TURN, (me) => [me.id]],
+  mine: [`(d.drafter_id = ? AND d.status <> '임시')`, (me) => [me.id]],
+  draft: [`(d.drafter_id = ? AND d.status IN ('임시', '회수'))`, (me) => [me.id]],
+  progress: [`(d.status = '진행' AND ${VISIBLE})`, visibleArgs],
+  done: [`(d.status = '승인' AND ${VISIBLE})`, visibleArgs],
+  rejected: [`(d.status = '반려' AND ${VISIBLE})`, visibleArgs],
 };
 
-async function loadDocs(where, params, me, { withSignatures = false } = {}) {
-  const [docs] = await pool.query(`SELECT d.* FROM approval_docs d WHERE ${where} ORDER BY d.updated_at DESC, d.id DESC LIMIT 200`, params);
+async function loadDocs(where, params, me, { withSignatures = false, limit = 200, offset = 0 } = {}) {
+  const [docs] = await pool.query(`SELECT d.* FROM approval_docs d WHERE ${where} ORDER BY d.updated_at DESC, d.id DESC LIMIT ? OFFSET ?`, [...params, limit, offset]);
   if (docs.length === 0) return [];
   const ids = docs.map((d) => d.id);
-  const [lines] = await pool.query('SELECT * FROM approval_lines WHERE doc_id IN (?) ORDER BY doc_id, step', [ids]);
-  const [hist] = await pool.query(
+  // D1 은 쿼리 하나에 값 100개까지 → queryIn 으로 나눠 묻기 (문서가 100개를 넘으면 500 나던 것)
+  const lines = await queryIn('SELECT * FROM approval_lines WHERE doc_id IN (?) ORDER BY doc_id, step', ids);
+  const hist = await queryIn(
     `SELECT id, doc_id, step, user_id, user_name, user_title, action, comment, rule_id, created_at, ${withSignatures ? 'signature' : '(signature IS NOT NULL) AS signature'}
      FROM approval_history WHERE doc_id IN (?) ORDER BY doc_id, id`,
-    [ids],
+    ids,
   );
   const [rules] = await pool.query('SELECT id, label FROM approval_rules');
   const ruleLabel = Object.fromEntries(rules.map((r) => [r.id, r.label]));
@@ -107,7 +112,8 @@ function shape(d, lines, hist, me, ruleLabel, myRules) {
       edit: editable,
       submit: editable && n > 0,
       remove: mine && d.status === '임시',
-      withdraw: mine && d.status === '진행' && d.current_step === 1,
+      withdraw: mine && d.status === '진행', // 1차 차례면 바로, 결재가 시작됐으면 사유를 적고
+      forceWithdraw: !mine && me.role === 'admin' && d.status === '진행', // 관리자 강제 회수 (멈춘 결재 풀기)
       approve: turn,
       reject: turn,
       delegate: turn && d.current_step < n && delegationRule(myRules, d.form, values) != null,
@@ -116,25 +122,57 @@ function shape(d, lines, hist, me, ruleLabel, myRules) {
   return doc;
 }
 
-export async function listDocs(me, box) {
+// 결재함 목록 + 걸러내기 · 페이지: { q(제목 · 기안자 · 문서번호), form(양식), from · to(상신 · 작성일), offset, limit } → { docs, total }
+function filterWhere(box, me, { q, form, from, to } = {}) {
   const key = BOX_KEYS.includes(box) ? box : 'todo';
-  const [where, nParams] = BOX_WHERE[key];
-  return loadDocs(where, Array(nParams).fill(me.id), me);
+  const [base, argsOf] = BOX_WHERE[key];
+  const conds = [base];
+  const args = [...argsOf(me)];
+  const words = String(q ?? '').trim().slice(0, 50).split(/\s+/).filter(Boolean).slice(0, 5);
+  for (const w of words) {
+    const like = `%${w.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+    conds.push(`(d.title LIKE ? ESCAPE '\\' OR d.drafter_name LIKE ? ESCAPE '\\' OR d.doc_no LIKE ? ESCAPE '\\')`);
+    args.push(like, like, like);
+  }
+  if (form && FORM_KEYS.includes(form)) {
+    conds.push('d.form = ?');
+    args.push(form);
+  }
+  const day = "substr(COALESCE(d.submitted_at, d.created_at), 1, 10)";
+  if (isDate(from)) {
+    conds.push(`${day} >= ?`);
+    args.push(from);
+  }
+  if (isDate(to)) {
+    conds.push(`${day} <= ?`);
+    args.push(to);
+  }
+  return [conds.join(' AND '), args];
+}
+
+export async function listDocs(me, box, opts = {}) {
+  const [where, args] = filterWhere(box, me, opts);
+  const limit = Math.min(Math.max(Number(opts.limit) || 200, 1), 200);
+  const offset = Math.max(Number(opts.offset) || 0, 0);
+  const [docs, [[{ total }]]] = await Promise.all([loadDocs(where, args, me, { limit, offset }), pool.query(`SELECT COUNT(*) AS total FROM approval_docs d WHERE ${where}`, args)]);
+  return { docs, total };
 }
 
 export async function countDocs(me) {
   const out = {};
-  for (const key of BOX_KEYS) {
-    const [where, nParams] = BOX_WHERE[key];
-    const [[{ n }]] = await pool.query(`SELECT COUNT(*) AS n FROM approval_docs d WHERE ${where}`, Array(nParams).fill(me.id));
-    out[key] = n;
-  }
+  await Promise.all(
+    BOX_KEYS.map(async (key) => {
+      const [where, argsOf] = BOX_WHERE[key];
+      const [[{ n }]] = await pool.query(`SELECT COUNT(*) AS n FROM approval_docs d WHERE ${where}`, argsOf(me));
+      out[key] = n;
+    }),
+  );
   return out;
 }
 
 // 문서 하나 (서명 이미지까지). 볼 수 없으면 404
 export async function getDoc(me, docNo) {
-  const [doc] = await loadDocs(`d.doc_no = ? AND ${VISIBLE}`, [docNo, me.id, me.id], me, { withSignatures: true });
+  const [doc] = await loadDocs(`d.doc_no = ? AND ${VISIBLE}`, [docNo, ...visibleArgs(me)], me, { withSignatures: true });
   if (!doc) throw notFound();
   return doc;
 }
@@ -193,17 +231,44 @@ function checkContent(input) {
   const values = input.values && typeof input.values === 'object' && !Array.isArray(input.values) ? input.values : {};
   const json = JSON.stringify(values);
   if (json.length > MAX_VALUES) throw badRequest('입력 내용이 너무 길어요.');
+  checkValues(form, values, input.submit === true || input.forSubmit === true);
   return { form, title, json };
 }
 
-const roomOf = (v) => {
+// 양식 값 검사 (서버가 최종 확인 — 채팅 /휴가 처럼 화면 검사를 거치지 않는 길도 있어서)
+//   금액 · 수량은 0 이상 숫자. 휴가는 상신할 때 날짜가 있어야 하고 끝 ≥ 시작, 반차는 하루, 1년까지
+//   (휴가 날짜가 비거나 잘못되면 최종 승인 때 캘린더 등록이 조용히 실패하던 것)
+const VACATION_TYPES = ['연차', '오전 반차', '오후 반차', '병가', '경조사', '공가', '대체휴가', '기타'];
+function checkValues(form, v, submit) {
+  for (const key of ['amount', 'cost', 'baseAmount', 'qty', 'unitPrice']) {
+    if (v[key] === undefined || v[key] === '' || v[key] === null) continue;
+    const n = Number(v[key]);
+    if (!Number.isFinite(n) || n < 0) throw badRequest('금액 · 수량은 0 이상의 숫자로 적어 주세요.');
+  }
+  if (form !== 'vacation') return;
+  if (v.type !== undefined && !VACATION_TYPES.includes(String(v.type))) throw badRequest('휴가 종류를 다시 골라 주세요.');
+  const has = v.from || v.to;
+  if (!submit && !has) return; // 임시 저장은 비어 있어도 됨
+  if (!isDate(v.from)) throw badRequest('휴가 시작 날짜를 골라 주세요.');
+  const to = v.to || v.from;
+  if (!isDate(to)) throw badRequest('휴가 끝 날짜를 확인해 주세요.');
+  if (to < v.from) throw badRequest('끝나는 날이 시작하는 날보다 앞이에요.');
+  if (String(v.type ?? '').includes('반차') && to !== v.from) throw badRequest('반차는 하루만 고를 수 있어요.');
+  if ((Date.parse(to) - Date.parse(v.from)) / 86_400_000 > 365) throw badRequest('휴가는 1년까지만 신청할 수 있어요.');
+}
+
+// 결재 카드를 보낸 방: 있는 방이고 내가 들어 있는 방만 (아니면 비움 — 없는 방 번호로 500 나던 것)
+async function roomOf(v, me) {
   const n = Number(v);
-  return Number.isSafeInteger(n) && n > 0 ? n : null;
-};
+  if (!Number.isSafeInteger(n) || n <= 0) return null;
+  const [[ok]] = await pool.query('SELECT 1 AS ok FROM room_members WHERE room_id = ? AND user_id = ?', [n, me.id]);
+  return ok ? n : null;
+}
 
 async function newDocNo() {
   const d = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10).replaceAll('-', '');
-  const [[{ n }]] = await pool.query("SELECT COUNT(*) AS n FROM approval_docs WHERE doc_no LIKE ?", [`A-${d}-%`]);
+  // 그날 가장 큰 번호 + 1 (예전엔 COUNT+1 → 임시 문서를 지우면 이미 있는 번호가 다시 나와 그날 새 기안이 전부 500)
+  const [[{ n }]] = await pool.query('SELECT COALESCE(MAX(CAST(substr(doc_no, 12) AS INTEGER)), 0) AS n FROM approval_docs WHERE doc_no LIKE ?', [`A-${d}-%`]);
   return `A-${d}-${String(n + 1).padStart(3, '0')}`;
 }
 
@@ -227,7 +292,9 @@ const historyStep = (ref, me, step, action, comment = '', signature = null, rule
 // 문서와 관련된 사람들에게 "다시 불러와" + 다음 차례 · 기안자에게 알릴 거리
 async function announce(docNo, action, me) {
   const { d, lines } = await rowOf(docNo);
-  const ids = new Set([d.drafter_id, ...lines.map((l) => l.user_id)].filter(Boolean));
+  // 관리자는 진행 중 · 완료 · 반려 문서를 모두 보므로 함께 (임시는 기안자만)
+  const [admins] = d.status === '임시' ? [[]] : await pool.query(`SELECT id FROM users WHERE role = 'admin'`);
+  const ids = new Set([d.drafter_id, ...lines.map((l) => l.user_id), ...admins.map((a) => a.id)].filter(Boolean));
   const next = d.status === '진행' ? (lines.find((l) => l.step === d.current_step)?.user_id ?? null) : null;
   getIo()
     .to([...ids].map((id) => `user:${id}`))
@@ -248,7 +315,7 @@ export async function createDoc(me, input) {
         [
           `INSERT INTO approval_docs (doc_no, form, title, drafter_id, drafter_name, drafter_dept, drafter_title, form_values, status, current_step, room_id, submitted_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${submit ? NOW : 'NULL'})`,
-          [docNo, form, title, me.id, me.nickname, me.department, isPos(me), json, submit ? '진행' : '임시', submit ? 1 : 0, roomOf(input.roomId)],
+          [docNo, form, title, me.id, me.nickname, me.department, isPos(me), json, submit ? '진행' : '임시', submit ? 1 : 0, await roomOf(input.roomId, me)],
         ],
         ...lineSteps({ docNo }, people),
         ...(submit ? [historyStep({ docNo }, me, 0, '상신')] : []),
@@ -269,12 +336,20 @@ export async function updateDoc(me, docNo, input) {
   if (!['임시', '반려', '회수'].includes(d.status)) throw badRequest('진행 중이거나 끝난 문서는 고칠 수 없어요.');
   const { title, json } = checkContent({ ...input, form: d.form });
   const people = await checkLine(me, input.line ?? []);
+  // 결재선 지우기 · 다시 넣기 · 제목과 값 바꾸기를 한 묶음으로, 모두 "읽은 그대로일 때만" (상태 + updated_at)
+  //   그사이 다른 탭에서 상신하거나 고쳤으면 아무것도 바뀌지 않고 409 (예전엔 제목 · 값만 바뀌고 결재선은 조용히 빠지던 것)
+  //   바꾸기(UPDATE)를 맨 끝에 둬야 앞 문장들이 같은 updated_at 을 보고 판단함
+  const same = `EXISTS (SELECT 1 FROM approval_docs WHERE id = ? AND status = ? AND updated_at = ?)`;
+  const guard = [d.id, d.status, d.updated_at];
   const res = await batch([
-    [`UPDATE approval_docs SET title = ?, form_values = ?, room_id = COALESCE(?, room_id), updated_at = ${NOW} WHERE id = ? AND status = ?`, [title, json, roomOf(input.roomId), d.id, d.status]],
-    ['DELETE FROM approval_lines WHERE doc_id = ?', [d.id]],
-    ...lineSteps(d, people),
+    [`DELETE FROM approval_lines WHERE doc_id = ? AND ${same}`, [d.id, ...guard]],
+    ...people.map((p, i) => [
+      `INSERT INTO approval_lines (doc_id, step, user_id, user_name, user_dept, user_title) SELECT ?, ?, ?, ?, ?, ? WHERE ${same}`,
+      [d.id, i + 1, p.id, p.nickname, p.department, isPos(p), ...guard],
+    ]),
+    [`UPDATE approval_docs SET title = ?, form_values = ?, room_id = COALESCE(?, room_id), updated_at = ${NOW} WHERE id = ? AND status = ? AND updated_at = ?`, [title, json, await roomOf(input.roomId, me), ...guard]],
   ]);
-  if (!res[0].meta.changes) throw conflict();
+  if (!res.at(-1)?.meta?.changes) throw conflict();
   return getDoc(me, docNo);
 }
 
@@ -292,27 +367,34 @@ export async function submitDoc(me, docNo, input = {}) {
   if (d.drafter_id !== me.id) throw notFound();
   if (!['임시', '반려', '회수'].includes(d.status)) throw badRequest('이미 상신한 문서예요.');
   if (lines.length === 0) throw badRequest('결재자를 한 명 이상 골라 주세요.');
+  checkContent({ form: d.form, title: d.title, values: JSON.parse(d.form_values || '{}'), forSubmit: true }); // 임시 저장 때 비워 둔 값 (휴가 날짜 등)
   const action = d.status === '임시' ? '상신' : '재상신';
-  const res = await batch([
-    [
-      `UPDATE approval_docs SET status = '진행', final = NULL, current_step = 1, room_id = COALESCE(?, room_id), submitted_at = ${NOW}, completed_at = NULL, updated_at = ${NOW}
-       WHERE id = ? AND status = ?`,
-      [roomOf(input.roomId), d.id, d.status],
-    ],
-    historyStep(d, me, 0, action),
-  ]);
-  if (!res[0].meta.changes) throw conflict();
+  // 상태 바꾸기가 된 쪽만 이력을 남김 (두 탭에서 동시에 상신하면 '상신'이 두 줄 남던 것)
+  const [r] = await pool.query(
+    `UPDATE approval_docs SET status = '진행', final = NULL, current_step = 1, room_id = COALESCE(?, room_id), submitted_at = ${NOW}, completed_at = NULL, updated_at = ${NOW}
+     WHERE id = ? AND status = ? AND updated_at = ?`,
+    [await roomOf(input.roomId, me), d.id, d.status, d.updated_at],
+  ); // updated_at: 확인한 값 그대로일 때만 (확인과 상신 사이에 다른 탭이 값을 고쳤으면 409)
+  if (!r.affectedRows) throw conflict();
+  await pool.query(...historyStep(d, me, 0, action));
   await announce(docNo, action, me);
   return getDoc(me, docNo);
 }
 
-// 회수: 상신했지만 아직 아무도 처리하지 않았을 때 (1차 차례)
-export async function withdrawDoc(me, docNo) {
+// 회수: 기안자는 진행 중이면 언제든 (결재가 시작됐으면 사유를 적어야), 관리자는 남의 문서도 강제 회수 (사유 필수)
+//   결재자가 휴가 등으로 자리를 비워 2차 이후에서 멈춘 문서를 풀려고. 회수하면 다시 고쳐서 1차부터 재상신
+export async function withdrawDoc(me, docNo, input = {}) {
   const { d } = await rowOf(docNo);
-  if (d.drafter_id !== me.id) throw notFound();
-  const [r] = await pool.query(`UPDATE approval_docs SET status = '회수', updated_at = ${NOW} WHERE id = ? AND status = '진행' AND current_step = 1`, [d.id]);
-  if (!r.affectedRows) throw badRequest('이미 결재가 시작돼서 회수할 수 없어요.');
-  await pool.query(...historyStep(d, me, 0, '회수'));
+  const mine = d.drafter_id === me.id;
+  const admin = me.role === 'admin';
+  if (!mine && !(admin && d.status === '진행')) throw notFound();
+  if (d.status !== '진행') throw badRequest('진행 중인 문서만 회수할 수 있어요.');
+  const reason = text(input.comment, 300);
+  if (!mine && !reason) throw badRequest('강제 회수 사유를 적어 주세요.');
+  if (mine && d.current_step > 1 && !reason) throw badRequest('결재가 이미 시작돼서 회수 사유를 적어 주세요.');
+  const [r] = await pool.query(`UPDATE approval_docs SET status = '회수', updated_at = ${NOW} WHERE id = ? AND status = '진행' AND current_step = ?`, [d.id, d.current_step]);
+  if (!r.affectedRows) throw conflict();
+  await pool.query(...historyStep(d, me, mine ? 0 : d.current_step, '회수', mine ? reason : `[관리자 강제 회수] ${reason}`));
   await announce(docNo, '회수', me);
   return getDoc(me, docNo);
 }

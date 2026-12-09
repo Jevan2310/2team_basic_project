@@ -13,6 +13,8 @@ import { Glyph } from '../components/drive/DriveIcon.jsx';
 import { useNotices, noticeApi, bodyOf, scopeLabel, cardSize, isNew, whenLabel, googleEventOf } from './noticeStore.js';
 import RailIcon from '../components/common/Icon.jsx';
 import { useGoogleStatus, addGoogleEvent, googleTemplateUrl } from '../google/googleCalendar.js';
+import Markdown from '../components/common/Markdown.jsx';
+import { stripMarkdown } from '../lib/markdown.js';
 import './notices.css';
 
 // 공지 (실제 저장) — 전체 공지(관리자) · 부서 공지(그 부서 사람). 필독·고정·첨부·읽음 확인·다시 알리기·★ 중요 표시(나만)
@@ -287,7 +289,7 @@ function NoticeCard({ n, size, onOpen, onStar }) {
         </span>
         <strong className="nt-card-title">{n.title}</strong>
         {n.eventDate && size !== 'small' && <span className="nt-card-when">{whenLabel(n)}</span>}
-        {size !== 'small' && <span className="nt-card-body">{n.body || '(내용 없음)'}</span>}
+        {size !== 'small' && <span className="nt-card-body">{stripMarkdown(n.body) || '(내용 없음)'}</span>}
         <span className="nt-card-foot">
           <span className="muted">
             {n.author?.nickname ?? '(나간 사람)'} · {shortDate(n.createdAt)}
@@ -436,7 +438,7 @@ function NoticeDetail({ n, token, toast, onEdit, onDeleted }) {
           <GoogleAdd n={n} token={token} toast={toast} />
         </div>
       )}
-      {n.body ? <div className="nt-article-body">{n.body}</div> : <p className="muted nt-article-body">(내용 없음)</p>}
+      {n.body ? <Markdown text={n.body} className="nt-article-body" /> : <p className="muted nt-article-body">(내용 없음)</p>}
 
       {n.fileIds.length > 0 && (
         <div className="nt-attachments">

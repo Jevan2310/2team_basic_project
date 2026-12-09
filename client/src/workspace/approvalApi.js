@@ -4,31 +4,45 @@ import { useAuth } from '../auth/useAuth.js';
 import { socket } from '../lib/socket.js';
 
 // 전자결재 서버 연결 (/api/approvals, 서버: worker/src/modules/approval)
-//   useApprovalList(box)  → { docs, error, loading }   결재함 (box: todo · mine · draft · progress · done · rejected)
+//   useApprovalList(box, { q, form, from, to, offset, limit }) → { docs, total, error, loading }   결재함 (box: todo · mine · draft · progress · done · rejected)
 //   useApprovalCounts()   → { todo, mine, … }          결재함별 개수 (사이드바 · 홈 숫자)
 //   useApprovalDoc(docNo) → { doc, error, loading }    문서 하나 (서명 이미지까지)
 //   useMySignature()      → 저장한 서명 data URL | null
 //   usePeople()           → 결재선에 넣을 수 있는 사람 [{ id, nickname, department, position }]
 //   createDoc · updateDoc · removeDoc · submitDoc · withdrawDoc · approveDoc · delegateDoc · rejectDoc · saveSignature
-// 누가 문서를 바꾸면 서버가 관련된 사람에게 approval:changed → 모든 목록을 다시 받는다
+// 누가 문서를 바꾸면 서버가 관련된 사람에게 approval:changed → 목록 · 개수와 그 문서만 다시 받는다
 
+// 목록 · 개수는 무엇이 바뀌든 다시 받고, 문서 하나는 "그 문서"가 바뀔 때만 다시 받음
+// (예전엔 채팅방의 결재 카드 30개가 다른 문서 하나만 바뀌어도 30번 다시 요청하던 것)
 let version = 0;
+const docVersions = new Map(); // 문서번호 → 몇 번째 바뀜
 const listeners = new Set();
-const bump = () => {
+const notify = () => listeners.forEach((fn) => fn());
+const bump = (docNo) => {
   version += 1;
-  listeners.forEach((fn) => fn());
+  if (docNo) docVersions.set(docNo, (docVersions.get(docNo) ?? 0) + 1);
+  notify();
 };
-socket.on('approval:changed', bump);
-socket.io.on('reconnect', bump);
+const bumpAll = () => {
+  version += 1;
+  for (const k of docVersions.keys()) docVersions.set(k, docVersions.get(k) + 1);
+  docVersions.set('*', (docVersions.get('*') ?? 0) + 1); // 다시 연결: 모든 문서도
+  notify();
+};
+socket.on('approval:changed', (e) => bump(e?.docNo));
+socket.io.on('reconnect', bumpAll);
 const subscribe = (fn) => {
   listeners.add(fn);
   return () => listeners.delete(fn);
 };
 const useVersion = () => useSyncExternalStore(subscribe, () => version);
+const useDocVersion = (docNo) => useSyncExternalStore(subscribe, () => `${docVersions.get(docNo) ?? 0}.${docVersions.get('*') ?? 0}`);
 
-function useLoad(path, pick) {
+// keep: 주소가 바뀌어도(페이지 · 걸러내기) 새 결과가 올 때까지 이전 결과를 보여 줌 (목록이 비었다 채워지며 깜빡이지 않게)
+function useLoad(path, pick, verOverride, keep = false) {
   const { token } = useAuth();
-  const ver = useVersion();
+  const listVer = useVersion();
+  const ver = verOverride ?? listVer;
   const [result, setResult] = useState({ key: '', data: null, error: null });
   const key = `${path}#${ver}`;
   useEffect(() => {
@@ -42,26 +56,29 @@ function useLoad(path, pick) {
     };
   }, [path, key, pick, token]);
   // 다시 받는 동안에는 같은 주소의 이전 결과를 그대로 보여 준다 (깜빡이지 않게)
-  if (result.path !== path) return { data: null, error: null, loading: Boolean(path) };
+  if (result.path !== path) return { data: keep ? result.data : null, error: null, loading: Boolean(path) };
   return { data: result.data, error: result.error, loading: result.key !== key };
 }
 
-const pickDocs = (d) => d.docs;
 const pickCounts = (d) => d.counts;
 const pickDoc = (d) => d.doc;
 const pickImage = (d) => d.image;
 const pickUsers = (d) => d.users;
 
-export function useApprovalList(box) {
-  const r = useLoad(`/approvals?box=${box}`, pickDocs);
-  return { docs: r.data ?? [], error: r.error?.message ?? null, loading: r.loading };
+const pickList = (d) => d;
+// 결재함 + 걸러내기 · 페이지: opts = { q, form, from, to, offset, limit } → { docs, total, error, loading }
+export function useApprovalList(box, opts = {}) {
+  const qs = new URLSearchParams(Object.entries({ box, ...opts }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])).toString();
+  const r = useLoad(`/approvals?${qs}`, pickList, undefined, true);
+  return { docs: r.data?.docs ?? [], total: r.data?.total ?? 0, error: r.error?.message ?? null, loading: r.loading };
 }
 const NO_COUNTS = { todo: 0, mine: 0, draft: 0, progress: 0, done: 0, rejected: 0 };
 export function useApprovalCounts() {
   return useLoad('/approvals/counts', pickCounts).data ?? NO_COUNTS;
 }
 export function useApprovalDoc(docNo) {
-  const r = useLoad(docNo ? `/approvals/${encodeURIComponent(docNo)}` : '', pickDoc);
+  const docVer = useDocVersion(docNo ?? '');
+  const r = useLoad(docNo ? `/approvals/${encodeURIComponent(docNo)}` : '', pickDoc, docVer);
   return { doc: r.data, error: r.error, loading: r.loading };
 }
 export function useMySignature() {
@@ -79,22 +96,23 @@ export function myLeader(people, me) {
 export const personText = (p) => (p ? `${p.nickname} · ${p.department ?? '부서 없음'} ${p.position ?? '사원'}` : '');
 
 // 바꾸기: 끝나면 목록을 다시 받는다 (실패해도)
-const change = async (fn) => {
+const change = async (fn, docNo) => {
   try {
     return await fn();
   } finally {
-    bump();
+    bump(docNo);
   }
 };
 const docPath = (docNo, tail = '') => `/approvals/${encodeURIComponent(docNo)}${tail}`;
 export const createDoc = (token, body) => change(() => api('/approvals', { method: 'POST', token, body }).then((d) => d.doc));
-export const updateDoc = (token, docNo, body) => change(() => api(docPath(docNo), { method: 'PATCH', token, body }).then((d) => d.doc));
-export const removeDoc = (token, docNo) => change(() => api(docPath(docNo), { method: 'DELETE', token }));
-export const submitDoc = (token, docNo, body = {}) => change(() => api(docPath(docNo, '/submit'), { method: 'POST', token, body }).then((d) => d.doc));
-export const withdrawDoc = (token, docNo) => change(() => api(docPath(docNo, '/withdraw'), { method: 'POST', token, body: {} }).then((d) => d.doc));
-export const approveDoc = (token, docNo, body) => change(() => api(docPath(docNo, '/approve'), { method: 'POST', token, body }).then((d) => d.doc));
-export const delegateDoc = (token, docNo, body) => change(() => api(docPath(docNo, '/delegate'), { method: 'POST', token, body }).then((d) => d.doc));
-export const rejectDoc = (token, docNo, body) => change(() => api(docPath(docNo, '/reject'), { method: 'POST', token, body }).then((d) => d.doc));
+export const updateDoc = (token, docNo, body) => change(() => api(docPath(docNo), { method: 'PATCH', token, body }).then((d) => d.doc), docNo);
+export const removeDoc = (token, docNo) => change(() => api(docPath(docNo), { method: 'DELETE', token }), docNo);
+export const submitDoc = (token, docNo, body = {}) => change(() => api(docPath(docNo, '/submit'), { method: 'POST', token, body }).then((d) => d.doc), docNo);
+// comment: 결재가 시작된 뒤 회수 · 관리자 강제 회수는 사유 필수
+export const withdrawDoc = (token, docNo, comment = '') => change(() => api(docPath(docNo, '/withdraw'), { method: 'POST', token, body: { comment } }).then((d) => d.doc), docNo);
+export const approveDoc = (token, docNo, body) => change(() => api(docPath(docNo, '/approve'), { method: 'POST', token, body }).then((d) => d.doc), docNo);
+export const delegateDoc = (token, docNo, body) => change(() => api(docPath(docNo, '/delegate'), { method: 'POST', token, body }).then((d) => d.doc), docNo);
+export const rejectDoc = (token, docNo, body) => change(() => api(docPath(docNo, '/reject'), { method: 'POST', token, body }).then((d) => d.doc), docNo);
 export const saveSignature = (token, image) =>
   change(() => (image ? api('/approvals/me/signature', { method: 'PUT', token, body: { image } }) : api('/approvals/me/signature', { method: 'DELETE', token })));
 
@@ -129,7 +147,8 @@ export function useApprovalAlerts(toast) {
     const on = (e) => {
       if (e.by?.id === myId) return;
       if (e.next === myId) toast(`결재 차례예요 — ${e.title} (${e.by?.name} ${e.action})`);
-      else if (e.drafterId === myId && ['최종 승인', '전결', '반려'].includes(e.action)) toast(`내 기안 ${e.action} — ${e.title} (${e.by?.name})`);
+      else if (e.drafterId === myId && ['최종 승인', '전결', '반려', '승인'].includes(e.action)) toast(`내 기안 ${e.action === '승인' ? '중간 승인' : e.action} — ${e.title} (${e.by?.name})`);
+      else if (e.action === '회수' && e.by?.id !== e.drafterId) toast(`${e.drafterId === myId ? '내 기안' : '결재 문서'}을(를) 관리자가 회수했어요 — ${e.title}`);
     };
     socket.on('approval:changed', on);
     return () => socket.off('approval:changed', on);
