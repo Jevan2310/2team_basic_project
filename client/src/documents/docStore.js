@@ -25,7 +25,7 @@ const bump = () => {
   listeners.forEach((fn) => fn());
 };
 socket.on('document:changed', bump);
-socket.on('connect', bump);
+socket.io.on('reconnect', bump); // 끊겼다 다시 연결될 때만 (첫 연결 때까지 다시 받으면 화면을 열 때마다 두 번 받음)
 const subscribe = (fn) => {
   listeners.add(fn);
   return () => listeners.delete(fn);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
+import { fetchRooms } from '../lib/roomsFetch.js';
 import { useAuth } from '../auth/useAuth.js';
 import { cleanName } from './roomTitle.js';
 import Icon from '../components/common/Icon.jsx';
@@ -21,7 +22,7 @@ export default function RoomList({ onSelect }) {
 
   // 처음 열 때 방 목록 받기
   useEffect(() => {
-    api('/rooms', { token })
+    fetchRooms(token)
       .then((data) => {
         setRooms(data.rooms);
         syncFromRooms(data.rooms); // 안 읽은 개수도 최신으로
