@@ -8,6 +8,7 @@ import ReportView from './ReportView.jsx';
 import ReportGuide from './ReportGuide.jsx';
 import WeekPicker from './WeekPicker.jsx';
 import './reports.css';
+import Skeleton from '../components/common/Skeleton.jsx';
 
 // 주간보고 (실제 저장, /api/reports)
 // - 위: 주 넘기기 (‹ 12월 2주차 ›, 가운데를 누르면 달력에서 주 고르기, 주소 ?week=) + 사용법
@@ -74,7 +75,7 @@ export default function ReportPage({ rooms: chatRooms, toast }) {
     return (
       <div className="tt-page rp-page">
         <h1 className="rp-title">주간보고</h1>
-        {error ? <p className="form-error">{error}</p> : <p className="muted">불러오는 중…</p>}
+        {error ? <p className="form-error">{error}</p> : <Skeleton variant="card" count={6} className="rp-skeleton" />}
       </div>
     );
   }
@@ -104,7 +105,7 @@ export default function ReportPage({ rooms: chatRooms, toast }) {
   };
 
   return (
-    <div className="tt-page rp-page">
+    <div className="tt-page rp-page fade-in">
       <header className="rp-head">
         <h1 className="rp-title">주간보고</h1>
         <button type="button" className="rp-iconbtn" onClick={() => setGuide(true)} aria-label="주간보고 사용법" data-tip="사용법">

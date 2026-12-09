@@ -91,15 +91,22 @@ async function announce(department, extraIds = []) {
 export async function overview(user, { week: rawWeek } = {}) {
   await autoSubmitDueThrottled(); // 마감이 지난 임시 저장은 먼저 자동 제출 (예약 실행이 돌기 전에 열어도 맞게, 10분에 한 번)
   const week = weekOf(rawWeek);
-  const [[mineRow]] = await pool.query(`${SELECT} WHERE r.user_id = ? AND r.week = ?`, [user.id, week]);
-  const [[lastRow]] = await pool.query('SELECT next FROM weekly_reports WHERE user_id = ? AND week = ?', [user.id, addDays(week, -7)]);
-
+  const current = thisWeek();
+  const recent = Array.from({ length: MISSED_WEEKS }, (_, i) => addDays(current, -7 * (i + 1)));
+  // 아래 질의는 서로 기다릴 필요가 없어 한꺼번에 (예전엔 8번을 차례로 기다려서 배포 환경에서 질의마다 약 0.05초씩 쌓였다)
   // 모든 부서의 제출 현황 (누가 냈는지는 모두 봄 — 내용은 같은 부서 · 관리자만)
   // 한 부서 = 지금 그 부서 사람 + 그 주에 그 부서로 보고를 쓴 사람 (그 뒤 부서를 옮겼어도 그 주는 그 부서)
-  const [depts] = await pool.query('SELECT name FROM departments ORDER BY sort_order, name');
-  const [people] = await pool.query(`SELECT id, nickname, position, department FROM users WHERE role != 'bot' ORDER BY position = '팀장' DESC, nickname`);
-  const [reports] = await pool.query(`${SELECT} WHERE r.week = ?`, [week]);
-  const [reminders] = await pool.query('SELECT department, reminded_at AS at FROM report_reminders WHERE week = ?', [week]);
+  const [[[mineRow]], [[lastRow]], [depts], [people], [reports], [reminders], [[joined]], [sent]] = await Promise.all([
+    pool.query(`${SELECT} WHERE r.user_id = ? AND r.week = ?`, [user.id, week]),
+    pool.query('SELECT next FROM weekly_reports WHERE user_id = ? AND week = ?', [user.id, addDays(week, -7)]),
+    pool.query('SELECT name FROM departments ORDER BY sort_order, name'),
+    pool.query(`SELECT id, nickname, position, department FROM users WHERE role != 'bot' ORDER BY position = '팀장' DESC, nickname`),
+    pool.query(`${SELECT} WHERE r.week = ?`, [week]),
+    pool.query('SELECT department, reminded_at AS at FROM report_reminders WHERE week = ?', [week]),
+    // 빠진 보고 (사후 작성 바로가기)용: 들어온 날 · 지난 4주 중 낸 주
+    pool.query('SELECT created_at AS at FROM users WHERE id = ?', [user.id]),
+    pool.query(`SELECT week FROM weekly_reports WHERE user_id = ? AND status = 'submitted' AND week IN (?)`, [user.id, recent]),
+  ]);
   const byUser = new Map(reports.map((r) => [r.userId, r]));
   const deptOf = (p) => byUser.get(p.id)?.department ?? p.department;
 
@@ -150,10 +157,6 @@ export async function overview(user, { week: rawWeek } = {}) {
   });
 
   // 빠진 보고 (사후 작성 바로가기): 지난 4주 중 내가 아직 안 낸 주 (들어오기 전 주는 빼고)
-  const current = thisWeek();
-  const recent = Array.from({ length: MISSED_WEEKS }, (_, i) => addDays(current, -7 * (i + 1)));
-  const [[joined]] = await pool.query('SELECT created_at AS at FROM users WHERE id = ?', [user.id]);
-  const [sent] = await pool.query(`SELECT week FROM weekly_reports WHERE user_id = ? AND status = 'submitted' AND week IN (?)`, [user.id, recent]);
   const since = joined?.at ? mondayOf(joined.at.slice(0, 10)) : current;
   const missed = user.role === 'bot' ? [] : recent.filter((w) => w >= since && !sent.some((x) => x.week === w));
 

@@ -15,6 +15,7 @@ import { usePopover } from '../components/common/usePopover.js';
 import { DateFilter, HeadButton } from '../documents/DocFilters.jsx';
 import ApprovalGuide from './ApprovalGuide.jsx';
 import './approval.css';
+import Skeleton from '../components/common/Skeleton.jsx';
 import {
   useApprovalList, useApprovalCounts, useApprovalDoc, useMySignature,
   createDoc, updateDoc, removeDoc, submitDoc, withdrawDoc, approveDoc, delegateDoc, rejectDoc, saveSignature,
@@ -39,6 +40,14 @@ const DEMO_ACCOUNTS = [
   ['test2', '이테스트 · 디자인팀 사원'],
   ['test3', '박테스트 · 인사팀 사원'],
 ];
+
+// 목록 '결재' 칸: 진행 중이면 지금 차례 (내 차례는 보라), 끝났으면 마지막으로 처리한 사람, 임시는 비움
+const DECIDED = ['최종 승인', '전결', '반려', '회수'];
+function deciderText(d) {
+  if (d.status === '진행') return d.can?.approve ? '내 차례' : `${d.line[d.step]} 차례`;
+  const last = d.history?.findLast((h) => DECIDED.includes(h.action));
+  return last ? `${last.who} ${last.action === '최종 승인' ? '승인' : last.action}` : '';
+}
 
 const BOARD_PER_PAGE = 10; // 넓은 목록
 const SIDE_PER_PAGE = 7; // 문서를 연 옆 목록
@@ -78,7 +87,7 @@ export default function ApprovalPage({ rooms, toast }) {
   const [lastTotal, setLastTotal] = useState(null);
   const maxPage = lastTotal === null ? Infinity : Math.max(0, Math.ceil(lastTotal / perPage) - 1);
   const page = Math.min(Math.floor(anchor / perPage), maxPage);
-  const { docs: list, total, loading: listLoading, error: listError } = useApprovalList(box, { q: qSent, form, from: range?.from, to: range?.to, offset: page * perPage, limit: perPage });
+  const { docs: list, total, loading: listLoading, loaded: listLoaded, error: listError } = useApprovalList(box, { q: qSent, form, from: range?.from, to: range?.to, offset: page * perPage, limit: perPage });
   if (!listLoading && total !== lastTotal) setLastTotal(total);
   const pages = Math.max(1, Math.ceil(total / perPage));
   const refilter = (fn) => (v) => {
@@ -298,7 +307,9 @@ export default function ApprovalPage({ rooms, toast }) {
       <div className="ap-split">
         <div className="ap-list" aria-label={`${boxLabel} 목록`}>
           {listError && <p className="form-error ap-list-msg">{listError}</p>}
-          {!listError && list.length === 0 && (
+          {/* 회색 자리는 보여 줄 목록이 아직 하나도 없을 때만 (기억한 목록이 비어 있으면 바로 '문서가 없어요') */}
+          {!listError && !listLoaded && <Skeleton count={open ? 7 : 6} />}
+          {!listError && listLoaded && list.length === 0 && (
             <div className="ap-none">
               <span className="ap-none-icon" aria-hidden="true">
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -306,7 +317,18 @@ export default function ApprovalPage({ rooms, toast }) {
                   <path d="M14 3v5h5M9 14l2 2 4-4" />
                 </svg>
               </span>
-              <strong>{listLoading ? '불러오는 중…' : filtered ? '고른 조건에 맞는 결재 문서가 없어요' : `${boxLabel} 문서가 없어요`}</strong>
+              <strong>{filtered ? '고른 조건에 맞는 결재 문서가 없어요' : `${boxLabel} 문서가 없어요`}</strong>
+            </div>
+          )}
+          {list.length > 0 && (
+            <div className="ap-thead" aria-hidden="true">
+              <span>구분</span>
+              <span>문서번호</span>
+              <span>제목</span>
+              <span>기안자</span>
+              <span>결재</span>
+              <span>상태</span>
+              <span className="end">기안일</span>
             </div>
           )}
           <ul className={list.length === 0 ? 'empty' : ''}>
@@ -327,9 +349,11 @@ export default function ApprovalPage({ rooms, toast }) {
                   <span className={`ap-r-status ${STATUS_TONE[d.status] ?? ''}`}>{statusLabel(d)}</span>
                   <strong className="ap-r-title">{d.title}</strong>
                   <span className="ap-r-meta">
-                    {d.drafter} · {md(d.date)} · <span className="ap-r-no">{d.id}</span>
+                    <span className="ap-r-who">{d.drafter}</span>
+                    <span className="ap-r-date">{md(d.date)}</span>
+                    <span className="ap-r-no">{d.id}</span>
                   </span>
-                  {d.status === '진행' && <span className={`ap-r-turn ${d.can?.approve ? 'me' : ''}`}>{d.can?.approve ? '내 차례' : `${d.line[d.step]} 차례`}</span>}
+                  <span className={`ap-r-turn ${d.can?.approve ? 'me' : ''}`}>{deciderText(d)}</span>
                 </button>
               </li>
             ))}

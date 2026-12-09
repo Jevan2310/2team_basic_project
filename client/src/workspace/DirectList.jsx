@@ -3,6 +3,8 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { useUnread } from '../notifications/useUnread.js';
 import { api } from '../lib/api.js';
+import { hoverPrefetch } from '../lib/fetchCache.js';
+import { prefetchRoom } from '../chat/useRoomMessages.js';
 import Avatar from '../components/users/Avatar.jsx';
 import GroupHead, { Collapse } from './GroupHead.jsx';
 
@@ -84,7 +86,7 @@ export default function DirectList({ roomsApi }) {
       {!loading && !picking && directs.length === 0 && <p className="muted tt-side-note">＋ 를 눌러 대화를 시작해 보세요.</p>}
       <Collapse open={open}>
       {directs.map((r) => (
-        <NavLink key={r.id} to={`/rooms/${r.id}`} className={({ isActive }) => `tt-nav ${isActive ? 'active' : ''}`}>
+        <NavLink key={r.id} to={`/rooms/${r.id}`} className={({ isActive }) => `tt-nav ${isActive ? 'active' : ''}`} {...hoverPrefetch(() => prefetchRoom(token, r.id))}>
           <Person user={r.partner ?? { nickname: r.name }} strong={counts[r.id] > 0} />
           {counts[r.id] > 0 && <span className="badge-unread">{counts[r.id] > 99 ? '99+' : counts[r.id]}</span>}
         </NavLink>

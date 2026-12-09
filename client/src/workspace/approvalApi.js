@@ -1,10 +1,11 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '../lib/api.js';
+import { load, peek } from '../lib/fetchCache.js';
 import { useAuth } from '../auth/useAuth.js';
 import { socket } from '../lib/socket.js';
 
 // 전자결재 서버 연결 (/api/approvals, 서버: worker/src/modules/approval)
-//   useApprovalList(box, { q, form, from, to, offset, limit }) → { docs, total, error, loading }   결재함 (box: todo · mine · draft · progress · done · rejected)
+//   useApprovalList(box, { q, form, from, to, offset, limit }) → { docs, total, error, loading, loaded }   결재함 (box: todo · mine · draft · progress · done · rejected)
 //   useApprovalCounts()   → { todo, mine, … }          결재함별 개수 (사이드바 · 홈 숫자)
 //   useApprovalDoc(docNo) → { doc, error, loading }    문서 하나 (서명 이미지까지)
 //   useMySignature()      → 저장한 서명 data URL | null
@@ -45,10 +46,13 @@ function useLoad(path, pick, verOverride, keep = false) {
   const ver = verOverride ?? listVer;
   const [result, setResult] = useState({ key: '', data: null, error: null });
   const key = `${path}#${ver}`;
+  const first = useRef(true); // 처음 받을 때만 미리 받는 중인 요청을 같이 씀 (fetchCache.load 설명)
   useEffect(() => {
     if (!token || !path) return undefined;
     let alive = true;
-    api(path, { token })
+    const share = first.current;
+    first.current = false;
+    load(token, path, { share })
       .then((d) => alive && setResult({ key, path, data: pick(d), error: null }))
       .catch((err) => alive && setResult({ key, path, data: null, error: err }));
     return () => {
@@ -56,7 +60,11 @@ function useLoad(path, pick, verOverride, keep = false) {
     };
   }, [path, key, pick, token]);
   // 다시 받는 동안에는 같은 주소의 이전 결과를 그대로 보여 준다 (깜빡이지 않게)
-  if (result.path !== path) return { data: keep ? result.data : null, error: null, loading: Boolean(path) };
+  // 다른 주소면: 전에 받아 둔 것(다시 열기 · 미리 받기)을 먼저, 없으면 keep 일 때 앞의 결과
+  if (result.path !== path) {
+    const hit = peek(token, path);
+    return { data: hit ? pick(hit) : keep ? result.data : null, error: null, loading: Boolean(path) };
+  }
   return { data: result.data, error: result.error, loading: result.key !== key };
 }
 
@@ -67,10 +75,13 @@ const pickUsers = (d) => d.users;
 
 const pickList = (d) => d;
 // 결재함 + 걸러내기 · 페이지: opts = { q, form, from, to, offset, limit } → { docs, total, error, loading }
+// 목록 주소 (화면과 미리 받기가 같은 주소를 쓰게)
+export const approvalListPath = (box, opts = {}) =>
+  `/approvals?${new URLSearchParams(Object.entries({ box, ...opts }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])).toString()}`;
 export function useApprovalList(box, opts = {}) {
-  const qs = new URLSearchParams(Object.entries({ box, ...opts }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])).toString();
-  const r = useLoad(`/approvals?${qs}`, pickList, undefined, true);
-  return { docs: r.data?.docs ?? [], total: r.data?.total ?? 0, error: r.error?.message ?? null, loading: r.loading };
+  const r = useLoad(approvalListPath(box, opts), pickList, undefined, true);
+  // loaded: 보여 줄 목록이 있음 (받아 온 것이든 기억한 것이든). 비어 있어도 true → 화면은 회색 자리 대신 '문서가 없어요'
+  return { docs: r.data?.docs ?? [], total: r.data?.total ?? 0, error: r.error?.message ?? null, loading: r.loading, loaded: r.data != null };
 }
 const NO_COUNTS = { todo: 0, mine: 0, draft: 0, progress: 0, done: 0, rejected: 0 };
 export function useApprovalCounts() {

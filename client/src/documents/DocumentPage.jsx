@@ -9,6 +9,7 @@ import DocumentGuide from './DocumentGuide.jsx';
 import Pager from '../components/common/Pager.jsx';
 import { OrgFilter, StatusFilter, DateFilter, FilterChips } from './DocFilters.jsx';
 import './documents.css';
+import Skeleton from '../components/common/Skeleton.jsx';
 
 // 공문 대장 (실제 저장, /api/documents)
 // - 위: 사용법 · 검색(제목 · 기관 · 문서번호 · 본문) · 수신 등록 · 발신 쓰기
@@ -132,6 +133,7 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
       {error && <p className="form-error">{error}</p>}
       <div className="dc-split">
         <div className="dc-list" aria-label="공문 목록">
+          {!data && !error && <Skeleton count={selId ? 7 : 6} />}
           {data && docs.length === 0 && (
             <div className="dc-none">
               <span className="dc-none-icon" aria-hidden="true">
@@ -205,7 +207,7 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
           ) : docError ? (
             <p className="muted dc-empty">{docError}</p>
           ) : (
-            <p className="muted dc-empty">불러오는 중…</p>
+            <Skeleton variant="detail" />
           )}
         </div>
         )}

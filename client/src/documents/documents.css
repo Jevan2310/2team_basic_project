@@ -200,6 +200,15 @@ body .tt-page.dc-page button.dc-row.on { background: var(--primary-soft); }
 }
 
 
+/* 좁은 목록 (넓은 표가 아닐 때 — 작은 화면 · 옆 목록): 카드 사이 구분선. 고른 줄 · 마우스 올린 줄은 선 대신 배경 */
+@container (max-width: 699.98px) {
+  .dc-list ul { padding: 4px 10px; }
+  .dc-list li + li { border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent); }
+  body .tt-page.dc-page button.dc-row { margin: 3px 0; border-radius: 10px; padding: 10px; }
+  .dc-list li:has(> .dc-row.on), .dc-list li:has(> .dc-row.on) + li,
+  .dc-list li:has(> .dc-row:hover), .dc-list li:has(> .dc-row:hover) + li { border-top-color: transparent; }
+}
+
 /* 옆 목록 (공문을 열었을 때): 7칸 높이로 고정 — 공문이 적거나 없어도 카드 길이 그대로, 제목은 한 줄 */
 .dc-page.has-sel .dc-list ul { height: calc(7 * 84px + 8px); overflow-y: auto; }
 .dc-page.has-sel .dc-list ul.empty { display: none; }
