@@ -118,12 +118,13 @@ export default function ReportEditor({ data, chatRooms, chatRoomId, onSaved, onD
 
       {!submitted && (
         <p className={`rp-note ${data.closed ? 'warn' : ''}`}>
+          <NoteIcon />
           {data.closed
             ? `마감이 지난 보고예요. 지금 제출하면 ${week < thisWeek ? '"사후 작성"' : '"늦게 냄"'}으로 표시돼요.`
             : '임시 저장해 두면 마감(금 18:00)에 자동으로 제출돼요. 그 전에 직접 제출해도 돼요.'}
         </p>
       )}
-      {mine?.auto && <p className="rp-note">마감이 지나 임시 저장한 내용으로 자동 제출됐어요. 고쳐서 저장할 수 있어요.</p>}
+      {mine?.auto && <p className="rp-note"><NoteIcon />마감이 지나 임시 저장한 내용으로 자동 제출됐어요. 고쳐서 저장할 수 있어요.</p>}
 
       <div className="rp-helpers">
         <button type="button" className={`rp-chip ${acts ? 'on' : ''}`} onClick={openActivity} disabled={Boolean(busy)}>
@@ -271,6 +272,14 @@ export default function ReportEditor({ data, chatRooms, chatRoomId, onSaved, onD
     </form>
   );
 }
+
+// 안내 한 줄 앞의 작은 아이콘 (i)
+const NoteIcon = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5M12 8h.01" />
+  </svg>
+);
 
 // 읽기 전용 보고 본문 (지난 보고 · 남의 보고)
 export function ReportBody({ r }) {

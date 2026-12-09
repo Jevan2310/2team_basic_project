@@ -128,23 +128,29 @@ export default function ReportPage({ rooms: chatRooms, toast }) {
 
       {/* 지난 보고가 빠졌으면: 사후 작성 바로가기 */}
       {data.missed.length > 0 && (
-        <div className="rp-missed">
-          <span>
-            아직 안 낸 지난 보고가 <strong>{data.missed.length}주</strong> 있어요
+        <div className="rp-missed" role="status">
+          <span className="rp-missed-dot" aria-hidden="true" />
+          <span className="rp-missed-text">
+            아직 안 낸 지난 보고 <strong>{data.missed.length}주</strong>
           </span>
-          {data.missed.map((w) => (
-            <button
-              key={w}
-              type="button"
-              className={w === shown ? 'on' : ''}
-              onClick={() => {
-                setQuery({ week: w });
-                setWriting(true);
-              }}
-            >
-              {weekTitle(w)} 사후 작성
-            </button>
-          ))}
+          <span className="rp-missed-links">
+            {data.missed.map((w) => (
+              <button
+                key={w}
+                type="button"
+                className={w === shown ? 'on' : ''}
+                onClick={() => {
+                  setQuery({ week: w });
+                  setWriting(true);
+                }}
+              >
+                {weekTitle(w)} 쓰기
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
+              </button>
+            ))}
+          </span>
         </div>
       )}
 
