@@ -349,11 +349,6 @@ a.tt-stat:hover { border-color: #c7d2fe; }
 .tt-upcoming { grid-area: side; }
 /* 오른쪽 칸: 다가오는 일정 + 일정 검색 */
 .tt-cal-sidecol { grid-area: side; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.tt-cal-search { position: relative; }
-.tt-page .tt-cal-search-box button.tt-cal-search-btn { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-left: -6px; padding: 0; border: none; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
-.tt-page .tt-cal-search-box button.tt-cal-search-btn:hover, .tt-page .tt-cal-search-box button.tt-cal-search-btn[aria-expanded='true'] { background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); }
-.tt-page .tt-cal-search button.tt-cal-search-range { display: block; margin: 6px 0 0 2px; padding: 0; border: none; background: none; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); cursor: pointer; }
-.tt-page .tt-cal-search button.tt-cal-search-range:hover { color: var(--primary); text-decoration: underline; }
 /* 검색 기간 고르기 (돋보기를 누르면 검색창 아래에) */
 .tt-cal-search-rangewrap { position: relative; }
 .tt-rangepick { position: absolute; top: calc(100% + 6px); left: -6px; right: -6px; z-index: 20; padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 16px 40px rgb(16 24 40 / 0.16), 0 2px 6px rgb(16 24 40 / 0.06); animation: fade-in 0.12s ease-out; }
@@ -368,12 +363,6 @@ a.tt-stat:hover { border-color: #c7d2fe; }
 .tt-page .tt-rp-foot button { flex: 1; padding: 7px 0; border-radius: 8px; font-size: 13.5px; font-weight: 600; }
 .tt-page .tt-rp-foot button.tt-rp-go { background: var(--primary); border-color: var(--primary); color: #fff; }
 .tt-page .tt-rp-foot button.tt-rp-go:disabled { opacity: 0.4; cursor: not-allowed; }
-.tt-cal-search-box { display: flex; align-items: center; gap: 8px; padding: 0 10px; height: 36px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); }
-.tt-cal-search-box:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); color: var(--text); }
-.tt-page .tt-cal-search-box input { flex: 1; min-width: 0; height: 100%; padding: 0; border: none; outline: none; background: none; font: inherit; font-size: 13.5px; color: var(--text); }
-.tt-cal-search-result { margin-top: 10px; }
-.tt-cal-search-count { margin: 0 0 2px; font-size: 12px; }
-.tt-cal-search-result .tt-empty { margin: 4px 0 0; font-size: 13px; }
 .tt-cal-bottom { grid-area: bottom; display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: -4px; }
 /* 달력 표: 가로줄만 (세로줄·바깥 테두리 없이) */
 .tt-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -792,3 +781,20 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
 .ap-pdf-bar button.primary { border-color: var(--primary); background: var(--primary); color: #fff; font-weight: 600; }
 .ap-pdf-bar button.primary:hover:not(:disabled) { background: var(--primary); filter: brightness(1.08); }
 .ap-pdf-bar button:disabled { opacity: .5; cursor: default; }
+
+/* 일정 검색 (2026-12-09 위치 개편): 머리줄 둥근 검색칸 → 오른쪽 칸이 검색 결과, 달력은 맞는 일정만 진하게 */
+.tt-cal-searchbar { display: flex; align-items: center; gap: 6px; width: 240px; height: 36px; margin-right: 10px; padding: 0 6px 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); transition: border-color 0.15s, box-shadow 0.15s, width 0.2s; }
+.tt-cal-searchbar:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); color: var(--text); }
+.tt-page .tt-cal-searchbar input { flex: 1; min-width: 0; height: 100%; padding: 0; border: none; outline: none; background: none; font: inherit; font-size: 13.5px; color: var(--text); }
+.tt-page .tt-cal-searchbar button.tt-cal-searchclear { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muted); }
+.tt-page .tt-cal-searchbar button.tt-cal-searchclear:hover { background: #f1f3f5; color: var(--text); }
+@media (max-width: 640px) { .tt-cal-searchbar { width: 100%; margin: 4px 0 0; order: 10; } }
+.tt-cal-results-head { display: flex; align-items: baseline; gap: 6px; }
+.tt-cal-results-q { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--primary); }
+.tt-page .tt-cal-results button.tt-cal-results-close { align-self: center; display: grid; place-items: center; width: 28px; height: 28px; margin-left: auto; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muted); }
+.tt-page .tt-cal-results button.tt-cal-results-close:hover { background: #f1f3f5; color: var(--text); }
+.tt-page .tt-cal-results button.tt-cal-rangechip { display: inline-flex; align-items: center; gap: 4px; height: 28px; margin: 2px 0 8px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.tt-page .tt-cal-results button.tt-cal-rangechip:hover, .tt-page .tt-cal-results button.tt-cal-rangechip[aria-expanded='true'] { border-color: var(--primary); color: var(--primary); }
+.tt-cal-results .sk { padding: 0; }
+/* 검색 중 달력: 맞지 않는 일정은 흐리게 */
+.tt-page .tt-cal .tt-cal-ev.is-dim { opacity: 0.28; transition: opacity 0.15s; }
