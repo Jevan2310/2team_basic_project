@@ -1,12 +1,14 @@
 import { Hono } from 'hono';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import {
-  listDocs, countDocs, getDoc, listRules, createDoc, updateDoc, removeDoc, submitDoc, withdrawDoc,
+  listDocs, countDocs, facets, getDoc, listRules, createDoc, updateDoc, removeDoc, submitDoc, withdrawDoc,
   approveDoc, delegateDoc, rejectDoc, getSignature, setSignature,
 } from './approval.service.js';
 
 // /api/approvals — 전자결재. 실제 처리와 권한 확인은 approval.service.js
-//   GET    /?box=todo|mine|draft|progress|done|rejected&q=&form=&from=&to=&offset=&limit= → { docs, total }  결재함 (서명 이미지는 빼고)
+//   GET    /?box=todo|mine|draft|progress|done|rejected&q=&form=&from=&to=&drafter=&approver=&statuses=&offset=&limit= → { docs, total }  결재함 (서명 이미지는 빼고)
+//          drafter: 기안자 id, approver: 결재선에 든 사람 id 또는 turn(지금 내 차례), statuses: 상태 여러 개(쉼표)
+//   GET    /facets?box=                                  → { drafters, approvers, statuses, myTurn }  머리줄 걸러내기 목록 (그 결재함 안에서)
 //          q: 제목 · 기안자 · 문서번호, form: 양식, from · to: 상신(없으면 작성)일, limit ≤ 200. 관리자는 진행 · 완료 · 반려 함에서 모든 문서
 //   GET    /counts                                       → { counts }  결재함별 개수
 //   GET    /rules                                        → { rules }   전결 규칙
@@ -30,8 +32,11 @@ const docNo = (c) => String(c.req.param('docNo') ?? '').slice(0, 30);
 
 router.get('/', async (c) => {
   const q = (k) => c.req.query(k);
-  return c.json(await listDocs(me(c), q('box'), { q: q('q'), form: q('form'), from: q('from'), to: q('to'), offset: q('offset'), limit: q('limit') }));
+  const statuses = (q('statuses') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  return c.json(await listDocs(me(c), q('box'), { q: q('q'), form: q('form'), from: q('from'), to: q('to'), drafter: q('drafter'), approver: q('approver'), statuses, offset: q('offset'), limit: q('limit') }));
 });
+// 머리줄 걸러내기 목록: { drafters: [{ id, name, n }], approvers: [{ id, name, n }], statuses: [{ status, n }], myTurn }
+router.get('/facets', async (c) => c.json(await facets(me(c), c.req.query('box'))));
 router.get('/counts', async (c) => c.json({ counts: await countDocs(me(c)) }));
 router.get('/rules', async (c) => c.json({ rules: await listRules() }));
 

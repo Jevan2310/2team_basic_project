@@ -122,8 +122,11 @@ function shape(d, lines, hist, me, ruleLabel, myRules) {
   return doc;
 }
 
-// 결재함 목록 + 걸러내기 · 페이지: { q(제목 · 기안자 · 문서번호), form(양식), from · to(상신 · 작성일), offset, limit } → { docs, total }
-function filterWhere(box, me, { q, form, from, to } = {}) {
+// 결재함 목록 + 걸러내기 · 페이지: { q(제목 · 기안자 · 문서번호), form(양식), from · to(상신 · 작성일), drafter, approver, statuses, offset, limit } → { docs, total }
+const STATUS_ALL = ['임시', '진행', '승인', '반려', '회수'];
+const idOf = (v) => (/^\d{1,9}$/.test(String(v ?? '')) ? Number(v) : null);
+// 머리줄 걸러내기: drafter(기안자 id) · approver(결재선에 든 사람 id, 'turn' = 지금 내 차례) · statuses(상태 여러 개)
+function filterWhere(box, me, { q, form, from, to, drafter, approver, statuses } = {}) {
   const key = BOX_KEYS.includes(box) ? box : 'todo';
   const [base, argsOf] = BOX_WHERE[key];
   const conds = [base];
@@ -137,6 +140,22 @@ function filterWhere(box, me, { q, form, from, to } = {}) {
   if (form && FORM_KEYS.includes(form)) {
     conds.push('d.form = ?');
     args.push(form);
+  }
+  if (idOf(drafter)) {
+    conds.push('d.drafter_id = ?');
+    args.push(idOf(drafter));
+  }
+  if (approver === 'turn') {
+    conds.push(MY_TURN);
+    args.push(me.id);
+  } else if (idOf(approver)) {
+    conds.push('EXISTS (SELECT 1 FROM approval_lines l WHERE l.doc_id = d.id AND l.user_id = ?)');
+    args.push(idOf(approver));
+  }
+  const pick = (Array.isArray(statuses) ? statuses : []).filter((x) => STATUS_ALL.includes(x));
+  if (pick.length) {
+    conds.push(`d.status IN (${pick.map(() => '?').join(', ')})`);
+    args.push(...pick);
   }
   const day = "substr(COALESCE(d.submitted_at, d.created_at), 1, 10)";
   if (isDate(from)) {
@@ -156,6 +175,24 @@ export async function listDocs(me, box, opts = {}) {
   const offset = Math.max(Number(opts.offset) || 0, 0);
   const [docs, [[{ total }]]] = await Promise.all([loadDocs(where, args, me, { limit, offset }), pool.query(`SELECT COUNT(*) AS total FROM approval_docs d WHERE ${where}`, args)]);
   return { docs, total };
+}
+
+// 머리줄 걸러내기 고르는 목록 (그 결재함 안에서): 기안자 · 결재선 사람 · 상태별 수 (많은 순)
+export async function facets(me, box) {
+  const key = BOX_KEYS.includes(box) ? box : 'todo';
+  const [where, argsOf] = BOX_WHERE[key];
+  const args = argsOf(me);
+  const [[drafters], [approvers], [statuses], [[turn]]] = await Promise.all([
+    pool.query(`SELECT d.drafter_id AS id, MAX(d.drafter_name) AS name, COUNT(*) AS n FROM approval_docs d WHERE ${where} AND d.drafter_id IS NOT NULL GROUP BY d.drafter_id ORDER BY n DESC, name`, args),
+    pool.query(
+      `SELECT l.user_id AS id, MAX(l.user_name) AS name, COUNT(DISTINCT d.id) AS n FROM approval_docs d JOIN approval_lines l ON l.doc_id = d.id
+        WHERE ${where} AND l.user_id IS NOT NULL GROUP BY l.user_id ORDER BY n DESC, name`,
+      args,
+    ),
+    pool.query(`SELECT d.status, COUNT(*) AS n FROM approval_docs d WHERE ${where} GROUP BY d.status`, args),
+    pool.query(`SELECT COUNT(*) AS n FROM approval_docs d WHERE ${where} AND ${MY_TURN}`, [...args, me.id]),
+  ]);
+  return { drafters, approvers, statuses: STATUS_ALL.map((st) => ({ status: st, n: statuses.find((x) => x.status === st)?.n ?? 0 })).filter((x) => x.n > 0), myTurn: turn.n };
 }
 
 export async function countDocs(me) {
