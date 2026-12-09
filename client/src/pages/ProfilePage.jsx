@@ -4,15 +4,15 @@ import { useAuth } from '../auth/useAuth.js';
 import { api } from '../lib/api.js';
 import { toSquareJpeg } from '../lib/image.js';
 import Avatar from '../components/users/Avatar.jsx';
-import { useDepartments } from '../lib/useDepartments.js';
 import ContactFields from '../components/users/ContactFields.jsx';
 import { contactOf, trimContact } from '../lib/contact.js';
 import { FormError } from '../components/auth/AuthFields.jsx';
 
-// 내 프로필: 사진 바꾸기·지우기, 이름·부서·연락처 수정. 바꾸면 서버가 user:updated 로 모두에게 알린다 (연락처는 빼고)
+// 내 프로필: 사진 바꾸기·지우기, 이름·연락처 수정 (부서는 보기만 — 관리자가 조직도에서). 바꾸면 서버가 user:updated 로 모두에게 알린다 (연락처는 빼고)
 export default function ProfilePage() {
   const { token, user, updateUser } = useAuth();
-  const [form, setForm] = useState({ nickname: user.nickname, department: user.department ?? '', ...contactOf(user) });
+  // 부서는 여기서 못 바꿈 (관리자가 조직도에서, 2026-12-09) → 폼에는 이름·연락처만
+  const [form, setForm] = useState({ nickname: user.nickname, ...contactOf(user) });
   // 성공 안내("저장했어요." 등)는 화면 아래 가운데 작은 팝업으로 잠깐 (2026-12-09, 예전엔 맨 아래 작은 글씨라 잘 안 보였음).
   // 실패 안내는 금방 사라지면 놓치기 쉬워서 저장 버튼 바로 위에 남겨 둔다
   // toast: { text, n, left, bottom, leaving }
@@ -52,11 +52,9 @@ export default function ProfilePage() {
   };
   const [busy, setBusy] = useState(false);
   const fileRef = useRef(null);
-  const departments = useDepartments();
 
   const unchanged =
     form.nickname.trim() === user.nickname &&
-    form.department.trim() === (user.department ?? '') &&
     JSON.stringify(trimContact(form)) === JSON.stringify(contactOf(user));
   const missing = !user.workEmail || !user.officePhone; // 이 칸이 생기기 전에 가입한 사람
   const onChange = (e) => setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -96,7 +94,7 @@ export default function ProfilePage() {
       () =>
         api('/users/me', {
           method: 'PATCH',
-          body: { nickname: form.nickname, department: form.department || null, ...trimContact(form) },
+          body: { nickname: form.nickname, ...trimContact(form) },
           token,
         }),
       '저장했어요.',
@@ -104,7 +102,7 @@ export default function ProfilePage() {
     // 저장되면 칸을 서버에 저장된 값으로 맞춘다 (2026-12-09 점검).
     // 서버가 메일을 소문자로, 앞뒤 빈칸을 빼서 저장하는데 칸은 입력한 그대로라 "바뀐 게 있음"으로 보여
     // 저장 버튼이 계속 켜져 있었음 (예: Name@Company.com → name@company.com)
-    if (data?.user) setForm({ nickname: data.user.nickname, department: data.user.department ?? '', ...contactOf(data.user) });
+    if (data?.user) setForm({ nickname: data.user.nickname, ...contactOf(data.user) });
   };
 
   return (
@@ -146,14 +144,10 @@ export default function ProfilePage() {
         <p className="profile-password">
           비밀번호 <Link to="/password">비밀번호 변경</Link>
         </p>
+        {/* 부서는 보기만 — 관리자가 조직도에서 변경 (2026-12-09 포너). 관리자가 바꾸면 user:updated 로 여기도 바로 바뀜 */}
         <label>
-          부서 <small>선택</small>
-          <select name="department" value={form.department} onChange={onChange}>
-            <option value="">부서 없음</option>
-            {departments.map((d) => (
-              <option key={d.id} value={d.name}>{d.name}</option>
-            ))}
-          </select>
+          부서 <small>관리자가 조직도에서 변경해요</small>
+          <input value={user.department ?? '부서 없음'} disabled />
         </label>
         </section>
         <section className="profile-group" aria-labelledby="pg-email">

@@ -2,6 +2,10 @@ import { Hono } from 'hono';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { pool } from '../../lib/db.js';
 import { issueTempPassword, listResetRequests, openResetCount } from '../auth/recovery.service.js';
+import { getIo } from '../../realtime/io.js';
+import { publicProfile } from '../auth/auth.service.js';
+import { updateProfile } from '../users/users.service.js';
+import { checkProfile, isUnknownDepartment, UNKNOWN_DEPARTMENT } from '../users/users.rules.js';
 
 // 관리자 전용: 계정 관리 (2026-12-09 포너 — 비밀번호 찾기 A안)
 // 비밀번호 찾기 요청 보기 · 임시 비밀번호 발급. role = 'admin' 만 (아니면 403)
@@ -37,6 +41,29 @@ router.post('/users/:userId{[0-9]+}/temp-password', async (c) => {
   const temp = await issueTempPassword(userId, c.get('user').id);
   if (!temp) return c.json({ message: '없는 사용자예요.' }, 404);
   return c.json({ tempPassword: temp });
+});
+
+// PUT /api/admin/users/:userId/department  { department: '개발팀' | null } → { user }
+// 부서 변경은 관리자만, 조직도에서 (2026-12-09 포너 — 예전엔 본인이 내 프로필에서 바꿨음).
+// 바뀌면 모두에게 user:updated → 조직도·채팅 이름 옆 부서가 바로 바뀌고,
+// 그 사람 화면은 방 목록을 다시 받으면서 부서방도 새 부서로 옮겨진다 (rooms.routes syncDepartmentRoom)
+router.put('/users/:userId{[0-9]+}/department', async (c) => {
+  const userId = Number(c.req.param('userId'));
+  const b = (await c.req.json().catch(() => ({}))) ?? {};
+  if (b.department === undefined) return c.json({ message: '부서를 골라 주세요.' }, 400);
+  const department = b.department || null; // 빈 글자 = 부서 없음
+  const error = checkProfile({ department }, { partial: true });
+  if (error) return c.json({ message: error }, 400);
+  const [rows] = await pool.query("SELECT id FROM users WHERE id = ? AND role <> 'bot'", [userId]);
+  if (!rows[0]) return c.json({ message: '없는 사용자예요.' }, 404);
+  try {
+    const user = await updateProfile(userId, { department });
+    getIo().emit('user:updated', publicProfile(user));
+    return c.json({ user: publicProfile(user) });
+  } catch (err) {
+    if (isUnknownDepartment(err)) return c.json({ message: UNKNOWN_DEPARTMENT }, 400);
+    throw err;
+  }
 });
 
 export default router;
