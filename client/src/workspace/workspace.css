@@ -172,6 +172,7 @@
 .tt-tag.blue { background: #eef2ff; color: var(--primary); }
 .tt-pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef0f3; color: var(--muted); flex-shrink: 0; }
 .tt-pill.ok { background: #dcfce7; color: #15803d; }
+.tt-pill.no { background: #ffe4e6; color: #be123c; }
 .tt-empty { padding: 6px 4px; font-size: 14px; }
 .tt-ghost { border: none !important; background: none !important; color: var(--primary) !important; padding: 4px 6px !important; font-size: 13px !important; }
 .tt-note { font-size: 13px; margin-top: 14px; }
@@ -188,7 +189,14 @@
 .tt-todo-count { min-width: 22px; padding: 0 7px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
 .tt-todo-empty { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--surface-2); font-size: 14px; color: var(--muted); }
 .tt-todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.tt-todo-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 160px 110px 112px; align-items: center; min-height: 46px; box-sizing: border-box; border: 1px solid #e0e7ff; border-radius: 10px; background: var(--surface); font-size: 14px; }
+.tt-todo-group + .tt-todo-group { margin-top: 12px; }
+.tt-todo-group-title { display: flex; align-items: center; gap: 6px; margin: 0 4px 6px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.tt-todo-group-title span { font-weight: 500; }
+/* 묶음 "더 보기": 작은 알약 버튼을 마지막 줄 아래 테두리 가운데에 겹쳐 둔다 */
+.tt-page .tt-todo-group button.tt-todo-more { position: relative; z-index: 1; width: auto; margin: -8px auto 0; padding: 1px 10px; border: 1px solid #c7d2fe; border-radius: 999px; font-size: 10px; line-height: 14px; background: var(--surface); color: var(--primary); font-weight: 700; box-shadow: 0 1px 2px rgb(15 23 42 / 6%); }
+.tt-page .tt-todo-group button.tt-todo-more:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
+.tt-todo-group.has-more .tt-todo-list li:last-child .tt-todo-row { padding-bottom: 6px; } /* 겹친 버튼이 마지막 줄 글자를 가리지 않게 */
+.tt-todo-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 140px 130px; align-items: center; min-height: 46px; box-sizing: border-box; border: 1px solid #e0e7ff; border-radius: 10px; background: var(--surface); font-size: 14px; }
 a.tt-todo-link { color: var(--text); text-decoration: none; transition: background var(--motion) var(--ease), border-color var(--motion) var(--ease); }
 a.tt-todo-link:hover { background: var(--primary-soft); border-color: #c7d2fe; }
 a.tt-todo-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -196,7 +204,10 @@ a.tt-todo-link:focus-visible { outline: 2px solid var(--primary); outline-offset
 .tt-todo-cell + .tt-todo-cell { border-left: 1px dashed #c7d2fe; }
 .tt-todo-title { font-weight: 500; }
 .tt-todo-soon { color: #b45309; font-weight: 700; }
-.tt-todo-go { text-align: center; font-size: 13px; font-weight: 700; }
+.tt-todo-over { color: #be123c; font-weight: 700; } /* 공문 회신 기한 지남 */
+.tt-todo-name { overflow: hidden; text-overflow: ellipsis; }
+.tt-todo-name small { font-size: 12.5px; font-weight: 400; }
+.tt-todo-meta { display: none; }
 .tt-todo-more { display: block; width: 100%; margin-top: 6px; padding: 9px; border: 1px dashed #c7d2fe; border-radius: 10px; background: var(--surface); color: var(--primary); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .tt-todo-more:hover { background: var(--primary-soft); }
 .tt-todo-more:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -227,7 +238,19 @@ a.tt-todo-link:focus-visible { outline: 2px solid var(--primary); outline-offset
 .tt-stat.tone-rose strong { color: #e11d48; }
 .tt-stat.tone-amber strong { color: #d97706; }
 .tt-stat.tone-green strong { color: #16a34a; }
-a.tt-stat:hover { border-color: #c7d2fe; }
+/* 숫자 카드 마우스 올림 (2026-12-09 A-1안): 숫자 색 계열 바탕 · 테두리 · 라벨 + 살짝 떠오르기 + → */
+a.tt-stat { position: relative; padding-right: 36px; text-decoration: none; transition: background var(--motion) var(--ease), border-color var(--motion) var(--ease), box-shadow var(--motion) var(--ease), transform var(--motion) var(--ease); }
+a.tt-stat > span { transition: color var(--motion) var(--ease); }
+.tt-stat-go { position: absolute; right: 14px; top: 50%; transform: translate(-4px, -50%); font-style: normal; font-weight: 700; opacity: 0; transition: opacity var(--motion) var(--ease), transform var(--motion) var(--ease); }
+a.tt-stat:hover, a.tt-stat:focus-visible { transform: translateY(-1px); box-shadow: 0 4px 12px rgb(15 23 42 / 8%); background: var(--stat-bg); border-color: var(--stat-bd); }
+a.tt-stat:hover > span, a.tt-stat:focus-visible > span, a.tt-stat .tt-stat-go { color: var(--stat-fg); }
+a.tt-stat:hover .tt-stat-go, a.tt-stat:focus-visible .tt-stat-go { opacity: 1; transform: translate(0, -50%); }
+a.tt-stat:focus-visible { outline: 2px solid var(--stat-bd); outline-offset: 2px; }
+.tt-stat.tone-blue { --stat-bg: #e0e7ff; --stat-bd: #818cf8; --stat-fg: #3730a3; }
+.tt-stat.tone-rose { --stat-bg: #ffe4e6; --stat-bd: #fb7185; --stat-fg: #9f1239; }
+.tt-stat.tone-amber { --stat-bg: #fef3c7; --stat-bd: #fbbf24; --stat-fg: #92400e; }
+.tt-stat.tone-green { --stat-bg: #dcfce7; --stat-bd: #4ade80; --stat-fg: #166534; }
+@media (prefers-reduced-motion: reduce) { a.tt-stat, a.tt-stat:hover, a.tt-stat:focus-visible { transform: none; } }
 .tt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .tt-guide ul { margin: 0; padding-left: 4px; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.5; }
 
@@ -603,7 +626,9 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
   .tt-page { padding: 16px; }
   .tt-split, .tt-grid, .tt-home-grid { grid-template-columns: 1fr; }
   /* 지금 할 일: 좁으면 종류 | 할 일 | 바로가기만 */
-  .tt-todo-row { grid-template-columns: 76px minmax(0, 1fr) auto; }
+  .tt-todo-row { grid-template-columns: 86px minmax(0, 1fr); } /* "결재 대기" 배지가 들어가게 */
+  .tt-todo-title { display: flex; flex-direction: column; gap: 1px; padding-top: 6px; padding-bottom: 6px; }
+  .tt-todo-meta { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 400; }
   .tt-todo-cell { padding: 0 10px; }
   .tt-todo-row .tt-todo-cell:nth-child(3), .tt-todo-row .tt-todo-cell:nth-child(4) { display: none; }
   .tt-leave { grid-template-columns: repeat(3, auto); }

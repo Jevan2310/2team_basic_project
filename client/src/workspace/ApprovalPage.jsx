@@ -706,6 +706,9 @@ function Summary({ doc, remain, myTurn }) {
   );
 }
 
+// 결재선 칸 시각은 짧게: 2026-12-07 17:41 → 12/7 17:41 (전체 시각은 마우스를 올리면)
+const shortAt = (at) => String(at).replace(/^\d{4}-0?(\d{1,2})-0?(\d{1,2})/, '$1/$2');
+
 // 내 기안 · 완료 문서 아래 버튼 줄의 안내
 function ownerNote(doc, can, mine) {
   if (can.forceWithdraw) return `${doc.step}차 ${doc.line[doc.step]} 차례에서 진행 중 · 관리자는 강제 회수할 수 있어요`;
@@ -734,7 +737,7 @@ function StepDots({ doc }) {
             {c.step === 0 ? '기안' : `${c.step}차`} · {c.who}
             {c.title && ` ${c.title}`}
           </span>
-          <small className="ap-dotcell-result">{c.at ? `${c.result} · ${c.at}` : c.result === '-' ? '대기 전' : c.result}</small>
+          <small className="ap-dotcell-result" title={c.at || undefined}>{c.at ? `${c.result} · ${shortAt(c.at)}` : c.result === '-' ? '대기 전' : c.result}</small>
         </li>
       ))}
     </ol>
