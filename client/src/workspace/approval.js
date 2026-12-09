@@ -284,13 +284,13 @@ export function docFields(form, v) {
 
 // ── 결재함 ──
 export const BOXES = [
-  { key: 'todo', label: '결재할 문서', empty: '결재할 문서가 없어요' },
-  { key: 'mine', label: '내 기안', empty: '내가 올린 문서가 없어요' },
-  { key: 'draft', label: '임시 · 회수', empty: '임시 저장하거나 회수한 문서가 없어요' },
-  { key: 'progress', label: '진행 중', empty: '진행 중인 문서가 없어요' },
+  { key: 'todo', label: '결재할 문서' },
+  { key: 'mine', label: '내 기안' },
+  { key: 'draft', label: '임시 · 회수' },
+  { key: 'progress', label: '진행 중' },
   // 완료와 반려를 나눠서 본다 (2026-12-07 점검)
-  { key: 'done', label: '완료', empty: '완료된 문서가 없어요' },
-  { key: 'rejected', label: '반려', empty: '반려된 문서가 없어요' },
+  { key: 'done', label: '완료' },
+  { key: 'rejected', label: '반려' },
 ];
 // 문서가 어느 결재함에 있는지 (카드 · 홈에서 ?doc= 로 열 때 그 결재함으로)
 export function boxOf(doc, myId) {
