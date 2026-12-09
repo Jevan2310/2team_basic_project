@@ -5,7 +5,7 @@ import { SLASH_COMMANDS, emptyValues, checkValues, googleEventFrom } from './car
 import { useAuth } from '../auth/useAuth.js';
 import { useGoogleStatus, addGoogleEvent, googleTemplateUrl } from '../google/googleCalendar.js';
 
-// 업무 카드 만들기 창 (초안): 휴가 신청 · 주간보고 (회의실 예약은 meetings/BookingDialog, 공지는 notices/NoticeEditor)
+// 업무 카드 만들기 창: 휴가 신청 (회의실 예약은 meetings/BookingDialog, 주간보고는 reports/ReportDialog, 공지는 notices/NoticeEditor)
 // 채팅방 안("/" 명령)에서 열면 그 방으로 카드를 보내고,
 // 업무 메뉴에서 열면 rooms 를 받아 "어느 방에 알릴지" 고를 수 있다 (안 골라도 됨)
 // onSubmit(values, roomId) → { ok, message }
@@ -92,39 +92,6 @@ export default function CardComposer({ kind, initial, rooms, onSubmit, onClose }
                 남은 연차 {demo.state.leave.total - demo.state.leave.used}일 <span className="tt-proto">시연</span> · 내 팀장에게 휴가신청서로 바로 상신돼요 (결재선을 바꾸려면 결재 화면에서 기안)
               </p>
             )}
-          </>
-        )}
-
-        {kind === 'report' && (
-          <>
-            <label>
-              이번 주 한 일
-              <textarea value={v.done} onChange={set('done')} rows={3} maxLength={200} autoFocus />
-            </label>
-            <label>
-              다음 주 할 일
-              <textarea value={v.next} onChange={set('next')} rows={3} maxLength={200} />
-            </label>
-            <label>
-              이슈·도움 필요 <small>(선택)</small>
-              <input value={v.issue} onChange={set('issue')} maxLength={120} />
-            </label>
-          </>
-        )}
-
-        {kind === 'notice' && (
-          <>
-            <label>
-              제목
-              <input value={v.title} onChange={set('title')} maxLength={50} autoFocus />
-            </label>
-            <label>
-              내용
-              <textarea value={v.body} onChange={set('body')} rows={4} maxLength={300} />
-            </label>
-            <label className="composer-check">
-              <input type="checkbox" checked={v.must} onChange={set('must')} /> 필독 (읽음 확인)
-            </label>
           </>
         )}
 

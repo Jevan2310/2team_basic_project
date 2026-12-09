@@ -6,6 +6,8 @@ import { useApprovalDoc } from '../../workspace/approvalApi.js';
 const NOTICE_FIELD = '공지번호';
 // 회의실 예약 카드: "예약번호"로 회의실 화면의 그 예약에 (취소됐으면 회의실 화면이 안내)
 const BOOKING_FIELD = '예약번호';
+// 주간보고 카드: "보고번호"로 주간보고 화면의 그 보고에 (못 보는 보고면 화면이 안내)
+const REPORT_FIELD = '보고번호';
 
 // 업무 카드 (초안): 휴가 신청·회의실 예약·주간보고·공지·결재를 채팅에 남긴 카드.
 // 내용은 메시지 metadata 에 { kind, title, fields: [[이름, 값]], note } 로 들어 있다.
@@ -29,7 +31,8 @@ export default function WorkCard({ card }) {
   const hasStatusField = fields.some(([k]) => k === '상태');
   const noticeId = card.kind === 'notice' ? fields.find(([k]) => k === NOTICE_FIELD)?.[1] : null;
   const bookingId = card.kind === 'meeting' ? fields.find(([k]) => k === BOOKING_FIELD)?.[1] : null;
-  const shown = fields.filter(([k]) => !(noticeId && k === NOTICE_FIELD) && !(bookingId && k === BOOKING_FIELD));
+  const reportId = card.kind === 'report' ? fields.find(([k]) => k === REPORT_FIELD)?.[1] : null;
+  const shown = fields.filter(([k]) => !(noticeId && k === NOTICE_FIELD) && !(bookingId && k === BOOKING_FIELD) && !(reportId && k === REPORT_FIELD));
   return (
     <span className={`work-card tone-${style.tone}`}>
       <span className="work-card-head">
@@ -58,6 +61,11 @@ export default function WorkCard({ card }) {
       {noticeId && (
         <Link className="work-card-link" to={`/w/notice?id=${encodeURIComponent(noticeId)}`}>
           공지 열기 →
+        </Link>
+      )}
+      {reportId && (
+        <Link className="work-card-link" to={`/w/report?id=${encodeURIComponent(reportId)}`}>
+          보고 보기 →
         </Link>
       )}
       {bookingId && (

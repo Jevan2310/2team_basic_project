@@ -19,15 +19,11 @@ import CalendarGuide from '../calendar/CalendarGuide.jsx';
 import MonthPicker from '../calendar/MonthPicker.jsx';
 import RangePicker from '../calendar/RangePicker.jsx';
 import { useRangeEvents, rangeText } from '../calendar/useRangeEvents.js';
-import { emitAck } from '../lib/socket.js';
-import CardComposer from './CardComposer.jsx';
-import { buildCard } from './cards.js';
-import { prepareCard } from './approvalApi.js';
 import { useDemo, todayKey, dateLabel, shiftDay, EVENT_KINDS } from './demoData.js';
 import { useMyMeetings } from '../meetings/meetingStore.js';
 
-// 업무 메뉴 화면 (초안, 시연): 공지 · 회의실 · 캘린더 · 주간보고 · 요청
-// 데이터는 예시(demoData), "채팅방에 알리기"를 고르면 그 방에 진짜 카드 메시지가 간다.
+// 업무 메뉴 화면: 캘린더(실제) · 요청(공문, 아직 시연 데이터)
+// 공지 → notices/, 회의실 → meetings/, 주간보고 → reports/, 결재 → ApprovalPage (모두 실제 저장)
 // rooms: 내가 참여한 채널 (카드를 보낼 수 있는 곳), toast: 아래쪽 짧은 안내
 
 const md = (key) => {
@@ -49,34 +45,6 @@ export function PageHead({ icon, title, sub, children, proto = true }) {
       <div className="tt-head-actions">{children}</div>
     </header>
   );
-}
-
-// 카드 만들기 창 + 저장 (시연 데이터) + 고른 방에 카드 보내기
-function useComposer(rooms, toast) {
-  const { user, token } = useAuth();
-  const demo = useDemo();
-  const [composer, setComposer] = useState(null); // { kind, initial }
-  const element = composer && (
-    <CardComposer
-      kind={composer.kind}
-      initial={composer.initial}
-      rooms={rooms}
-      onClose={() => setComposer(null)}
-      onSubmit={async (input, roomId) => {
-        const prepared = await prepareCard(token, user, composer.kind, input); // 휴가: 먼저 결재 상신 → 카드에 문서번호
-        if (!prepared.ok) return prepared;
-        const values = prepared.values;
-        if (roomId) {
-          const result = await emitAck('message:send-card', { roomId, card: buildCard(composer.kind, values, user) });
-          if (!result.ok) return result;
-        }
-        demo.apply(composer.kind, values, user);
-        toast(roomId ? `저장하고 # ${rooms.find((r) => r.id === roomId)?.name} 에 카드를 보냈어요` : '저장했어요 (시연)');
-        return { ok: true };
-      }}
-    />
-  );
-  return [element, (kind, initial) => setComposer({ kind, initial })];
 }
 
 // ── 공지 → notices/NoticePage.jsx (실제 저장) ──
@@ -560,53 +528,7 @@ function EventChip({ e, className, onOpen }) {
   );
 }
 
-// ── 주간보고 ──
-export function ReportPage({ rooms, toast }) {
-  const { state } = useDemo();
-  const [composer, openComposer] = useComposer(rooms, toast);
-  const done = state.reports.filter((r) => r.submitted).length;
-  const me = state.reports.find((r) => r.who === '나');
-  const [openWho, setOpenWho] = useState(null);
-
-  return (
-    <div className="tt-page">
-      <PageHead title="주간보고" sub="쓰고 나서 부서방·단체 채팅에 카드로 공유해요. (채팅에서 /주간보고 도 같아요)">
-        <button type="button" className="primary" onClick={() => openComposer('report')}>{me?.submitted ? '다시 쓰기' : '＋ 이번 주 보고 쓰기'}</button>
-      </PageHead>
-      <section className="tt-card">
-        <h2>
-          팀원 제출 현황 {done}/{state.reports.length}명
-          <button type="button" className="tt-ghost tt-right" onClick={() => toast('안 낸 사람에게 알림 (다음 단계 기능)')}>안 낸 사람에게 알림</button>
-        </h2>
-        <div className="tt-bar">
-          <span style={{ width: `${(done / state.reports.length) * 100}%` }} />
-        </div>
-        <ul className="tt-list tt-reports">
-          {state.reports.map((r) => (
-            <li key={r.who}>
-              <button type="button" onClick={() => setOpenWho(openWho === r.who ? null : r.who)} disabled={!r.submitted} aria-expanded={openWho === r.who}>
-                <span>
-                  <strong>{r.who}</strong> {r.team && <small className="muted">{r.team}</small>}
-                </span>
-                <span className={r.submitted ? 'tt-pill ok' : 'tt-pill'}>{r.submitted ? '제출' : '미제출'}</span>
-              </button>
-              {openWho === r.who && (
-                <dl className="tt-fields">
-                  <dt>이번 주</dt>
-                  <dd>{r.done}</dd>
-                  <dt>다음 주</dt>
-                  <dd>{r.next}</dd>
-                </dl>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
-      <p className="muted tt-note">나중에: 보고서를 드라이브 "주간보고" 폴더에 모으고, 봇이 팀 보고를 요약하게 할 수 있어요.</p>
-      {composer}
-    </div>
-  );
-}
+// 주간보고 → reports/ReportPage.jsx (실제 저장)
 
 // ── 요청 (공문 수신·발신) ──
 export function RequestPage({ rooms, toast }) {

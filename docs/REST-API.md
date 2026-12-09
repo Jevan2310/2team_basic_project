@@ -284,6 +284,32 @@
 - 채팅 카드: `kind: 'meeting'`, fields 의 `예약번호` 로 회의실 화면(`/w/meeting?id=`)에 링크
 - 봇 도구 (`bot/tools/meetings.js`, 보기만): `find_free_rooms`(시간을 주면 빈 회의실, 안 주면 회의실마다 빈 시간), `list_my_meetings`
 
+## 주간보고 API (`/api/reports`, 모두 로그인 필요) — 시연 데이터 → 실제 저장 (DB `0009_reports.sql` — 보고 · 다시 알리기 기록)
+
+받은 뒤 `cd worker && npm run db:migrate` 한 번. 주(`week`)는 그 주 **월요일** `YYYY-MM-DD` (다른 날을 보내면 그 주 월요일로, 비우면 이번 주).
+
+| 메서드 | 주소 | 보내는 값 | 받는 값 | 오류 |
+|---|---|---|---|---|
+| GET | `/api/reports?week=&department=` | — | `{ week, thisWeek, deadline, closed, mine, lastNext, team, departments }` 그 주 내 보고 + 부서 현황 (`department` 는 관리자만, `departments` 도 관리자만) | 400 날짜 |
+| GET | `/api/reports/activity?week=` | — | `{ week, meetings, events, approvals, notices, lastNext }` 그 주(지금까지) 내 끝난 회의 · 일정 · 결재 처리 · 쓴 공지 + 지난주 "다음 주 할 일" | 400 |
+| POST | `/api/reports/draft?week=` | `{ done, next }` 지금 적어 둔 글 | `{ done, next }` 봇이 쓴 초안 (저장 안 함) | 400 기록 없음 / 429 10분에 5번 · 하루 AI 한도 / 503 AI 꺼짐 |
+| PUT | `/api/reports/week/:week` | `{ done, next, issue, submit }` | `{ report }` 임시 저장 · 제출. 제출한 보고를 고치면 제출 그대로, 내용이 바뀌면 확인이 풀림 (의견은 남음) | 400 빈 내용 · 제출에 한 일/다음 주 없음 · 다음 주 · 12주 넘게 지난 주 / 403 봇 |
+| GET | `/api/reports/user/:id` | — | `{ reports }` 그 사람 최근 보고 12개 (볼 수 있는 것만) | — |
+| POST | `/api/reports/remind` | `{ week, department }` | `{ sent }` 그 부서에서 아직 안 낸 사람에게 알림 | 403 그 부서 팀장·관리자 아님 / 429 10분 안 |
+| GET | `/api/reports/:id` | — | `{ report }` | 404 없거나 못 봄 |
+| POST | `/api/reports/:id/unsubmit` | — | `{ report }` 제출 취소 → 임시 저장 | 400 확인된 보고 · 제출 안 함 / 403 |
+| POST | `/api/reports/:id/check` | `{ feedback }` (300자) | `{ report }` 확인 + 의견 (다시 하면 의견 고치기) | 403 같은 부서 팀장·관리자 아님 · 내 보고 |
+
+- `report` = `{ id, week, department, done, next, issue, status: 'draft'|'submitted', submittedAt, late, author: { id, nickname, department, position }, checked: { by, at } | null, feedback, mine, canEdit, canCheck, updatedAt }`
+- `team` = `{ department, members: [{ id, nickname, position, me, status: 'none'|'draft'|'submitted', reportId, submittedAt, late, checked }], submitted, total, canCheck, canRemind, remindedAt, toCheck }` (남의 임시 저장은 `none` 으로)
+- **보이는 범위**: 임시 저장은 나만. 제출한 보고는 같은 부서(쓸 때의 부서) 사람과 관리자
+- **마감**: 그 주 금요일 18:00. 그 뒤 제출은 `late`. 쓰기·고치기는 이번 주부터 12주 전까지
+- **팀장**: `users.position = '팀장'` (0007 결재와 같은 칸) — 같은 부서 보고 확인 · 다시 알리기. 관리자는 모든 부서
+- 한도: 한 일 · 다음 주 할 일 1500자, 이슈 600자, 의견 300자
+- 바뀌면 그 부서 사람 + 관리자에게 소켓 `report:changed`, 확인하면 쓴 사람에게 `report:checked`, 다시 알리기는 `report:remind` ([소켓 이벤트](소켓-이벤트.md))
+- 채팅 카드: `kind: 'report'`, fields 의 `보고번호` 로 주간보고 화면(`/w/report?id=`)에 링크
+- 봇 도구 (`bot/tools/reports.js`, 보기만): `weekly_report_status`(내 보고 · 부서 현황), `read_weekly_report`
+
 ## 구글 문서 파일 (`/api/drive`, 로그인 필요)
 드라이브 "새 파일"에서 구글 문서·시트·슬라이드를 만들고 편집기 탭에 구글 편집 화면을 띄워요. 구글 계정 연결(위 ②)이 필요하고, 서버에 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET` 이 없으면 503.
 

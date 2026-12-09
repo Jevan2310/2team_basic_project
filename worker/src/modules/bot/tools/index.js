@@ -6,5 +6,6 @@ import './chat.js';
 import './people.js';
 import './notices.js';
 import './meetings.js';
+import './reports.js';
 
 export { getTool, allTools, specsOf, checkArgs } from './registry.js';

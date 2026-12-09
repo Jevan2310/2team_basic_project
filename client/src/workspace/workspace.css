@@ -202,6 +202,7 @@ a.tt-todo-link:focus-visible { outline: 2px solid var(--primary); outline-offset
 .tt-todo-more:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .tt-todo-kind { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
 .tt-todo-kind.approval { background: var(--primary-soft); color: var(--primary); }
+.tt-todo-kind.report { background: #f3e8ff; color: #7e22ce; }
 .tt-todo-kind.notice { background: #fef3c7; color: #b45309; }
 .tt-todo-kind.notice.must { background: #ffe4e6; color: #be123c; }.tt-todo-kind.event { background: #dcfce7; color: #15803d; }
 /* 숫자 줄: 높이 48px (색은 팀원과 상의 후 — 그전까지 지금 색) */

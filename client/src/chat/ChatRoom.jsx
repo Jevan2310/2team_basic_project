@@ -17,6 +17,7 @@ import { DRAG_FILE, DRAG_FOLDER, dragKindOf } from '../lib/drag.js';
 import CardComposer from '../workspace/CardComposer.jsx';
 import NoticeEditor from '../notices/NoticeEditor.jsx';
 import BookingDialog from '../meetings/BookingDialog.jsx';
+import ReportDialog from '../reports/ReportDialog.jsx';
 import { SLASH_COMMANDS, buildCard } from '../workspace/cards.js';
 import { useDemo } from '../workspace/demoData.js';
 import { prepareCard } from '../workspace/approvalApi.js';
@@ -415,10 +416,11 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         }
         allowFiles={botActive}
       />
-      {/* /공지 · /회의실 은 실제로 저장하고 이 방에 카드 (휴가는 결재 상신, 주간보고는 아직 시연) */}
+      {/* /공지 · /회의실 · /주간보고 는 실제로 저장하고 이 방에 카드, /휴가 는 결재 상신 + 카드 */}
       {composer === 'notice' && room && <NoticeEditor rooms={[{ id, name: roomTitle(room) }]} defaultRoomId={id} onClose={() => setComposer(null)} />}
       {composer === 'meeting' && <BookingDialog chatRoomId={id} onClose={() => setComposer(null)} />}
-      {composer && composer !== 'notice' && composer !== 'meeting' && <CardComposer kind={composer} onSubmit={submitCard} onClose={() => setComposer(null)} />}
+      {composer === 'report' && <ReportDialog chatRoomId={id} onClose={() => setComposer(null)} />}
+      {composer === 'vacation' && <CardComposer kind={composer} onSubmit={submitCard} onClose={() => setComposer(null)} />}
       {sharing && <ShareFileDialog initialMode={sharing.mode} initialFiles={sharing.files} onShare={shareFile} onClose={() => setSharing(null)} />}
       {readers && <ReadersDialog readers={readers} onClose={() => setReadersOf(null)} />}
       {inviting && (

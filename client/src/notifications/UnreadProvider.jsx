@@ -102,6 +102,22 @@ export function UnreadProvider({ children }) {
     const onMeetingUpdate = onMeeting('update');
     const onMeetingCancel = onMeeting('cancel');
     const onMeetingLeave = onMeeting('leave');
+    // 주간보고 (실제): 팀장이 내 보고를 확인함 · 팀장이 "안 낸 사람에게 알리기" → 누르면 주간보고 화면
+    const onReport = (kind) => ({ id, week, feedback, deadline, by }) => {
+      if (by?.id === myId) return;
+      const toast = {
+        id: `report-${kind}-${id ?? week}-${Date.now()}`,
+        kind: 'report',
+        roomName: kind === 'checked' ? '📝 주간보고를 확인했어요' : '📝 주간보고를 아직 안 냈어요',
+        author: by?.nickname ?? '누군가',
+        content: kind === 'checked' ? feedback || '의견 없이 확인했어요' : `마감 ${Number(deadline.slice(5, 7))}/${Number(deadline.slice(8, 10))}(금) ${deadline.slice(11)}`,
+        link: kind === 'checked' ? `/w/report?week=${week}` : '/w/report',
+      };
+      setToasts((prev) => [...prev.slice(-2), toast]);
+      setTimeout(() => dismiss(toast.id), kind === 'remind' ? TOAST_MS * 2 : TOAST_MS);
+    };
+    const onReportChecked = onReport('checked');
+    const onReportRemind = onReport('remind');
     const onNoticeNew = onNotice('new');
     const onNoticeRemind = onNotice('remind');
     // 내가(다른 탭 포함) 그 방을 읽음 → 0
@@ -129,6 +145,8 @@ export function UnreadProvider({ children }) {
     socket.on('meeting:update', onMeetingUpdate);
     socket.on('meeting:cancel', onMeetingCancel);
     socket.on('meeting:leave', onMeetingLeave);
+    socket.on('report:checked', onReportChecked);
+    socket.on('report:remind', onReportRemind);
     return () => {
       socket.off('notify:message', onNotify);
       socket.off('room:read', onRead);
@@ -141,6 +159,8 @@ export function UnreadProvider({ children }) {
       socket.off('meeting:update', onMeetingUpdate);
       socket.off('meeting:cancel', onMeetingCancel);
       socket.off('meeting:leave', onMeetingLeave);
+      socket.off('report:checked', onReportChecked);
+      socket.off('report:remind', onReportRemind);
     };
   }, [dismiss, myId]);
 
