@@ -118,8 +118,8 @@ async function checkRefs(user, v, keepFiles = []) {
 const fileRows = (docId, ids) => ids.map((fid, i) => ['INSERT INTO official_doc_files (doc_id, file_id, sort_order) VALUES (?, ?, ?)', [docId, fid, i]]);
 
 // ── 읽기 ──
-// mine: 'assigned' 내 담당(나 또는 내 부서) · 'created' 내가 등록 / status: 상태 하나 · 'open'(처리 안 끝남) · 'done'(끝남)
-export async function listDocs(user, { dir, status, q, mine, offset = 0, limit = 50 } = {}) {
+// 걸러내기 조건 → [where, args]
+function whereOf(user, { dir, status, q, mine }) {
   const conds = ['1 = 1'];
   const args = [];
   if (dir === 'in' || dir === 'out') {
@@ -145,20 +145,26 @@ export async function listDocs(user, { dir, status, q, mine, offset = 0, limit =
     conds.push(`(d.title LIKE ? ESCAPE '\\' OR d.org LIKE ? ESCAPE '\\' OR d.doc_no LIKE ? ESCAPE '\\' OR d.org_ref LIKE ? ESCAPE '\\' OR d.body LIKE ? ESCAPE '\\')`);
     args.push(like, like, like, like, like);
   }
-  const where = conds.join(' AND ');
+  return [conds.join(' AND '), args];
+}
+const countWhere = async ([where, args]) => (await pool.query(`SELECT COUNT(*) AS n FROM official_docs d WHERE ${where}`, args))[0][0].n;
+
+// mine: 'assigned' 내 담당(나 또는 내 부서) · 'created' 내가 등록 / status: 상태 하나 · 'open'(처리 안 끝남) · 'done'(끝남)
+// → { docs, total, counts(종류·상태별 전체), myOpen(처리 중인 내 담당 — 홈 · 봇),
+//     mineCount(지금 고른 다른 조건 안에서 내 담당 수), openCount(지금 고른 다른 조건 안에서 처리 중 수) — 버튼 옆 숫자가 누르면 보이는 수와 같게 }
+export async function listDocs(user, { dir, status, q, mine, offset = 0, limit = 50 } = {}) {
+  const [where, args] = whereOf(user, { dir, status, q, mine });
   const size = Math.min(Math.max(Number(limit) || 50, 1), 100);
   const from = Math.max(Number(offset) || 0, 0);
   const [rows] = await pool.query(`${SELECT} WHERE ${where} ORDER BY d.doc_date DESC, d.id DESC LIMIT ? OFFSET ?`, [...args, size, from]);
-  const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM official_docs d WHERE ${where}`, args);
+  const total = await countWhere([where, args]);
+  const mineCount = await countWhere(whereOf(user, { dir, status, q, mine: 'assigned' }));
+  const openCount = await countWhere(whereOf(user, { dir, status: 'open', q, mine }));
   const [counts] = await pool.query('SELECT dir, status, COUNT(*) AS n FROM official_docs GROUP BY dir, status');
-  const [[{ myOpen }]] = await pool.query(
-    `SELECT COUNT(*) AS myOpen FROM official_docs WHERE status NOT IN ('처리완료', '발송완료')
-      AND (assignee_id = ? OR (assignee_id IS NULL AND department IS NOT NULL AND department = ?))`,
-    [user.id, user.department ?? ''],
-  );
+  const myOpen = await countWhere(whereOf(user, { status: 'open', mine: 'assigned' }));
   const byDir = { in: {}, out: {} };
   for (const c of counts) byDir[c.dir][c.status] = c.n;
-  return { docs: rows.map((d) => shape(user, d)), total, counts: byDir, myOpen };
+  return { docs: rows.map((d) => shape(user, d)), total, counts: byDir, myOpen, mineCount, openCount };
 }
 
 export async function getDoc(user, id) {

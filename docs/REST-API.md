@@ -318,7 +318,7 @@
 
 | 메서드 | 주소 | 보내는 값 | 받는 값 | 오류 |
 |---|---|---|---|---|
-| GET | `/api/documents?dir=&status=&q=&mine=&offset=&limit=` | — | `{ docs, total, counts: { in: {상태: 수}, out: {…} }, myOpen }` `dir` in·out, `status` 상태 하나 · `open`(처리 안 끝남) · `done`(끝남), `mine` assigned(나 · 내 부서 담당) · created, `q` 제목 · 기관 · 문서번호 · 상대 번호 · 본문 | — |
+| GET | `/api/documents?dir=&status=&q=&mine=&offset=&limit=` | — | `{ docs, total, counts: { in: {상태: 수}, out: {…} }, myOpen, mineCount, openCount }` (`mineCount` · `openCount`: 지금 고른 다른 조건 안에서 내 담당 · 처리 중 수 — 화면 버튼 옆 숫자) `dir` in·out, `status` 상태 하나 · `open`(처리 안 끝남) · `done`(끝남), `mine` assigned(나 · 내 부서 담당) · created, `q` 제목 · 기관 · 문서번호 · 상대 번호 · 본문 | — |
 | GET | `/api/documents/due?from=&to=` | — | `{ docs }` 캘린더: 그 기간에 회신 기한인 내 공문 (담당 · 내 부서 담당 · 내가 등록, 처리 안 끝난 것, 62일까지) | 400 |
 | POST | `/api/documents/parse` | `{ text }` 첨부에서 뽑은 글 (브라우저가 `extractText`) | `{ fields: { title, org, orgRef, docDate, dueDate, summary }, ai, note? }` 공문 서식 규칙으로 + AI 가 켜져 있으면 다듬기 (저장 안 함, AI 는 10분에 10번) | 400 글이 거의 없음 |
 | GET | `/api/documents/:id` | — | `{ doc }` (+ `notes`, `replies`, `original`) | 404 |

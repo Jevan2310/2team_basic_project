@@ -63,8 +63,9 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
     else next.delete('id');
     setParams(next, { replace: !id });
   };
-  const counts = data?.counts ?? { in: {}, out: {} };
-  const openCount = (counts.in['접수'] ?? 0) + (counts.in['검토중'] ?? 0) + (counts.out['작성중'] ?? 0);
+  // 버튼 옆 숫자: 지금 고른 다른 조건 안에서 (누르면 보이는 수와 같게)
+  const openCount = data?.openCount ?? 0;
+  const mineCount = data?.mineCount ?? 0;
 
   return (
     <div className={`tt-page dc-page ${selId ? 'has-sel' : ''}`}>
@@ -105,7 +106,7 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
         </div>
         <button type="button" className={`dc-mine ${mine ? 'on' : ''}`} onClick={() => refilter(setMine)(!mine)} aria-pressed={mine}>
           내 담당
-          {data?.myOpen > 0 && <small>{data.myOpen}</small>}
+          {mineCount > 0 && <small>{mineCount}</small>}
         </button>
       </div>
 
