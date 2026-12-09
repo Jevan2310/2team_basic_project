@@ -334,12 +334,12 @@ export default function ApprovalPage({ rooms, toast }) {
           {list.length > 0 && (
             <div className="ap-thead" aria-hidden="true">
               <span>구분</span>
-              <span>문서번호</span>
+              <span className="ap-th-no">문서번호</span>
               <span>제목</span>
               <span>기안자</span>
               <span>결재</span>
               <span>상태</span>
-              <span className="end">기안일</span>
+              <span className="end ap-th-date">기안일</span>
             </div>
           )}
           <ul className={list.length === 0 ? 'empty' : ''}>
