@@ -42,7 +42,13 @@ router.get('/:userId{[0-9]+}', async (c) => {
 // PATCH /api/users/me  { nickname?, department?, workEmail?, googleEmail?, officePhone?, mobilePhone? } → { user }
 // 연락처는 본인 user 에만 (사람 목록·user:updated 에는 없음). 회사 메일·사내 전화번호는 비울 수 없음, 구글 메일·핸드폰은 빈 글자면 지움
 router.patch('/me', async (c) => {
-  const b = await c.req.json().catch(() => ({}));
+  const b = (await c.req.json().catch(() => ({}))) ?? {};
+  // 부서는 관리자가 조직도에서만 바꾼다 (2026-12-09, PUT /api/admin/users/:id/department).
+  // 예전 화면이 지금 부서를 그대로 같이 보내는 건 괜찮게 (그 칸만 빼고 저장), 다른 부서로 바꾸려 하면 막음
+  if (b.department !== undefined) {
+    if ((b.department || null) !== (c.get('user').department ?? null)) return c.json({ message: '부서는 관리자가 조직도에서 변경해요.' }, 403);
+    delete b.department;
+  }
   const error = checkProfile(b ?? {}, { partial: true });
   if (error) return c.json({ message: error }, 400);
   // 회사 메일·구글 메일은 사람마다 달라야 함 (0011). 바꾸려는 칸만 검사, 내 것끼리는 같아도 됨

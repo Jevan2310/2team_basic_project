@@ -62,7 +62,14 @@ export default function AdminAccountsPage() {
             <li key={r.id}>
               <Person p={r} />
               <span className="admin-when">{r.createdAt?.slice(5, 16).replace('-', '/')} 요청</span>
-              <button type="button" className="admin-btn primary" onClick={() => setTarget({ ...r, id: r.userId /* r.id 는 요청 번호라 사람 번호로 */ })}>
+              {/* 내 요청이면 발급 못 함 (서버도 400) — 내 비밀번호는 내 프로필에서 (2026-12-09) */}
+              <button
+                type="button"
+                className="admin-btn primary"
+                onClick={() => setTarget({ ...r, id: r.userId /* r.id 는 요청 번호라 사람 번호로 */ })}
+                disabled={r.userId === user.id}
+                title={r.userId === user.id ? '내 비밀번호는 내 프로필에서 변경해요' : undefined}
+              >
                 임시 비밀번호 만들기
               </button>
             </li>

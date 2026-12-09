@@ -20,6 +20,12 @@ export default function LoginPage() {
   const onSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    // 빈 칸이면 브라우저 기본 말풍선 대신 우리 안내로 (회원가입과 같게, form noValidate) — 2026-12-09 점검
+    if (!form.username.trim() || !form.password) {
+      setError(!form.username.trim() ? '아이디를 넣어 주세요.' : '비밀번호를 넣어 주세요.');
+      e.currentTarget.querySelector(!form.username.trim() ? '#login-username' : '#login-password')?.focus();
+      return;
+    }
     setSubmitting(true);
     try {
       // 임시 비밀번호로 들어온 사람은 RequireAuth 가 비밀번호 바꾸기 화면(/password)으로 보낸다
@@ -38,7 +44,7 @@ export default function LoginPage() {
       <h1 className="auth-brand" aria-label="TAVO 로그인">
         <Logo size={44} className="auth-logo" />
       </h1>
-      <form className="auth-form" onSubmit={onSubmit}>
+      <form className="auth-form" onSubmit={onSubmit} noValidate>
         {/* "아이디"·"비밀번호"는 칸 안에 있다가 누르거나 글자를 넣으면 테두리 위로 올라감 (FloatField, 2026-12-09).
             처음 화면에서 "아이디"가 칸 안에 보이도록 자동 커서(autoFocus)는 뺐다 — 있으면 들어오자마자 이름표가 올라가 버림 */}
         <FloatField id="login-username" label="아이디" filled={Boolean(form.username)}>

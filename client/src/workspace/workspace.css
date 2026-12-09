@@ -822,3 +822,12 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
 .tt-cal-pagehead { justify-content: flex-start; align-items: center; gap: 6px; }
 .tt-cal-pagehead h1 { margin: 0; }
 .tt-cal-titleacts { margin-left: 0; }
+
+/* 조직도: 관리자에게만 보이는 "부서 변경" 버튼 (사람 줄 오른쪽) + 부서 고르기 창 (2026-12-09) */
+.tt-org-dept li { display: flex; align-items: center; gap: 4px; }
+.tt-org-dept li > .tt-org-person { flex: 1; min-width: 0; }
+.tt-page .tt-org-dept button.tt-org-move { flex-shrink: 0; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
+.tt-page .tt-org-dept button.tt-org-move:hover { border-color: var(--primary); color: var(--primary); }
+.tt-org-move-field { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 12px; font-size: 14px; font-weight: 600; }
+.tt-org-move-field select { height: 40px; padding: 0 10px; border: 1px solid var(--border-strong, var(--border)); border-radius: 8px; font: inherit; font-weight: 400; }
+.tt-org-move-field select:focus { outline: 2px solid var(--primary); outline-offset: -1px; }

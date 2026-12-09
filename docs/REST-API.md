@@ -11,10 +11,10 @@
 | POST | `/api/auth/login` | — | `{ username, password }` | `{ token, user }` | 401 아이디·비밀번호 틀림 |
 | GET | `/api/auth/me` | ✅ | — | `{ user }` | 401 토큰 없음·만료 (화면은 401 일 때만 로그아웃, 500·네트워크 오류면 3초 뒤 다시 시도) |
 | POST | `/api/auth/find-id` | — | `{ nickname, workEmail }` | `{ username: "te**1" }` 아이디 일부를 가려서 (앞 2글자 + 끝 1글자) | 400 빈 칸, 404 맞는 계정 없음, 429 같은 곳에서 15분에 10번 넘게 (비밀번호 찾기와 같이 셈) |
-| POST | `/api/auth/password-reset` | — | `{ username, workEmail }` | `{ ok: true }` 관리자에게 요청 남김 (한 사람당 처리 안 한 요청 하나) + 관리자에게 소켓 `admin:resets` | 400 빈 칸, 404 맞는 계정 없음, 429 |
+| POST | `/api/auth/password-reset` | — | `{ username, workEmail }` | `{ ok: true }` 관리자에게 요청 남김 (한 사람당 처리 안 한 요청 하나) + 관리자에게 소켓 `admin:resets`. 그 사람이 발급 전에 원래 비밀번호로 **로그인에 성공하면 요청은 자동 취소** (`resolved_by` = 본인 번호) | 400 빈 칸, 404 맞는 계정 없음, 429 |
 | GET | `/api/users` | ✅ | — | `{ users: [{ id, nickname, department, role, avatarUrl }] }` (권한 줄 사람 고르기용, 공개 정보만) | — |
 | GET | `/api/users/:userId` | ✅ | — | `{ user: { id, nickname, department, role, avatarUrl, officePhone, workEmail } }` 프로필 카드용. 공개 정보 + **사내 전화번호(내선)·회사 메일** (로그인 아이디는 안 보냄) (구글 메일·핸드폰은 안 보냄). 없으면 `null` | 404 없는 사용자·봇 |
-| PATCH | `/api/users/me` | ✅ | `{ nickname?, department?, workEmail?, googleEmail?, officePhone?, mobilePhone? }` 보낸 칸만 바뀜 (`department: null` = 부서 없음). 회사 메일·사내 전화번호는 비울 수 없고, 구글 메일·핸드폰은 빈 글자 = 지움. 연락처는 본인 `user` 에만 (사람 목록·`user:updated` 에는 없음). 구글 메일은 구글 문서 공유에 쓰여서 공유 창에서 문서 만든 사람에게 보임 | `{ user }` + 소켓 `user:updated` | 400 입력 규칙·바꿀 내용 없음, 409 남이 쓰는 회사 메일·구글 메일 |
+| PATCH | `/api/users/me` | ✅ | `{ nickname?, workEmail?, googleEmail?, officePhone?, mobilePhone? }` 보낸 칸만 바뀜. **부서는 본인이 못 바꿈** (2026-12-09 — 관리자가 `PUT /api/admin/users/:userId/department`). `department` 를 지금 부서와 같게 보내면 무시, 다르면 403. 회사 메일·사내 전화번호는 비울 수 없고, 구글 메일·핸드폰은 빈 글자 = 지움. 연락처는 본인 `user` 에만 (사람 목록·`user:updated` 에는 없음). 구글 메일은 구글 문서 공유에 쓰여서 공유 창에서 문서 만든 사람에게 보임 | `{ user }` + 소켓 `user:updated` | 400 입력 규칙·바꿀 내용 없음, 403 부서 바꾸기, 409 남이 쓰는 회사 메일·구글 메일 |
 | POST | `/api/users/me/password/verify` | ✅ | `{ currentPassword }` | `{ ok: true }` — 비밀번호 바꾸기 1단계: 맞아야 화면이 새 비밀번호 칸을 연다 | 400 지금 비밀번호 틀림, 429 한 사람당 15분에 5번 넘게 틀림 (아래 PUT 과 같이 셈, 맞히면 초기화) |
 | PUT | `/api/users/me/password` | ✅ | `{ currentPassword, newPassword }` (2단계에서도 지금 비밀번호를 다시 확인) | `{ user }` (`mustChangePassword: false`) | 400 지금 비밀번호 틀림 · 6자 미만 · 지금과 같음, 429 |
 | PUT | `/api/users/me/avatar` | ✅ | 본문 = 이미지 파일 그대로, `Content-Type: image/jpeg \| image/png \| image/webp` (2MB 이하) | `{ user }` + 소켓 `user:updated` | 400 사진이 아님, 413 너무 큼 |
@@ -43,14 +43,15 @@
 - `mustChangePassword: true` = 관리자가 만든 임시 비밀번호로 들어온 사람. 새 비밀번호를 정하기 전에는 `GET /api/auth/me`·`PUT /api/users/me/password` ·`POST /api/users/me/password/verify` 말고 모든 API 가 `403 { code: 'MUST_CHANGE_PASSWORD' }` (화면은 `/password` 로만 보냄)
 
 ## 계정 관리 API (`/api/admin`, 관리자 `role = 'admin'` 만 — 아니면 403) — 비밀번호 찾기 (DB `0011_auth_recovery.sql`)
-메일을 보낼 수단이 없어서 **관리자가 임시 비밀번호를 만들어 직접 전해 주는** 방식. 흐름: 사용자 `POST /api/auth/password-reset` → 관리자 화면 `/admin/accounts` 에서 확인 → 임시 비밀번호 발급(응답에서 한 번만 보임) → 사용자가 임시 비밀번호로 로그인 → `/password` 에서 새 비밀번호
+메일을 보낼 수단이 없어서 **관리자가 임시 비밀번호를 만들어 직접 전해 주는** 방식. 흐름: 사용자 `POST /api/auth/password-reset` → 관리자 화면 `/admin/accounts` 에서 확인 → 임시 비밀번호 발급(응답에서 한 번만 보임) → 사용자가 임시 비밀번호로 로그인 → `/password` 에서 새 비밀번호 (발급 전에 원래 비밀번호로 로그인하면 요청은 자동 취소)
 
 | 메서드 | 주소 | 보내는 것 | 받는 것 | 실패 |
 |---|---|---|---|---|
 | GET | `/api/admin/password-resets` | — | `{ requests: [{ id, userId, createdAt, username, nickname, department, avatarUrl, role }] }` 처리 안 한 요청, 오래된 것부터 | 403 |
 | GET | `/api/admin/password-resets/count` | — | `{ count }` (아이콘 줄 🔒 빨간 숫자) | 403 |
 | GET | `/api/admin/users` | — | `{ users: [{ id, username, nickname, department, role, avatarUrl, mustChangePassword }] }` (관리자에게는 아이디도 보임) | 403 |
-| POST | `/api/admin/users/:userId/temp-password` | — | `{ tempPassword }` 10글자 (헷갈리는 0·O·1·l·I 뺌). 그 사람 `mustChangePassword = true`, 요청은 처리됨 + 관리자들에게 `admin:resets` | 403, 404 없는 사람·봇 |
+| POST | `/api/admin/users/:userId/temp-password` | — | `{ tempPassword }` 10글자 (헷갈리는 0·O·1·l·I 뺌). 그 사람 `mustChangePassword = true`, 요청은 처리됨 + 관리자들에게 `admin:resets`, 본인에게 `account:must-change-password` | 400 나 자신 (내 비밀번호는 `/password` 에서), 403, 404 없는 사람·봇 |
+| PUT | `/api/admin/users/:userId/department` | — | `{ department }` (부서 이름, `null`·빈 글자 = 부서 없음) → `{ user }` 공개 정보. 조직도의 "부서 변경" 버튼. 모두에게 `user:updated` → 그 사람 부서방도 방 목록을 다시 받을 때 새 부서로 | 400 없는 부서·빈 값, 403, 404 없는 사람·봇 |
 
 ## 입력 규칙
 - `username`: 영어 소문자·숫자·`_` 4~20자, 중복 불가

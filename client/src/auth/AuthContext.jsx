@@ -108,6 +108,18 @@ export function AuthProvider({ children }) {
     return () => socket.off('user:updated', onUserUpdated);
   }, [myId, updateUser]);
 
+  // 서버가 "새 비밀번호부터"(403 MUST_CHANGE_PASSWORD)라고 하면 → mustChangePassword 를 켜서 RequireAuth 가 /password 로 보내게 (lib/api.js 가 알림)
+  useEffect(() => {
+    const onMustChange = () => updateUser({ mustChangePassword: true });
+    window.addEventListener('auth:must-change-password', onMustChange);
+    // 내가 로그인해 있는 동안 관리자가 임시 비밀번호를 발급하면 서버가 바로 알려 줌 (recovery.service issueTempPassword)
+    socket.on('account:must-change-password', onMustChange);
+    return () => {
+      window.removeEventListener('auth:must-change-password', onMustChange);
+      socket.off('account:must-change-password', onMustChange);
+    };
+  }, [updateUser]);
+
   const logout = useCallback(() => {
     writeToken(null);
     setToken(null);
