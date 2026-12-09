@@ -1,7 +1,7 @@
 // 목록 아래 페이지 넘기기
 //   variant 'numbers': ‹ 1 2 3 … 9 › (게시판, 넓은 목록)
 //   variant 'dots':    ‹ ● ○ ○ › (좁은 옆 목록 — 캘린더 다가오는 일정과 같은 모양, 페이지가 많으면 "3 / 12")
-//   page: 0부터, pages: 전체 페이지 수, onChange(page)
+//   page: 0부터, pages: 전체 페이지 수, onChange(page) — 한 페이지뿐이어도 늘 보임 (화살표만 흐리게)
 const chevron = (d) => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d={d} />
@@ -22,7 +22,6 @@ function numbers(page, pages) {
 }
 
 export default function Pager({ page, pages, onChange, variant = 'numbers', label = '공문 목록 페이지' }) {
-  if (pages <= 1) return null;
   const go = (n) => onChange(Math.max(0, Math.min(pages - 1, n)));
   return (
     <nav className={`dc-pager ${variant}`} aria-label={label}>

@@ -47,6 +47,14 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
   const { data, error } = useDocList({ dir, status: state, q: q.trim(), mine: mine ? 'assigned' : '', offset, limit: perPage });
   const docs = data?.docs ?? [];
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / perPage));
+  const filtered = Boolean(dir || state || mine || q.trim());
+  const clearFilters = () => {
+    setDir('');
+    setState('');
+    setMine(false);
+    setQ('');
+    setAnchor(0);
+  };
   const refilter = (fn) => (v) => {
     fn(v);
     setAnchor(0);
@@ -108,8 +116,39 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
       {error && <p className="form-error">{error}</p>}
       <div className="dc-split">
         <div className="dc-list" aria-label="공문 목록">
-          {data && docs.length === 0 && <p className="muted dc-empty">{q.trim() ? '찾는 공문이 없어요.' : mine ? '내 담당 공문이 없어요.' : '아직 공문이 없어요. 위의 "수신 등록" · "발신 쓰기"로 시작해 보세요.'}</p>}
-          <ul>
+          {data && docs.length === 0 && (
+            <div className="dc-none">
+              <span className="dc-none-icon" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+                  <path d="M14 3v5h5M9 13h6M9 17h4" />
+                </svg>
+              </span>
+              {filtered ? (
+                <>
+                  <strong>{q.trim() ? `"${q.trim()}" 공문이 없어요` : mine ? '내 담당 공문이 없어요' : '조건에 맞는 공문이 없어요'}</strong>
+                  <p>다른 말로 찾거나 걸러내기를 풀어 보세요.</p>
+                  <button type="button" className="dc-btn small" onClick={clearFilters}>
+                    걸러내기 풀기
+                  </button>
+                </>
+              ) : (
+                <>
+                  <strong>아직 공문이 없어요</strong>
+                  <p>받은 공문은 수신 등록, 보낼 공문은 발신 쓰기로 시작해요.</p>
+                  <span className="dc-none-actions">
+                    <button type="button" className="dc-btn small" onClick={() => setEditor({ dir: 'in' })}>
+                      ＋ 수신 등록
+                    </button>
+                    <button type="button" className="dc-btn primary small" onClick={() => setEditor({ dir: 'out' })}>
+                      ＋ 발신 쓰기
+                    </button>
+                  </span>
+                </>
+              )}
+            </div>
+          )}
+          <ul className={docs.length === 0 ? 'empty' : ''}>
             {docs.map((d, i) => (
               <li key={d.id}>
                 <button type="button" className={`dc-row ${d.id === selId ? 'on' : ''} ${d.status === DONE[d.dir] ? 'done' : ''}`} onClick={() => {
