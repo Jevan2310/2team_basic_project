@@ -172,6 +172,7 @@
 .tt-tag.blue { background: #eef2ff; color: var(--primary); }
 .tt-pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef0f3; color: var(--muted); flex-shrink: 0; }
 .tt-pill.ok { background: #dcfce7; color: #15803d; }
+.tt-pill.no { background: #ffe4e6; color: #be123c; }
 .tt-empty { padding: 6px 4px; font-size: 14px; }
 .tt-ghost { border: none !important; background: none !important; color: var(--primary) !important; padding: 4px 6px !important; font-size: 13px !important; }
 .tt-note { font-size: 13px; margin-top: 14px; }
@@ -188,7 +189,14 @@
 .tt-todo-count { min-width: 22px; padding: 0 7px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
 .tt-todo-empty { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--surface-2); font-size: 14px; color: var(--muted); }
 .tt-todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.tt-todo-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 160px 110px 112px; align-items: center; min-height: 46px; box-sizing: border-box; border: 1px solid #e0e7ff; border-radius: 10px; background: var(--surface); font-size: 14px; }
+.tt-todo-group + .tt-todo-group { margin-top: 12px; }
+.tt-todo-group-title { display: flex; align-items: center; gap: 6px; margin: 0 4px 6px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.tt-todo-group-title span { font-weight: 500; }
+/* 묶음 "더 보기": 작은 알약 버튼을 마지막 줄 아래 테두리 가운데에 겹쳐 둔다 */
+.tt-page .tt-todo-group button.tt-todo-more { position: relative; z-index: 1; width: auto; margin: -8px auto 0; padding: 1px 10px; border: 1px solid #c7d2fe; border-radius: 999px; font-size: 10px; line-height: 14px; background: var(--surface); color: var(--primary); font-weight: 700; box-shadow: 0 1px 2px rgb(15 23 42 / 6%); }
+.tt-page .tt-todo-group button.tt-todo-more:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
+.tt-todo-group.has-more .tt-todo-list li:last-child .tt-todo-row { padding-bottom: 6px; } /* 겹친 버튼이 마지막 줄 글자를 가리지 않게 */
+.tt-todo-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 140px 130px; align-items: center; min-height: 46px; box-sizing: border-box; border: 1px solid #e0e7ff; border-radius: 10px; background: var(--surface); font-size: 14px; }
 a.tt-todo-link { color: var(--text); text-decoration: none; transition: background var(--motion) var(--ease), border-color var(--motion) var(--ease); }
 a.tt-todo-link:hover { background: var(--primary-soft); border-color: #c7d2fe; }
 a.tt-todo-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -196,7 +204,10 @@ a.tt-todo-link:focus-visible { outline: 2px solid var(--primary); outline-offset
 .tt-todo-cell + .tt-todo-cell { border-left: 1px dashed #c7d2fe; }
 .tt-todo-title { font-weight: 500; }
 .tt-todo-soon { color: #b45309; font-weight: 700; }
-.tt-todo-go { text-align: center; font-size: 13px; font-weight: 700; }
+.tt-todo-over { color: #be123c; font-weight: 700; } /* 공문 회신 기한 지남 */
+.tt-todo-name { overflow: hidden; text-overflow: ellipsis; }
+.tt-todo-name small { font-size: 12.5px; font-weight: 400; }
+.tt-todo-meta { display: none; }
 .tt-todo-more { display: block; width: 100%; margin-top: 6px; padding: 9px; border: 1px dashed #c7d2fe; border-radius: 10px; background: var(--surface); color: var(--primary); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .tt-todo-more:hover { background: var(--primary-soft); }
 .tt-todo-more:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -612,7 +623,9 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
   .tt-page { padding: 16px; }
   .tt-split, .tt-grid, .tt-home-grid { grid-template-columns: 1fr; }
   /* 지금 할 일: 좁으면 종류 | 할 일 | 바로가기만 */
-  .tt-todo-row { grid-template-columns: 76px minmax(0, 1fr) auto; }
+  .tt-todo-row { grid-template-columns: 86px minmax(0, 1fr); } /* "결재 대기" 배지가 들어가게 */
+  .tt-todo-title { display: flex; flex-direction: column; gap: 1px; padding-top: 6px; padding-bottom: 6px; }
+  .tt-todo-meta { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 400; }
   .tt-todo-cell { padding: 0 10px; }
   .tt-todo-row .tt-todo-cell:nth-child(3), .tt-todo-row .tt-todo-cell:nth-child(4) { display: none; }
   .tt-leave { grid-template-columns: repeat(3, auto); }

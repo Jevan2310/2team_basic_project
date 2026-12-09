@@ -6,7 +6,7 @@ import { useUnread } from '../notifications/useUnread.js';
 import { useDemo, todayKey, dateLabel } from './demoData.js';
 import { useMyMeetings } from '../meetings/meetingStore.js';
 import { useReportOverview, deadlineText, todayStr } from '../reports/reportStore.js';
-import { useDocList, dueLabel } from '../documents/docStore.js';
+import { useDocList, dueLeft, dueTone } from '../documents/docStore.js';
 import { useGoogleEvents } from '../google/googleCalendar.js';
 import { useMyEvents } from '../calendar/useCalendar.js';
 import { FORMS } from './approval.js';
@@ -19,8 +19,9 @@ const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const isTime = (t) => /^\d{2}:\d{2}/.test(t ?? '');
 const md = (ymd) => (ymd ? `${Number(ymd.slice(5, 7))}/${Number(ymd.slice(8, 10))}` : '');
 const SOON_MIN = 30; // "지금 할 일"에 넣을 일정: 30분 안에 시작
-const TODO_MAX = 5; // 공지 · 결재 · 일정을 합쳐 위에서 5줄까지, 넘으면 "더 보기"
+const GROUP_MAX = 3; // 지금 할 일은 공지 · 결재 · 공문 · 일정 묶음마다 3줄까지, 넘으면 그 묶음만 "더 보기"
 const UNREAD_MAX = 5; // 안 읽은 대화 카드도 5개까지, 넘으면 "더 보기"
+const MY_FLOW_MAX = 5; // 내 기안 진행 상황 카드는 5개까지 (나머지는 결재 > 내 기안에서)
 
 // 실제 / 시연 표시: 개발 서버에서만 (발표 · 배포 화면에서는 숨김)
 function Tag({ real }) {
@@ -56,6 +57,9 @@ export default function Home({ rooms }) {
   const unreadRooms = rooms.filter((r) => counts[r.id] > 0).sort((a, b) => counts[b.id] - counts[a.id]);
   const unreadTotal = unreadRooms.reduce((n, r) => n + counts[r.id], 0);
   const { docs: todo } = useApprovalList('todo'); // 내 결재 차례 (실제, 서버)
+  // 내 기안 진행 상황 (2026-12-09 점검 d6): 내가 올린 문서 중 결재 중 · 반려된 것, 최근 바뀐 순 5개
+  const { docs: myDrafts } = useApprovalList('mine', { limit: 20 });
+  const myFlow = myDrafts.filter((d) => d.status === '진행' || d.status === '반려').slice(0, MY_FLOW_MAX);
   const noticeStore = useNotices();
   const notices = noticeStore.notices.filter((n) => n.forMe && !n.read); // 확인 안 한 공지 (실제, 최근 100개 안)
   const noticeUnread = noticeStore.unread; // 숫자는 서버가 전체에서 센 값 (사이드바와 같음)
@@ -75,38 +79,43 @@ export default function Home({ rooms }) {
     if (lineAt < 0) lineAt = today.length;
   }
 
-  // 지금 할 일: 내 결재 차례 + 안 읽은 필독 공지 + 30분 안에 시작할 일정 (최대 5줄)
+  // 지금 할 일: 안 읽은 공지 · 내 결재 차례 · 공문 · 일정(주간보고 · 공문 · 30분 안에 시작할 일정)을 묶음별로
   const nowMin = toMin(nowHm);
   const soon = timed.filter((e) => {
     const d = toMin(e.time) - nowMin;
     return d >= 0 && d <= SOON_MIN;
   });
-  // 순서: 공지(필독 먼저, 한 공지는 한 줄만) → 결재 → 주간보고 → 공문 → 곧 시작할 일정. 안 읽은 대화는 아래 "안 읽은 대화" 카드에서
+  // 칸 뜻은 고정 (2026-12-09 점검 d2): who = 누가(작성자 · 기안자 · 기관 · 장소), when = 언제(올린 날 · 기한 · N분 뒤), sub = 제목 뒤 작은 글씨
+  // 묶음 순서: 공지(필독 먼저, 한 공지는 한 줄만) → 결재 → 공문 · 일정. 안 읽은 대화는 아래 "안 읽은 대화" 카드에서
   const noticeRows = [...notices].sort((a, b) => Number(b.must) - Number(a.must));
-  const actions = [
-    ...noticeRows.map((n) => ({ key: `n${n.id}`, kind: n.must ? 'notice must' : 'notice', label: n.must ? '필독' : '공지', title: n.title, who: n.scope === 'all' ? '전체 공지' : n.department, when: n.author?.nickname ?? '', to: `/w/notice?id=${n.id}` })),
-    ...todo.map((a) => ({ key: `a${a.id}`, kind: 'approval', label: '결재', title: a.title, who: a.drafter, when: md(a.date), to: `/w/approval?doc=${a.id}` })),
+  const noticeActs = noticeRows.map((n) => ({ key: `n${n.id}`, kind: n.must ? 'notice must' : 'notice', label: n.must ? '필독' : '공지', title: n.title, sub: n.scope === 'all' ? '전체 공지' : n.department, who: n.author?.nickname ?? '', when: md(n.createdAt?.slice(0, 10)), to: `/w/notice?id=${n.id}` }));
+  const approvalActs = todo.map((a) => ({ key: `a${a.id}`, kind: 'approval', label: '결재 대기', title: a.title, sub: FORMS[a.form]?.label, who: a.drafter, when: md(a.date), to: `/w/approval?doc=${a.id}` }));
+  const etcActs = [
     // 주간보고: 목요일부터(또는 마감이 지났는데) 아직 안 냈으면 · 팀장·관리자는 확인할 보고가 있으면
     ...(report && report.mine?.status !== 'submitted' && (now.getDay() >= 4 || now.getDay() === 0 || report.closed)
-      ? [{ key: 'report-mine', kind: 'report', label: '보고', title: '이번 주 주간보고 쓰기', who: report.mine ? '임시 저장' : '아직 안 씀', when: deadlineText(report.deadline, report.closed, todayStr()), to: '/w/report?write=1' }]
+      ? [{ key: 'report-mine', kind: 'report', label: '보고', title: '이번 주 주간보고 쓰기', sub: report.mine ? '임시 저장' : '아직 안 씀', who: '나', when: deadlineText(report.deadline, report.closed, todayStr()), to: '/w/report?write=1' }]
       : []),
     // 공문: 내 담당 중 회신 기한이 3일 안이거나 지난 것, 기한 없으면 아직 접수 상태인 것
     ...myDocs
       .filter((d) => (d.dueIn !== null && d.dueIn <= 3) || (d.dueIn === null && d.status === '접수'))
       .sort((a, b) => (a.dueIn ?? 99) - (b.dueIn ?? 99))
-      .map((d) => ({ key: `doc${d.id}`, kind: 'document', label: '공문', title: d.title, who: d.org, when: dueLabel(d) || d.status, to: `/w/request?id=${d.id}` })),
+      .map((d) => ({ key: `doc${d.id}`, kind: 'document', label: '공문', title: d.title, who: d.org, when: d.dueDate ? `${md(d.dueDate)} · ${dueLeft(d)}` : d.status, urgent: dueTone(d), to: `/w/request?id=${d.id}` })),
     ...(report?.team?.toCheck ? [{ key: 'report-check', kind: 'report', label: '보고', title: `확인할 주간보고 ${report.team.toCheck}건`, who: report.team.department, when: '', to: '/w/report' }] : []),
     ...soon.map((e) => {
       const d = toMin(e.time) - nowMin;
-      return { key: `s${e.key}`, kind: 'event', label: '일정', title: e.title, who: e.where, when: d === 0 ? '지금 시작' : `${d}분 뒤`, soon: true, to: e.to ?? '/w/calendar', go: e.time };
+      return { key: `s${e.key}`, kind: 'event', label: '일정', title: e.title, who: e.where, when: d === 0 ? `지금 시작 · ${e.time}` : `${d}분 뒤 · ${e.time}`, urgent: 'soon', to: e.to ?? '/w/calendar' };
     }),
   ];
-  const [showAll, setShowAll] = useState(false); // 5줄(TODO_MAX) 넘으면 "더 보기"로 나머지까지
+  const groups = [
+    { key: 'notice', title: '공지', rows: noticeActs },
+    { key: 'approval', title: '결재', rows: approvalActs },
+    { key: 'etc', title: '공문 · 일정', rows: etcActs },
+  ].filter((g) => g.rows.length > 0);
+  const todoTotal = groups.reduce((n, g) => n + g.rows.length, 0);
+  const [openGroups, setOpenGroups] = useState({}); // 묶음별 "더 보기" 펼침
   const [showAllRooms, setShowAllRooms] = useState(false);
   const roomsHidden = Math.max(0, unreadRooms.length - UNREAD_MAX);
   const roomsShown = showAllRooms ? unreadRooms : unreadRooms.slice(0, UNREAD_MAX);
-  const hidden = Math.max(0, actions.length - TODO_MAX);
-  const shown = showAll ? actions : actions.slice(0, TODO_MAX);
 
   return (
     <div className="tt-page tt-home">
@@ -119,41 +128,32 @@ export default function Home({ rooms }) {
 
       <section className="tt-todo" aria-labelledby="tt-todo-title">
         <h2 id="tt-todo-title">
-          지금 할 일 <span className="tt-todo-count">{actions.length}</span>
+          지금 할 일 <span className="tt-todo-count">{todoTotal}</span>
         </h2>
-        {shown.length === 0 ? (
+        {groups.length === 0 ? (
           <p className="tt-todo-empty">오늘 급한 일은 없어요</p>
         ) : (
-          <ul className="tt-todo-list">
-            {shown.map((x) => {
-              const cells = (
-                <>
-                  <span className="tt-todo-cell">
-                    <b className={`tt-todo-kind ${x.kind}`}>{x.label}</b>
-                  </span>
-                  <span className="tt-todo-cell tt-todo-title">{x.title}</span>
-                  <span className="tt-todo-cell muted">{x.who}</span>
-                  <span className={`tt-todo-cell ${x.soon ? 'tt-todo-soon' : 'muted'}`}>{x.when}</span>
-                  <span className="tt-todo-cell tt-todo-go">
-                    {x.go && <span className="muted">{x.go}</span>}
-                  </span>
-                </>
-              );
-              // 공지 · 결재 · 일정: 버튼 없이 줄 전체를 눌러 그 공지 · 문서 · 캘린더로
-              return (
-                <li key={x.key}>
-                  <Link to={x.to} className="tt-todo-row tt-todo-link">
-                    {cells}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {hidden > 0 && (
-          <button type="button" className="tt-todo-more" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
-            {showAll ? '접기' : `＋${hidden}개 더 보기`}
-          </button>
+          groups.map((g) => {
+            const open = Boolean(openGroups[g.key]);
+            const hidden = Math.max(0, g.rows.length - GROUP_MAX);
+            return (
+              <div key={g.key} className={`tt-todo-group ${hidden > 0 ? 'has-more' : ''}`}>
+                <h3 className="tt-todo-group-title">
+                  {g.title} <span>{g.rows.length}</span>
+                </h3>
+                <ul className="tt-todo-list">
+                  {(open ? g.rows : g.rows.slice(0, GROUP_MAX)).map((x) => (
+                    <TodoRow key={x.key} x={x} />
+                  ))}
+                </ul>
+                {hidden > 0 && (
+                  <button type="button" className="tt-todo-more" aria-expanded={open} onClick={() => setOpenGroups((o) => ({ ...o, [g.key]: !open }))}>
+                    {open ? '접기' : `＋${hidden}개 더 보기`}
+                  </button>
+                )}
+              </div>
+            );
+          })
         )}
       </section>
 
@@ -218,27 +218,31 @@ export default function Home({ rooms }) {
 
           <section className="tt-card">
             <h2>
-              내 결재 차례 <Tag real /> <Link to="/w/approval" className="tt-more-link">결재로 →</Link>
+              내 기안 진행 상황 <Tag real /> <Link to="/w/approval" className="tt-more-link">결재로 →</Link>
             </h2>
-            {todo.length === 0 ? (
-              <p className="muted tt-empty">결재할 문서가 없어요</p>
+            {myFlow.length === 0 ? (
+              <p className="muted tt-empty">결재 중인 내 문서가 없어요</p>
             ) : (
               <ul className="tt-list">
-                {todo.map((a) => (
-                  <li key={a.id}>
-                    <Link to={`/w/approval?doc=${a.id}`}>
+                {myFlow.map((d) => (
+                  <li key={d.id}>
+                    <Link to={`/w/approval?doc=${d.id}`}>
                       <span>
-                        <small className="tt-tag">{FORMS[a.form].label}</small> {a.title}
-                        <small className="muted"> · {a.drafter}</small>
+                        <small className="tt-tag">{FORMS[d.form]?.label}</small> {d.title}
                       </span>
-                      <span className="tt-pill">진행</span>
+                      {d.status === '반려' ? (
+                        <span className="tt-pill no">반려 · 고쳐서 다시 올리기</span>
+                      ) : (
+                        <span className="tt-pill" title={d.line.join(' → ')}>
+                          {d.step}/{d.line.length - 1}차 · {d.line[d.step]} 차례
+                        </span>
+                      )}
                     </Link>
                   </li>
                 ))}
               </ul>
             )}
           </section>
-
         </div>
       </div>
 
@@ -263,6 +267,29 @@ export default function Home({ rooms }) {
         </ul>
       </details>
     </div>
+  );
+}
+
+// 지금 할 일 한 줄: 줄 전체를 눌러 그 공지 · 문서 · 화면으로
+function TodoRow({ x }) {
+  return (
+    <li>
+      <Link to={x.to} className="tt-todo-row tt-todo-link">
+        <span className="tt-todo-cell">
+          <b className={`tt-todo-kind ${x.kind}`}>{x.label}</b>
+        </span>
+        <span className="tt-todo-cell tt-todo-title">
+          <span className="tt-todo-name">
+            {x.title}
+            {x.sub && <small className="muted"> · {x.sub}</small>}
+          </span>
+          {/* 좁은 화면에서는 누가 · 언제 칸 대신 제목 아래 둘째 줄로 (d9) */}
+          <small className={`tt-todo-meta ${x.urgent ? `tt-todo-${x.urgent}` : 'muted'}`}>{[x.who, x.when].filter(Boolean).join(' · ')}</small>
+        </span>
+        <span className="tt-todo-cell muted">{x.who}</span>
+        <span className={`tt-todo-cell ${x.urgent ? `tt-todo-${x.urgent}` : 'muted'}`}>{x.when}</span>
+      </Link>
+    </li>
   );
 }
 
