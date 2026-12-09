@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { emitAck } from '../lib/socket.js';
@@ -185,24 +185,6 @@ export default function ApprovalPage({ rooms, toast }) {
     resetDecision();
     const what = d.status === '진행' ? `승인했어요, 다음은 ${d.line[d.step]}` : d.status === '반려' ? '반려했어요' : d.final === '전결' ? `전결했어요 (남은 ${d.skipped.length}단계 생략)` : '최종 승인했어요';
     toast(`${d.title} — ${what}`);
-  };
-
-  // 반려 · 전결 · 회수 · 삭제는 확인 창을 한 번 거친다. 반려 · 전결은 의견부터 확인 (서버도 다시 확인)
-  const ask = (action) => {
-    if ((action === '반려' || action === '전결') && !comment.trim()) {
-      setError(action === '반려' ? '반려 의견을 적어 주세요.' : '전결 사유를 적어 주세요.');
-      commentRef.current?.focus();
-      return;
-    }
-    setError('');
-    setConfirm(action);
-  };
-  const confirmed = () => {
-    const action = confirm;
-    setConfirm(null);
-    if (action === '반려' || action === '전결') decide(action);
-    else if (action === '회수') withdraw(sel);
-    else if (action === '삭제') removeDraft(sel);
   };
 
   const removeDraft = async (doc) => {
@@ -500,19 +482,6 @@ export default function ApprovalPage({ rooms, toast }) {
 
       {editing && <ApprovalForm doc={editing === 'new' ? null : editing} rooms={rooms} onSave={onSave} onClose={() => setEditing(null)} onSampleSaved={pdfSaved} />}
       {sigOpen && <SignatureDialog key={user.id} name={user.nickname} current={mySig} onSave={onSignature} onClose={() => setSigOpen(false)} />}
-      {confirm && sel && (
-        <Dialog title={confirm === '삭제' ? '임시 문서 지우기' : `문서 ${confirm}`} onClose={() => setConfirm(null)}>
-          <p>
-            <strong>{sel.title}</strong> {confirmText(confirm, sel, remain)}
-          </p>
-          <div className="dialog-buttons">
-            <button type="button" onClick={() => setConfirm(null)}>취소</button>
-            <button type="button" className={confirm === '반려' || confirm === '삭제' ? 'danger-fill' : 'primary'} onClick={confirmed} disabled={busy}>
-              {confirm === '삭제' ? '지우기' : confirm}
-            </button>
-          </div>
-        </Dialog>
-      )}
       {preview && <PdfPreviewDialog doc={preview} onClose={() => setPreview(null)} onSaved={pdfSaved} />}
       {guide && <ApprovalGuide onClose={() => setGuide(false)} />}
     </div>
@@ -585,14 +554,6 @@ function Summary({ doc, remain, myTurn }) {
       {rest && <span> · {rest}</span>}
     </p>
   );
-}
-
-// 확인 창 본문
-function confirmText(action, doc, remain) {
-  if (action === '반려') return '문서를 반려할까요? 기안자에게 돌아가고, 기안자가 고쳐서 다시 상신해야 해요.';
-  if (action === '전결') return `문서를 전결할까요? 남은 ${remain}단계를 생략하고 바로 완료돼요. 되돌릴 수 없어요.`;
-  if (action === '회수') return '문서를 회수할까요? 임시 · 회수 결재함으로 옮겨지고, 고쳐서 다시 상신할 수 있어요.';
-  return '임시 문서를 지울까요? 되돌릴 수 없어요.';
 }
 
 // 결재선 칸 시각은 짧게: 2026-12-07 17:41 → 12/7 17:41 (전체 시각은 마우스를 올리면)
