@@ -175,9 +175,9 @@ export async function listDocs(user, { dir, status, q, mine, org, statuses, from
   const [where, args] = whereOf(user, { dir, status, q, mine, ...extra });
   const size = Math.min(Math.max(Number(limit) || 50, 1), 100);
   const skip = Math.max(Number(offset) || 0, 0);
-  const [rows] = await pool.query(`${SELECT} WHERE ${where} ORDER BY d.doc_date DESC, d.id DESC LIMIT ? OFFSET ?`, [...args, size, skip]);
-  // 서로 기대지 않는 세기라 한꺼번에
-  const [total, mineCount, openCount, [counts], myOpen] = await Promise.all([
+  // 목록과 세기는 서로 기대지 않아 한꺼번에 (목록을 먼저 받고 세기를 기다리던 한 단계를 줄임)
+  const [[rows], total, mineCount, openCount, [counts], myOpen] = await Promise.all([
+    pool.query(`${SELECT} WHERE ${where} ORDER BY d.doc_date DESC, d.id DESC LIMIT ? OFFSET ?`, [...args, size, skip]),
     countWhere([where, args]),
     countWhere(whereOf(user, { dir, status, q, mine: 'assigned', ...extra })),
     countWhere(whereOf(user, { dir, status: 'open', q, mine, ...extra })),
