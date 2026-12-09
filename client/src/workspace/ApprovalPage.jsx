@@ -270,10 +270,6 @@ export default function ApprovalPage({ rooms, toast }) {
               ))}
             </select>
           )}
-          <label className="ap-search">
-            <Glyph name="search" size={18} />
-            <input value={q} onChange={(e) => refilter(setQ)(e.target.value)} placeholder="결재 문서 검색" aria-label="결재 문서 검색 (제목 · 기안자 · 문서번호)" />
-          </label>
           <button type="button" className="ap-btn" onClick={() => setSigOpen(true)}>
             내 서명{mySig ? '' : ' 등록'}
           </button>
@@ -294,7 +290,12 @@ export default function ApprovalPage({ rooms, toast }) {
             </button>
           ))}
         </div>
+        {/* 찾기 도구는 한 줄에: 검색 · 양식 · 기간 */}
         <span className="ap-filter-btns">
+          <label className="ap-search">
+            <Glyph name="search" size={18} />
+            <input value={q} onChange={(e) => refilter(setQ)(e.target.value)} placeholder="결재 문서 검색" aria-label="결재 문서 검색 (제목 · 기안자 · 문서번호)" />
+          </label>
           <FormFilter value={form} onChange={refilter(setForm)} />
           <DateFilter value={range} onChange={refilter(setRange)} label="기간" className="ap-fbtn" />
         </span>
