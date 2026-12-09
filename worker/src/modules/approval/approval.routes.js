@@ -6,7 +6,8 @@ import {
 } from './approval.service.js';
 
 // /api/approvals — 전자결재. 실제 처리와 권한 확인은 approval.service.js
-//   GET    /?box=todo|mine|draft|progress|done|rejected   → { docs }   결재함 (서명 이미지는 빼고)
+//   GET    /?box=todo|mine|draft|progress|done|rejected&q=&form=&from=&to=&offset=&limit= → { docs, total }  결재함 (서명 이미지는 빼고)
+//          q: 제목 · 기안자 · 문서번호, form: 양식, from · to: 상신(없으면 작성)일, limit ≤ 200. 관리자는 진행 · 완료 · 반려 함에서 모든 문서
 //   GET    /counts                                       → { counts }  결재함별 개수
 //   GET    /rules                                        → { rules }   전결 규칙
 //   GET    /me/signature · PUT { image } · DELETE        → { image }   내 서명
@@ -15,7 +16,7 @@ import {
 //   PATCH  /:docNo  { title, values, line, roomId? }     → { doc }  임시 · 반려 · 회수일 때 기안자만
 //   DELETE /:docNo                                       임시 문서만
 //   POST   /:docNo/submit { roomId? }                    상신 / 재상신 (기안자)
-//   POST   /:docNo/withdraw                              회수 (기안자, 아무도 처리 안 했을 때)
+//   POST   /:docNo/withdraw { comment? }                 회수 (기안자: 진행 중 언제든, 결재가 시작됐으면 사유 필수 / 관리자: 강제 회수, 사유 필수)
 //   POST   /:docNo/approve  { comment?, useSignature? }  승인 (지금 차례인 사람)
 //   POST   /:docNo/delegate { comment, useSignature? }   전결 (지금 차례 + 팀장)
 //   POST   /:docNo/reject   { comment }                  반려 (지금 차례)
@@ -27,7 +28,10 @@ const body = (c) => c.req.json().catch(() => ({}));
 const me = (c) => c.get('user');
 const docNo = (c) => String(c.req.param('docNo') ?? '').slice(0, 30);
 
-router.get('/', async (c) => c.json({ docs: await listDocs(me(c), c.req.query('box')) }));
+router.get('/', async (c) => {
+  const q = (k) => c.req.query(k);
+  return c.json(await listDocs(me(c), q('box'), { q: q('q'), form: q('form'), from: q('from'), to: q('to'), offset: q('offset'), limit: q('limit') }));
+});
 router.get('/counts', async (c) => c.json({ counts: await countDocs(me(c)) }));
 router.get('/rules', async (c) => c.json({ rules: await listRules() }));
 
@@ -43,7 +47,7 @@ router.delete('/:docNo', async (c) => {
   return c.json({ ok: true });
 });
 router.post('/:docNo/submit', async (c) => c.json({ doc: await submitDoc(me(c), docNo(c), await body(c)) }));
-router.post('/:docNo/withdraw', async (c) => c.json({ doc: await withdrawDoc(me(c), docNo(c)) }));
+router.post('/:docNo/withdraw', async (c) => c.json({ doc: await withdrawDoc(me(c), docNo(c), await body(c)) }));
 router.post('/:docNo/approve', async (c) => c.json({ doc: await approveDoc(me(c), docNo(c), await body(c)) }));
 router.post('/:docNo/delegate', async (c) => c.json({ doc: await delegateDoc(me(c), docNo(c), await body(c)) }));
 router.post('/:docNo/reject', async (c) => c.json({ doc: await rejectDoc(me(c), docNo(c), await body(c)) }));

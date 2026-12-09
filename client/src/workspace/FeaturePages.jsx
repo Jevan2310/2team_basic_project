@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../auth/useAuth.js';
 import GoogleConnect from '../google/GoogleConnect.jsx';
 import { useGoogleEvents, CONNECT_RESULT } from '../google/googleCalendar.js';
 import EventDialog from '../calendar/EventDialog.jsx';
@@ -19,21 +18,14 @@ import CalendarGuide from '../calendar/CalendarGuide.jsx';
 import MonthPicker from '../calendar/MonthPicker.jsx';
 import RangePicker from '../calendar/RangePicker.jsx';
 import { useRangeEvents, rangeText } from '../calendar/useRangeEvents.js';
-import { emitAck } from '../lib/socket.js';
-import CardComposer from './CardComposer.jsx';
-import { buildCard } from './cards.js';
-import { prepareCard } from './approvalApi.js';
-import { useDemo, todayKey, dateLabel, shiftDay, MEETING_ROOMS, EVENT_KINDS } from './demoData.js';
+import { useDemo, todayKey, dateLabel, shiftDay, EVENT_KINDS } from './demoData.js';
+import { useMyMeetings } from '../meetings/meetingStore.js';
+import { useDueDocs } from '../documents/docStore.js';
 
-// 업무 메뉴 화면 (초안, 시연): 공지 · 회의실 · 캘린더 · 주간보고 · 요청
-// 데이터는 예시(demoData), "채팅방에 알리기"를 고르면 그 방에 진짜 카드 메시지가 간다.
+// 업무 메뉴 화면: 캘린더(실제) · 요청(공문, 아직 시연 데이터)
+// 공지 → notices/, 회의실 → meetings/, 주간보고 → reports/, 결재 → ApprovalPage (모두 실제 저장)
 // rooms: 내가 참여한 채널 (카드를 보낼 수 있는 곳), toast: 아래쪽 짧은 안내
 
-const hh = (h) => `${String(h).padStart(2, '0')}:00`;
-const md = (key) => {
-  const [, m, d] = key.split('-').map(Number);
-  return `${m}/${d}`;
-};
 
 // 화면 위쪽 제목 줄 (시연 표시 포함)
 export function PageHead({ icon, title, sub, children, proto = true }) {
@@ -51,133 +43,16 @@ export function PageHead({ icon, title, sub, children, proto = true }) {
   );
 }
 
-// 카드 만들기 창 + 저장 (시연 데이터) + 고른 방에 카드 보내기
-function useComposer(rooms, toast) {
-  const { user, token } = useAuth();
-  const demo = useDemo();
-  const [composer, setComposer] = useState(null); // { kind, initial }
-  const element = composer && (
-    <CardComposer
-      kind={composer.kind}
-      initial={composer.initial}
-      rooms={rooms}
-      onClose={() => setComposer(null)}
-      onSubmit={async (input, roomId) => {
-        const prepared = await prepareCard(token, user, composer.kind, input); // 휴가: 먼저 결재 상신 → 카드에 문서번호
-        if (!prepared.ok) return prepared;
-        const values = prepared.values;
-        if (roomId) {
-          const result = await emitAck('message:send-card', { roomId, card: buildCard(composer.kind, values, user) });
-          if (!result.ok) return result;
-        }
-        demo.apply(composer.kind, values, user);
-        toast(roomId ? `저장하고 # ${rooms.find((r) => r.id === roomId)?.name} 에 카드를 보냈어요` : '저장했어요 (시연)');
-        return { ok: true };
-      }}
-    />
-  );
-  return [element, (kind, initial) => setComposer({ kind, initial })];
-}
-
 // ── 공지 → notices/NoticePage.jsx (실제 저장) ──
 
 // 결재 · 휴가 → ApprovalPage.jsx (전자결재)
 
-// ── 회의실 예약 (시간표) ──
-const HOURS = Array.from({ length: 9 }, (_, i) => 9 + i); // 9시 ~ 17시 칸
-export function MeetingPage({ rooms, toast }) {
-  const { state, setState } = useDemo();
-  const [date, setDate] = useState(todayKey());
-  const [composer, openComposer] = useComposer(rooms, toast);
-  const [nowHour] = useState(() => new Date().getHours());
-  const isToday = date === todayKey();
-  const mine = state.bookings.filter((b) => b.mine && b.date >= todayKey()).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
-
-  const cancel = (b) => {
-    setState((s) => ({ ...s, bookings: s.bookings.filter((x) => x.id !== b.id) }));
-    toast(`${b.title} 예약을 취소했어요 (시연)`);
-  };
-
-  return (
-    <div className="tt-page">
-      <PageHead title="회의실 예약" sub="빈 칸을 누르면 예약해요. 예약하면서 채팅방에 알림 카드를 보낼 수 있어요. (채팅에서 /회의실 도 같아요)">
-        <button type="button" onClick={() => setDate(shiftDay(date, -1))} aria-label="전날">‹</button>
-        <button type="button" onClick={() => setDate(todayKey())}>오늘</button>
-        <button type="button" onClick={() => setDate(shiftDay(date, 1))} aria-label="다음날">›</button>
-      </PageHead>
-      <h2 className="tt-date">{dateLabel(date)}</h2>
-      <div className="tt-timetable" style={{ '--cols': HOURS.length }}>
-        <div className="tt-tt-corner" />
-        {HOURS.map((h) => (
-          <div key={h} className="tt-tt-hour">{h}시</div>
-        ))}
-        {MEETING_ROOMS.map((r) => (
-          <Row key={r.id} room={r} date={date} bookings={state.bookings} past={(h) => isToday && h < nowHour} onPick={(h) => openComposer('meeting', { room: r.id, date, start: h, end: h + 1 })} />
-        ))}
-      </div>
-      <p className="muted tt-legend">
-        <span className="tt-sw mine" /> 내 예약 <span className="tt-sw other" /> 다른 사람 예약 <span className="tt-sw past" /> 지난 시간
-      </p>
-      <section className="tt-card">
-        <h2>내 예약 {mine.length}건</h2>
-        <ul className="tt-list">
-          {mine.map((b) => (
-            <li key={b.id}>
-              <span>
-                <strong>{b.title}</strong>
-                <small className="muted">
-                  {' '}
-                  · {md(b.date)} {hh(b.start)}~{hh(b.end)} · {MEETING_ROOMS.find((x) => x.id === b.room).name}
-                </small>
-              </span>
-              <button type="button" className="tt-ghost" onClick={() => cancel(b)}>취소</button>
-            </li>
-          ))}
-        </ul>
-      </section>
-      {composer}
-    </div>
-  );
-}
-function Row({ room, date, bookings, past, onPick }) {
-  const todays = bookings.filter((b) => b.room === room.id && b.date === date);
-  const cells = [];
-  for (const h of HOURS) {
-    const b = todays.find((x) => x.start === h);
-    if (b) {
-      const span = Math.min(b.end, 18) - b.start;
-      cells.push(
-        <div key={h} className={`tt-tt-book ${b.mine ? 'mine' : ''}`} style={{ gridColumn: `span ${span}` }} title={`${b.title} · ${b.who}`}>
-          <strong>{b.title}</strong>
-          <small>
-            {b.who} · {hh(b.start)}~{hh(b.end)}
-          </small>
-        </div>,
-      );
-    } else if (!todays.some((x) => x.start < h && h < x.end)) {
-      cells.push(
-        <button key={h} type="button" className={`tt-tt-free ${past(h) ? 'past' : ''}`} disabled={past(h)} onClick={() => onPick(h)} aria-label={`${room.name} ${h}시 예약`}>
-          ＋
-        </button>,
-      );
-    }
-  }
-  return (
-    <>
-      <div className="tt-tt-room">
-        <strong>{room.name}</strong>
-        <small>
-          {room.where} · {room.size}인
-        </small>
-      </div>
-      {cells}
-    </>
-  );
-}
+// 회의실 예약 → meetings/MeetingPage.jsx (실제 저장)
 
 // ── 캘린더 (월) ──
 // 내 일정은 서버에 저장(실제, 나만·부서·전체 공개), Google 일정은 연결하면 실제 내 구글 캘린더에서,
-// 공지는 일시가 있는 실제 공지 (내가 대상·내가 쓴 것, 누르면 공지 화면), 회의실 예약·휴가는 아직 시연 데이터
+// 공지는 일시가 있는 실제 공지 (내가 대상·내가 쓴 것, 누르면 공지 화면),
+// 회의는 내가 예약했거나 초대받은 실제 회의실 예약 (누르면 회의실 화면), 휴가 등 나머지는 아직 시연 데이터
 const toNoticeItem = (n) => ({
   id: `n${n.id}`,
   date: n.eventDate,
@@ -188,6 +63,20 @@ const toNoticeItem = (n) => ({
   to: `/w/notice?id=${n.id}`,
   notice: n,
 });
+// 회의실 예약 (내 예약 · 초대받음)
+const toMeetingItem = (b) => ({
+  id: `r${b.id}`,
+  date: b.date,
+  time: b.start,
+  end: b.end,
+  title: `${b.title} (${b.room.name})`,
+  kind: 'meeting',
+  who: b.owner.nickname,
+  to: `/w/meeting?id=${b.id}`,
+  booking: b,
+});
+// 공문 회신 기한 (내 담당 · 내 부서 담당 · 내가 등록한 것, 처리 안 끝난 것)
+const toDocItem = (d) => ({ id: `d${d.id}`, date: d.dueDate, time: '종일', title: `[회신 기한] ${d.title}`, kind: 'document', to: `/w/request?id=${d.id}`, doc: d });
 const toGoogleItem = (e) => ({ id: `g${e.id}`, date: e.date, time: e.time, end: e.end, title: e.title, kind: 'google', link: e.link, location: e.location });
 // 캘린더 일정: 내 것(mine, 누르면 수정) / 남이 부서·전체에 공개한 것(shared, 보기만, 이름 표시)
 const toMineItem = (e) => ({
@@ -277,6 +166,8 @@ function SearchResults({ range, words, demoItems, holidayItems, order, renderIte
     // 여러 날 일정은 시작하는 날(기간 전에 시작했으면 기간 첫날)에 한 번만
     ...loaded.mine.map((e) => toMineItem({ ...e, day: e.date < from ? from : e.date })),
     ...loaded.notices.map(toNoticeItem),
+    ...loaded.meetings.map(toMeetingItem),
+    ...loaded.docs.map(toDocItem),
     ...loaded.google.map(toGoogleItem),
     ...demoItems.filter((e) => e.date >= from && e.date <= to && (e.first !== false || e.date === from)),
     ...holidayItems.filter((e) => e.date >= from && e.date <= to),
@@ -330,7 +221,12 @@ export function CalendarPage({ toast }) {
   const mineSoon = useMyEvents(t, soonTo);
   const noticeMonth = useNoticeEvents(monthFrom, monthTo);
   const noticeSoon = useNoticeEvents(t, soonTo);
-  const loadError = month.error ? `Google 일정: ${month.error}` : (mineMonth.error ?? soon.error ?? (noticeMonth.error && `공지 일정: ${noticeMonth.error}`));
+  const meetMonth = useMyMeetings(monthFrom, monthTo); // 내 회의실 예약 · 초대받은 회의 (실제)
+  const meetSoon = useMyMeetings(t, soonTo);
+  const docMonth = useDueDocs(monthFrom, monthTo); // 공문 회신 기한 (실제)
+  const docSoon = useDueDocs(t, soonTo);
+  // 오류가 없으면 '' · null 이라 ?? 대신 || 로 이어야 뒤쪽 오류까지 보임
+  const loadError = month.error ? `Google 일정: ${month.error}` : mineMonth.error || soon.error || (noticeMonth.error && `공지 일정: ${noticeMonth.error}`) || (meetMonth.error && `회의실 예약: ${meetMonth.error}`) || (docMonth.error && `공문 기한: ${docMonth.error}`) || null;
   const holidays = useHolidays();
   const [hidden, setHidden] = useState(readHidden);
   const shown = (e) => !hidden.has(e.kind);
@@ -355,13 +251,14 @@ export function CalendarPage({ toast }) {
   const demoItems = useMemo(
     () => [
       ...state.events.flatMap((e) => (e.endDate ? spreadByDay([e], e.date, e.endDate).map((x) => ({ ...x, id: `${e.id}:${x.day}`, date: x.day, first: x.day === e.date })) : [e])),
-      ...state.bookings.map((b) => ({ id: `b${b.id}`, date: b.date, time: hh(b.start), end: hh(b.end), title: `${b.title} (${MEETING_ROOMS.find((r) => r.id === b.room).name})`, kind: 'meeting', who: b.who })),
     ],
-    [state.events, state.bookings],
+    [state.events],
   );
   const all = [
     ...spreadByDay(mineMonth.events, monthFrom, monthTo).map(toMineItem),
     ...noticeMonth.events.map(toNoticeItem),
+    ...meetMonth.bookings.map(toMeetingItem),
+    ...docMonth.docs.map(toDocItem),
     ...demoItems,
     ...month.events.map(toGoogleItem),
     ...holidayItems.filter((e) => e.date >= monthFrom && e.date <= monthTo),
@@ -378,6 +275,8 @@ export function CalendarPage({ toast }) {
       .filter((e) => e.day === e.date || e.day === t) // 여러 날 일정은 시작하는 날(이미 시작했으면 오늘)에만
       .map(toMineItem),
     ...noticeSoon.events.map(toNoticeItem),
+    ...meetSoon.bookings.filter((b) => !b.past).map(toMeetingItem),
+    ...docSoon.docs.map(toDocItem),
     // 여러 날 휴가는 시작하는 날(이미 시작했으면 오늘)에만 한 번
     ...demoItems.filter((e) => e.date >= t && e.date <= soonTo && (e.first !== false || e.date === t)),
     ...soon.events.map(toGoogleItem),
@@ -592,6 +491,8 @@ function dayLabel(e) {
   if (e.kind === 'mine') return shareSummary(e.event);
   if (e.kind === 'shared') return `${sharedLabel(e.event.visibility)}${e.event.owner.department ? ` · ${e.event.owner.department}` : ''}`;
   if (e.kind === 'notice') return `공지 · ${e.notice.scope === 'all' ? '전체' : e.notice.department}${e.notice.read ? '' : ' · 안 읽음'}`;
+  if (e.kind === 'document') return `공문 ${e.doc.docNo} · ${e.doc.org}`;
+  if (e.kind === 'meeting') return `회의실 · ${e.booking.room.name} · ${e.booking.mine ? '내 예약' : `${e.booking.owner.nickname} 초대`}`;
   return `${EVENT_KINDS[e.kind].label}${e.kind === 'google' || e.kind === 'holiday' ? '' : ' (시연)'}`;
 }
 
@@ -632,138 +533,6 @@ function EventChip({ e, className, onOpen }) {
   );
 }
 
-// ── 주간보고 ──
-export function ReportPage({ rooms, toast }) {
-  const { state } = useDemo();
-  const [composer, openComposer] = useComposer(rooms, toast);
-  const done = state.reports.filter((r) => r.submitted).length;
-  const me = state.reports.find((r) => r.who === '나');
-  const [openWho, setOpenWho] = useState(null);
+// 주간보고 → reports/ReportPage.jsx (실제 저장)
 
-  return (
-    <div className="tt-page">
-      <PageHead title="주간보고" sub="쓰고 나서 부서방·단체 채팅에 카드로 공유해요. (채팅에서 /주간보고 도 같아요)">
-        <button type="button" className="primary" onClick={() => openComposer('report')}>{me?.submitted ? '다시 쓰기' : '＋ 이번 주 보고 쓰기'}</button>
-      </PageHead>
-      <section className="tt-card">
-        <h2>
-          팀원 제출 현황 {done}/{state.reports.length}명
-          <button type="button" className="tt-ghost tt-right" onClick={() => toast('안 낸 사람에게 알림 (다음 단계 기능)')}>안 낸 사람에게 알림</button>
-        </h2>
-        <div className="tt-bar">
-          <span style={{ width: `${(done / state.reports.length) * 100}%` }} />
-        </div>
-        <ul className="tt-list tt-reports">
-          {state.reports.map((r) => (
-            <li key={r.who}>
-              <button type="button" onClick={() => setOpenWho(openWho === r.who ? null : r.who)} disabled={!r.submitted} aria-expanded={openWho === r.who}>
-                <span>
-                  <strong>{r.who}</strong> {r.team && <small className="muted">{r.team}</small>}
-                </span>
-                <span className={r.submitted ? 'tt-pill ok' : 'tt-pill'}>{r.submitted ? '제출' : '미제출'}</span>
-              </button>
-              {openWho === r.who && (
-                <dl className="tt-fields">
-                  <dt>이번 주</dt>
-                  <dd>{r.done}</dd>
-                  <dt>다음 주</dt>
-                  <dd>{r.next}</dd>
-                </dl>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
-      <p className="muted tt-note">나중에: 보고서를 드라이브 "주간보고" 폴더에 모으고, 봇이 팀 보고를 요약하게 할 수 있어요.</p>
-      {composer}
-    </div>
-  );
-}
-
-// ── 요청 (공문 수신·발신) ──
-export function RequestPage({ rooms, toast }) {
-  const { user } = useAuth();
-  const { state, setState } = useDemo();
-  const [dir, setDir] = useState('전체');
-  const list = state.requests.filter((r) => dir === '전체' || r.dir === dir);
-  const [selId, setSelId] = useState(null);
-  const sel = state.requests.find((r) => r.id === selId) ?? list[0];
-  const [roomId, setRoomId] = useState('');
-
-  const setStatus = (r, status) => setState((s) => ({ ...s, requests: s.requests.map((x) => (x.id === r.id ? { ...x, status } : x)) }));
-  const shareToChat = async () => {
-    if (!roomId) return toast('공유할 대화방을 골라 주세요');
-    const card = { kind: 'request', title: sel.title, fields: [['문서번호', sel.id], [sel.dir === '수신' ? '보낸 곳' : '받는 곳', sel.from], ['상태', sel.status], ...(sel.files.length ? [['첨부', sel.files.join(', ')]] : [])], note: `${user.nickname}님이 공유` };
-    const result = await emitAck('message:send-card', { roomId: Number(roomId), card });
-    toast(result.ok ? `# ${rooms.find((r) => r.id === Number(roomId))?.name} 에 공유했어요` : result.message);
-  };
-
-  return (
-    <div className="tt-page">
-      <PageHead title="요청 (공문)" sub="외부 기관·협력사와 주고받는 공문. 채팅으로 공유해 함께 검토해요.">
-        <button type="button" onClick={() => toast('공문 등록 (다음 단계 기능)')}>＋ 등록</button>
-      </PageHead>
-      <div className="tt-tabs">
-        {['전체', '수신', '발신'].map((d) => (
-          <button key={d} type="button" className={dir === d ? 'active' : ''} onClick={() => { setDir(d); setSelId(null); }}>
-            {d}
-          </button>
-        ))}
-      </div>
-      <div className="tt-split">
-        <ul className="tt-rows">
-          {list.map((r) => (
-            <li key={r.id}>
-              <button type="button" className={sel?.id === r.id ? 'active' : ''} onClick={() => setSelId(r.id)}>
-                <span>
-                  <small className={`tt-tag ${r.dir === '수신' ? '' : 'blue'}`}>{r.dir}</small> {r.title}
-                </span>
-                <small className="muted">
-                  {r.from} · {md(r.date)} · {r.status}
-                </small>
-              </button>
-            </li>
-          ))}
-        </ul>
-        {sel && (
-          <article className="tt-detail">
-            <h2>{sel.title}</h2>
-            <dl className="tt-fields">
-              <dt>문서번호</dt>
-              <dd>{sel.id}</dd>
-              <dt>{sel.dir === '수신' ? '보낸 곳' : '받는 곳'}</dt>
-              <dd>{sel.from}</dd>
-              <dt>일자</dt>
-              <dd>{dateLabel(sel.date)}</dd>
-            </dl>
-            <p className="tt-body">{sel.body}</p>
-            {sel.files.length > 0 && (
-              <p className="muted">
-                첨부: {sel.files.join(' · ')}
-              </p>
-            )}
-            <div className="tt-tabs small">
-              {['접수', '검토중', '처리완료'].map((s) => (
-                <button key={s} type="button" className={sel.status === s ? 'active' : ''} onClick={() => setStatus(sel, s)}>
-                  {s}
-                </button>
-              ))}
-            </div>
-            <div className="tt-actions">
-              <select value={roomId} onChange={(e) => setRoomId(e.target.value)} aria-label="공유할 대화방">
-                <option value="">공유할 대화방 선택</option>
-                {rooms.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    # {r.name}
-                  </option>
-                ))}
-              </select>
-              <button type="button" className="primary" onClick={shareToChat}>채팅으로 공유</button>
-            </div>
-          </article>
-        )}
-      </div>
-    </div>
-  );
-}
-
+// 공문 → documents/DocumentPage.jsx (실제 저장)

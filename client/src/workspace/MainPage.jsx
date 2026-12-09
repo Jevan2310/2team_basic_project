@@ -9,7 +9,10 @@ import { useApprovalAlerts } from './approvalApi.js';
 import Home from './Home.jsx';
 import DrivePanel from './DrivePanel.jsx';
 import RoomInfo, { RecentShared } from './RoomInfo.jsx';
-import { MeetingPage, CalendarPage, ReportPage, RequestPage } from './FeaturePages.jsx';
+import { CalendarPage } from './FeaturePages.jsx';
+import DocumentPage from '../documents/DocumentPage.jsx';
+import ReportPage from '../reports/ReportPage.jsx';
+import MeetingPage from '../meetings/MeetingPage.jsx';
 import NoticePage from '../notices/NoticePage.jsx';
 import ApprovalPage from './ApprovalPage.jsx';
 import OrgPage from './OrgPage.jsx';
@@ -25,7 +28,7 @@ import './workspace.css';
 // 휴대폰 화면인지 (workspace.css 의 @media (max-width: 860px) 와 같은 기준)
 const isNarrow = () => window.matchMedia('(max-width: 860px)').matches;
 
-const PAGES = { notice: NoticePage, approval: ApprovalPage, meeting: MeetingPage, calendar: CalendarPage, report: ReportPage, request: RequestPage, org: OrgPage };
+const PAGES = { notice: NoticePage, approval: ApprovalPage, meeting: MeetingPage, calendar: CalendarPage, report: ReportPage, request: DocumentPage, org: OrgPage };
 
 const PANEL_LABELS = { shared: '최근 공유', info: '대화방 정보', drive: '드라이브' };
 

@@ -3,6 +3,7 @@ import { dayTitle } from '../calendar/dates.js';
 import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
 import { useAuth } from '../auth/useAuth.js';
+import { stripMarkdown } from '../lib/markdown.js';
 
 // 공지 목록 (서버 /api/notices). 사이드바 숫자·홈·공지 화면이 같은 목록을 나눠 씀 → 한 번만 받음
 //   useNotices() → { notices(최근 100개), total, canWrite, error, loaded, unread }
@@ -124,7 +125,7 @@ export const whenLabel = (n) => {
 export function googleEventOf(n) {
   if (!n?.eventDate) return null;
   const plusHour = (t) => `${String(Math.min(Number(t.slice(0, 2)) + 1, 23)).padStart(2, '0')}:${t.slice(3)}`;
-  const description = [`[${scopeLabel(n)} 공지]`, n.body].filter(Boolean).join('\n');
+  const description = [`[${scopeLabel(n)} 공지]`, stripMarkdown(n.body)].filter(Boolean).join('\n');
   if (!n.eventStart) return { title: n.title, date: n.eventDate, endDate: n.eventDate, allDay: true, description };
   return { title: n.title, date: n.eventDate, allDay: false, start: n.eventStart, end: n.eventEnd ?? plusHour(n.eventStart), description };
 }
@@ -162,6 +163,12 @@ export const scopeLabel = (n) => (n.scope === 'all' ? '전체' : n.department);
 export const NOTICE_LIMITS = { title: 80, body: 2000, files: 5 };
 
 // 채팅방에 보낼 공지 카드 (WorkCard 가 "공지번호"로 공지 화면 링크를 만듦)
+// 기호(#·**·[]()) 뺀 미리보기 글, max 글자 넘으면 …
+const preview = (body, max) => {
+  const t = stripMarkdown(body);
+  return t.length > max ? `${t.slice(0, max)}…` : t;
+};
+
 export function noticeCard(n, me) {
   return {
     kind: 'notice',
@@ -172,7 +179,7 @@ export function noticeCard(n, me) {
       ...(n.eventDate ? [['일시', whenLabel(n)]] : []),
       ['작성', me.nickname],
     ],
-    note: n.body.length > 140 ? `${n.body.slice(0, 140)}…` : n.body,
+    note: preview(n.body, 140),
   };
 }
 export const NOTICE_FIELD = '공지번호';
