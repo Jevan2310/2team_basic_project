@@ -89,7 +89,7 @@ async function announce(department, extraIds = []) {
 
 // ── 읽기 ──
 export async function overview(user, { week: rawWeek } = {}) {
-  await autoSubmitDue(); // 마감이 지난 임시 저장은 먼저 자동 제출 (예약 실행이 돌기 전에 열어도 맞게)
+  await autoSubmitDueThrottled(); // 마감이 지난 임시 저장은 먼저 자동 제출 (예약 실행이 돌기 전에 열어도 맞게, 10분에 한 번)
   const week = weekOf(rawWeek);
   const [[mineRow]] = await pool.query(`${SELECT} WHERE r.user_id = ? AND r.week = ?`, [user.id, week]);
   const [[lastRow]] = await pool.query('SELECT next FROM weekly_reports WHERE user_id = ? AND week = ?', [user.id, addDays(week, -7)]);
@@ -185,13 +185,22 @@ export async function history(user, userId) {
 
 // ── 마감 자동 제출 ──
 // 마감(금 18:00)이 지났는데 아직 임시 저장인 보고 → 제출 (제출 시각 = 마감 시각이라 "늦게 냄" 아님, "자동 제출" 표시)
-// 마감 전에 저장한 것만: 마감 뒤에 쓰기 시작한 임시 저장(사후 작성 중)은 그대로 둠. 내용이 비었으면 그대로
+// 마감 전에 저장한 것만: 마감 뒤에 쓰기 시작한 임시 저장(사후 작성 중)은 그대로 둠.
+// 직접 제출과 같은 규칙: 한 일 · 다음 주 할 일이 둘 다 있어야 (하나라도 비었으면 임시 저장 그대로)
 // 예약 실행(index.js scheduled, 2시간마다)과 주간보고 화면을 열 때 부름 — 여러 번 불러도 한 번만 바뀜
+// 화면에서 부를 때는 이 Worker 에서 10분에 한 번만 (주간보고 · 홈을 열 때마다 쓰기 쿼리가 돌지 않게). 예약 실행은 늘
+let lastAuto = 0;
+export async function autoSubmitDueThrottled() {
+  if (Date.now() - lastAuto < 10 * 60_000) return 0;
+  lastAuto = Date.now();
+  return autoSubmitDue();
+}
+
 export async function autoSubmitDue() {
   const deadline = "date(week, '+4 days') || ' 18:00:00'";
   const [rows] = await pool.query(
     `UPDATE weekly_reports SET status = 'submitted', submitted_at = ${deadline}, auto_submitted = 1
-      WHERE status = 'draft' AND (done != '' OR next != '')
+      WHERE status = 'draft' AND done != '' AND next != ''
         AND datetime('now', '+9 hours') > ${deadline} AND updated_at <= ${deadline}
       RETURNING id, user_id AS userId, week, department`,
   );

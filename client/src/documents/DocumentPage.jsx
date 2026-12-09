@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Icon from '../calendar/Icon.jsx';
 import { Glyph } from '../components/drive/DriveIcon.jsx';
@@ -36,15 +36,24 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
   const [state, setState] = useState('');
   const [mine, setMine] = useState(false);
   const [q, setQ] = useState('');
+  const [qSent, setQSent] = useState(''); // 서버에 보낼 검색어 (치는 동안 0.3초 쉬면)
+  useEffect(() => {
+    const t = setTimeout(() => setQSent(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
   const [anchor, setAnchor] = useState(0); // 보고 있는 줄 번호 (전체 목록에서) → 넓은 목록 10개씩 · 옆 목록 7개씩 페이지가 이걸로 정해짐
   const [editor, setEditor] = useState(null); // { dir } 새로 · { doc } 고치기 · { replyTo } 회신
   const [guide, setGuide] = useState(false);
 
   // 게시판처럼 페이지: 넓은 목록 10개, 공문을 열었을 때 옆 목록 7개 (고른 공문이 든 페이지)
   const perPage = selId ? SIDE_PER_PAGE : BOARD_PER_PAGE;
-  const page = Math.floor(anchor / perPage);
+  // 공문이 줄어 지금 페이지가 끝을 넘으면 마지막 페이지로 (빈 페이지에 "없어요"가 뜨지 않게)
+  const [lastTotal, setLastTotal] = useState(null);
+  const maxPage = lastTotal === null ? Infinity : Math.max(0, Math.ceil(lastTotal / perPage) - 1);
+  const page = Math.min(Math.floor(anchor / perPage), maxPage);
   const offset = page * perPage;
-  const { data, error } = useDocList({ dir, status: state, q: q.trim(), mine: mine ? 'assigned' : '', offset, limit: perPage });
+  const { data, error } = useDocList({ dir, status: state, q: qSent, mine: mine ? 'assigned' : '', offset, limit: perPage });
+  if (data && data.total !== lastTotal) setLastTotal(data.total);
   const docs = data?.docs ?? [];
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / perPage));
   // 볼 공문이 없을 때 한 줄: "전체 공문이 없어요" · "내 담당 공문이 없어요" · "처리 중인 수신 공문이 없어요" · "'○○' 공문이 없어요"

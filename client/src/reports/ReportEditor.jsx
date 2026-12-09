@@ -121,7 +121,7 @@ export default function ReportEditor({ data, chatRooms, chatRoomId, onSaved, onD
           <NoteIcon />
           {data.closed
             ? `마감이 지난 보고예요. 지금 제출하면 ${week < thisWeek ? '"사후 작성"' : '"늦게 냄"'}으로 표시돼요.`
-            : '임시 저장해 두면 마감(금 18:00)에 자동으로 제출돼요. 그 전에 직접 제출해도 돼요.'}
+            : '한 일 · 다음 주 할 일을 적어 임시 저장해 두면 마감(금 18:00)에 자동으로 제출돼요.'}
         </p>
       )}
       {mine?.auto && <p className="rp-note"><NoteIcon />마감이 지나 임시 저장한 내용으로 자동 제출됐어요. 고쳐서 저장할 수 있어요.</p>}

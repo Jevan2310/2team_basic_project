@@ -54,7 +54,7 @@ export function useRangeEvents(from, to) {
       connected ? settle(each((a, b) => googleEvents(token, a, b).then((d) => d.events))) : Promise.resolve({ list: [] }),
     ]).then(([mine, notices, meetings, docs, google]) => {
       if (!alive) return;
-      const error = (mine.error && `내 일정: ${mine.error}`) || (notices.error && `공지 일정: ${notices.error}`) || (meetings.error && `회의실 예약: ${meetings.error}`) || (google.error && `Google 일정: ${google.error}`) || null;
+      const error = (mine.error && `내 일정: ${mine.error}`) || (notices.error && `공지 일정: ${notices.error}`) || (meetings.error && `회의실 예약: ${meetings.error}`) || (docs.error && `공문 기한: ${docs.error}`) || (google.error && `Google 일정: ${google.error}`) || null;
       setResult({ key, mine: mine.list, notices: notices.list, meetings: meetings.list, docs: docs.list, google: google.list, error });
     });
     return () => {

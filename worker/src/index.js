@@ -77,8 +77,9 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(
       runWith({ env, ctx }, async () => {
-        const result = await pullGoogleChanges();
-        if (result.trashed || result.restored || result.skipped) console.log('[google pull]', JSON.stringify(result));
+        // 일마다 따로 잡음 — 하나가 실패해도 나머지는 돌게
+        const result = await pullGoogleChanges().catch((err) => (console.error('[google pull]', err), null));
+        if (result && (result.trashed || result.restored || result.skipped)) console.log('[google pull]', JSON.stringify(result));
         // 주간보고: 마감(금 18:00)이 지난 임시 저장을 자동 제출
         const auto = await autoSubmitDue().catch((err) => console.error('[report auto]', err));
         if (auto) console.log('[report auto]', auto);

@@ -225,7 +225,8 @@ export function CalendarPage({ toast }) {
   const meetSoon = useMyMeetings(t, soonTo);
   const docMonth = useDueDocs(monthFrom, monthTo); // 공문 회신 기한 (실제)
   const docSoon = useDueDocs(t, soonTo);
-  const loadError = month.error ? `Google 일정: ${month.error}` : (mineMonth.error ?? soon.error ?? (noticeMonth.error && `공지 일정: ${noticeMonth.error}`) ?? (meetMonth.error && `회의실 예약: ${meetMonth.error}`));
+  // 오류가 없으면 '' · null 이라 ?? 대신 || 로 이어야 뒤쪽 오류까지 보임
+  const loadError = month.error ? `Google 일정: ${month.error}` : mineMonth.error || soon.error || (noticeMonth.error && `공지 일정: ${noticeMonth.error}`) || (meetMonth.error && `회의실 예약: ${meetMonth.error}`) || (docMonth.error && `공문 기한: ${docMonth.error}`) || null;
   const holidays = useHolidays();
   const [hidden, setHidden] = useState(readHidden);
   const shown = (e) => !hidden.has(e.kind);

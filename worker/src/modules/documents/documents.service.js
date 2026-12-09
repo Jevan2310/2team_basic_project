@@ -2,7 +2,7 @@ import { pool, batch, queryIn } from '../../lib/db.js';
 import { getIo } from '../../realtime/io.js';
 import { findFile } from '../drive/drive.service.js';
 import { checkRange } from '../calendar/calendar.rules.js';
-import { nowKst, addDays } from '../meetings/meetings.rules.js';
+import { nowKst, addDays, daysBetween } from '../meetings/meetings.rules.js';
 import { cleanDoc, checkStatus, cleanNote, LIMITS, DIR_LABEL, FIRST_STATUS, DONE_STATUS, STATUSES, badRequest, forbidden, notFound } from './documents.rules.js';
 
 // 공문 대장. 화면(REST, documents.routes.js)과 봇 도구(bot/tools/documents.js)가 같은 함수를 쓴다. 모두 "누가 하는지(user)"를 받는다
@@ -29,7 +29,6 @@ const SELECT = `SELECT d.id, d.dir, d.doc_no AS docNo, d.title, d.org, d.org_ref
   (SELECT COUNT(*) FROM official_doc_notes n WHERE n.doc_id = d.id AND n.kind = 'comment') AS noteCount
   FROM official_docs d LEFT JOIN users a ON a.id = d.assignee_id LEFT JOIN users c ON c.id = d.created_by`;
 
-const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 const canEditOf = (user, d) => isAdmin(user) || d.createdById === user.id || d.assigneeId === user.id || (Boolean(d.department) && user.department === d.department);
 const canDeleteOf = (user, d) => isAdmin(user) || d.createdById === user.id;
 const isOpen = (d) => d.status !== DONE_STATUS[d.dir];
@@ -157,11 +156,14 @@ export async function listDocs(user, { dir, status, q, mine, offset = 0, limit =
   const size = Math.min(Math.max(Number(limit) || 50, 1), 100);
   const from = Math.max(Number(offset) || 0, 0);
   const [rows] = await pool.query(`${SELECT} WHERE ${where} ORDER BY d.doc_date DESC, d.id DESC LIMIT ? OFFSET ?`, [...args, size, from]);
-  const total = await countWhere([where, args]);
-  const mineCount = await countWhere(whereOf(user, { dir, status, q, mine: 'assigned' }));
-  const openCount = await countWhere(whereOf(user, { dir, status: 'open', q, mine }));
-  const [counts] = await pool.query('SELECT dir, status, COUNT(*) AS n FROM official_docs GROUP BY dir, status');
-  const myOpen = await countWhere(whereOf(user, { status: 'open', mine: 'assigned' }));
+  // 서로 기대지 않는 세기라 한꺼번에
+  const [total, mineCount, openCount, [counts], myOpen] = await Promise.all([
+    countWhere([where, args]),
+    countWhere(whereOf(user, { dir, status, q, mine: 'assigned' })),
+    countWhere(whereOf(user, { dir, status: 'open', q, mine })),
+    pool.query('SELECT dir, status, COUNT(*) AS n FROM official_docs GROUP BY dir, status'),
+    countWhere(whereOf(user, { status: 'open', mine: 'assigned' })),
+  ]);
   const byDir = { in: {}, out: {} };
   for (const c of counts) byDir[c.dir][c.status] = c.n;
   return { docs: rows.map((d) => shape(user, d)), total, counts: byDir, myOpen, mineCount, openCount };
@@ -221,7 +223,14 @@ export async function createDoc(user, dir, input) {
     }
   }
   if (!id) throw Object.assign(new Error('문서번호를 정하지 못했어요. 다시 해 주세요.'), { status: 409 });
-  await batch([...fileRows(id, v.fileIds), event(id, user, `${DIR_LABEL[dir]} 공문 등록${v.replyTo ? ' (회신)' : ''}`)]);
+  try {
+    await batch([...fileRows(id, v.fileIds), event(id, user, `${DIR_LABEL[dir]} 공문 등록${v.replyTo ? ' (회신)' : ''}`)]);
+  } catch (err) {
+    // 첨부를 못 붙였으면 (그사이 파일이 지워짐 등) 방금 만든 공문도 지움 → 첨부 없는 공문 · 번호만 늘어난 공문이 남지 않게
+    await pool.query('DELETE FROM official_docs WHERE id = ?', [id]).catch(() => {});
+    if (err.code === 'ER_NO_REFERENCED_ROW_2') throw badRequest('첨부한 파일 중에 그사이 지워진 파일이 있어요. 첨부를 다시 골라 주세요.');
+    throw err;
+  }
   if (v.replyTo) await pool.query(...event(v.replyTo, user, `회신 공문 작성 시작`));
   const d = await rowOf(id);
   changed();
@@ -277,6 +286,15 @@ export async function setStatus(user, id, rawStatus) {
     ],
     event(id, user, d.dir === 'out' && d.status === '발송완료' ? '발송 취소 → 작성중' : `상태: ${d.status} → ${status}`),
   ];
+  // 회신(발신)을 발송 취소하면: 원문이 이 회신 때문에 처리완료였고 발송한 다른 회신도 없으면 원문을 검토중으로 되돌림
+  if (d.dir === 'out' && d.status === '발송완료' && status !== '발송완료' && d.replyTo) {
+    const [[orig]] = await pool.query('SELECT status FROM official_docs WHERE id = ?', [d.replyTo]);
+    const [[other]] = await pool.query(`SELECT COUNT(*) AS n FROM official_docs WHERE reply_to = ? AND id != ? AND status = '발송완료'`, [d.replyTo, id]);
+    if (orig?.status === '처리완료' && !other.n) {
+      steps.push([`UPDATE official_docs SET status = '검토중', done_at = NULL, updated_at = datetime('now', '+9 hours') WHERE id = ?`, [d.replyTo]]);
+      steps.push(event(d.replyTo, user, `회신 ${d.docNo} 발송 취소 → 검토중`));
+    }
+  }
   // 회신(발신)을 발송하면 원문(수신)은 처리완료
   if (status === '발송완료' && d.replyTo) {
     const [[orig]] = await pool.query('SELECT status FROM official_docs WHERE id = ?', [d.replyTo]);
@@ -321,9 +339,13 @@ export async function deleteNote(user, noteId) {
   return getDoc(user, n.docId);
 }
 
-// ── 예약 실행: 회신 기한 알림 (하루 전 · 당일, 하루 한 번) ──
+// ── 예약 실행: 회신 기한 알림 (하루 전 · 당일, 하루 한 번, 근무 시간에) ──
+// 근무 시간(09:00~18:00)에만 — 예약 실행 첫 회차(새벽 1시)에 아무도 없을 때 보내고 "오늘 보냄"으로 막히지 않게
+// (예약 실행은 2시간마다라 한국 시간 9 · 11 · 13 · 15 · 17시에 돎 → 9시 회차에 보냄. 놓쳐도 홈 "지금 할 일"에는 늘 보임)
 export async function remindDue() {
-  const today = nowKst().date;
+  const now = nowKst();
+  if (now.time < '09:00' || now.time >= '18:00') return 0;
+  const today = now.date;
   const [rows] = await pool.query(
     `${SELECT} WHERE d.dir = 'in' AND d.status IN ('접수', '검토중') AND d.due_date IN (?, ?) AND (d.due_reminded IS NULL OR d.due_reminded != ?)`,
     [today, addDays(today, 1), today],
