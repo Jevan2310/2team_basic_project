@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import Icon from '../calendar/Icon.jsx';
-import { useReportOverview, reportApi, weekTitle, weekRange, deadlineText, addDays, mondayOf, stamp, todayStr } from './reportStore.js';
+import { useReportOverview, reportApi, weekTitle, deadlineText, addDays, mondayOf, stamp, todayStr } from './reportStore.js';
 import ReportEditor from './ReportEditor.jsx';
 import ReportView from './ReportView.jsx';
 import ReportGuide from './ReportGuide.jsx';
+import WeekPicker from './WeekPicker.jsx';
 import './reports.css';
 
 // 주간보고 (실제 저장, /api/reports)
-// - 위: 주 넘기기 (‹ 12월 2주차 ›, 주소 ?week=) + 사용법
+// - 위: 주 넘기기 (‹ 12월 2주차 ›, 가운데를 누르면 달력에서 주 고르기, 주소 ?week=) + 사용법
 // - 내 보고 카드: 누르면 그 자리에서 아래로 펼쳐지며 쓰기 (화면 폭을 다 써서 "한 일 | 다음 주 할 일" 나란히)
 // - 팀별 현황: 모든 부서의 제출률을 순위로 (내 팀 강조). 카드를 누르면 펼쳐져 팀원 목록
 //   같은 부서 · 관리자는 이름을 눌러 보고 내용 (팀장·관리자는 확인 + 의견), 다른 팀은 누가 냈는지만
@@ -113,10 +114,7 @@ export default function ReportPage({ rooms: chatRooms, toast }) {
           <button type="button" className="rp-arrow" onClick={() => setWeek(addDays(shown, -7))} aria-label="지난주">
             <Chevron d="M15 6l-6 6 6 6" />
           </button>
-          <div className="rp-week">
-            <strong>{weekTitle(shown)}</strong>
-            <small>{weekRange(shown)}</small>
-          </div>
+          <WeekPicker value={shown} thisWeek={data.thisWeek} onChange={setWeek} />
           <button type="button" className="rp-arrow" onClick={() => setWeek(addDays(shown, 7))} aria-label="다음 주" disabled={shown >= data.thisWeek}>
             <Chevron d="M9 6l6 6-6 6" />
           </button>

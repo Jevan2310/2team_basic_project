@@ -193,3 +193,41 @@ body .tt-page.rp-page button.rp-teamcard-top { display: flex; align-items: cente
 .rp-missed span { margin-right: 4px; }
 body .tt-page.rp-page .rp-missed button { height: 30px; padding: 0 12px; border: 1px solid #fcd34d; border-radius: 999px; background: var(--surface); font-size: 13px; font-weight: 600; color: #92400e; }
 body .tt-page.rp-page .rp-missed button:hover, body .tt-page.rp-page .rp-missed button.on { border-color: #f59e0b; background: #fef3c7; }
+
+/* 주 고르기 (WeekPicker): 가운데 버튼 + 달력 (body 아래에 뜸) */
+body .tt-page.rp-page button.wpick-btn { padding: 3px 10px; border: none; border-radius: 10px; background: none; color: var(--text); cursor: pointer; }
+body .tt-page.rp-page button.wpick-btn:hover, body .tt-page.rp-page button.wpick-btn.open { background: #f1f3f5; }
+.wpick-btn strong { display: inline-flex; align-items: center; gap: 4px; }
+.wpick-btn strong svg { color: var(--muted); transition: transform 0.2s; }
+.wpick-btn.open strong svg { transform: rotate(180deg); }
+.wpick-pop { position: fixed; z-index: var(--z-menu); padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 32px rgb(15 23 42 / 0.16); }
+.wpick-head { display: flex; align-items: center; gap: 2px; margin-bottom: 8px; padding-left: 4px; }
+.wpick-head strong { flex: 1; font-size: 15px; }
+.wpick-head button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.wpick-head button:hover:not(:disabled) { background: #f1f3f5; color: var(--text); }
+.wpick-head button:disabled { opacity: 0.35; cursor: default; }
+.wpick-dows, .wpick-row { display: grid; grid-template-columns: repeat(7, 1fr) 14px; align-items: center; }
+.wpick-dows span { padding: 4px 0; font-size: 11.5px; font-weight: 600; text-align: center; color: var(--muted); }
+.wpick-dows .sat, .wpick-row .sat { color: #3b6fd8; }
+.wpick-dows .sun, .wpick-row .sun { color: #e5484d; }
+.wpick-rows { display: flex; flex-direction: column; gap: 2px; }
+.wpick-row { width: 100%; height: 36px; padding: 0 4px 0 0; border: none; border-radius: 10px; background: none; font: inherit; font-size: 13.5px; color: var(--text); cursor: pointer; font-variant-numeric: tabular-nums; }
+.wpick-row span { text-align: center; }
+.wpick-row span.out { opacity: 0.38; }
+.wpick-row span.today { font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.wpick-row:hover:not(:disabled), .wpick-row:focus-visible { outline: none; background: color-mix(in srgb, var(--primary) 8%, transparent); }
+.wpick-row.now { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--primary) 45%, transparent); }
+.wpick-row.sel { background: var(--primary); color: #fff; }
+.wpick-row.sel span, .wpick-row.sel .sat, .wpick-row.sel .sun { color: #fff; opacity: 1; }
+.wpick-row.sel span.out { opacity: 0.7; }
+.wpick-row:disabled { opacity: 0.35; cursor: default; }
+.wpick-mark { justify-self: center; width: 7px; height: 7px; border-radius: 50%; }
+.wpick-mark.submitted { background: var(--primary); }
+.wpick-mark.draft { background: #f59e0b; }
+.wpick-row.sel .wpick-mark.submitted { background: #fff; }
+.wpick-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.wpick-legend { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+.wpick-legend .wpick-mark { display: inline-block; margin-left: 4px; }
+.wpick-foot button { height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; }
+.wpick-foot button:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+.wpick-foot button:disabled { opacity: 0.45; cursor: default; }
