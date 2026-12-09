@@ -14,8 +14,10 @@ import './reports.css';
 // - 팀별 현황: 모든 부서의 제출률을 순위로 (내 팀 강조). 카드를 누르면 펼쳐져 팀원 목록
 //   같은 부서 · 관리자는 이름을 눌러 보고 내용 (팀장·관리자는 확인 + 의견), 다른 팀은 누가 냈는지만
 // ?id=보고번호 (채팅 카드) → 그 보고, ?write=1 (홈 "주간보고 쓰기") → 내 보고 펼치기
-const STATUS = { none: '아직', draft: '임시 저장', submitted: '제출', late: '늦게 냄', checked: '확인 ✓' };
-const memberState = (m) => (m.status === 'submitted' ? (m.checked ? 'checked' : m.late ? 'late' : 'submitted') : m.status);
+const STATUS = { none: '아직', draft: '임시 저장', submitted: '제출', late: '늦게 냄', posthoc: '사후 작성', auto: '자동 제출', checked: '확인 ✓' };
+// 제출한 보고의 표시: 팀장 확인 > 사후 작성 > 늦게 냄 > 자동 제출 > 제출
+const submittedState = (r) => (r.checked ? 'checked' : r.posthoc ? 'posthoc' : r.late ? 'late' : r.auto ? 'auto' : 'submitted');
+const memberState = (m) => (m.status === 'submitted' ? submittedState(m) : m.status);
 
 export default function ReportPage({ rooms: chatRooms, toast }) {
   const { token } = useAuth();
@@ -78,8 +80,8 @@ export default function ReportPage({ rooms: chatRooms, toast }) {
 
   const shown = data.week;
   const mine = data.mine;
-  const myState = mine ? (mine.status === 'submitted' ? (mine.checked ? 'checked' : mine.late ? 'late' : 'submitted') : 'draft') : 'none';
-  const MY_STATUS = { none: '아직 안 씀', draft: '임시 저장', submitted: '제출함', late: '제출 · 늦게 냄', checked: '팀장 확인' };
+  const myState = mine ? (mine.status === 'submitted' ? submittedState(mine) : 'draft') : 'none';
+  const MY_STATUS = { none: '아직 안 씀', draft: '임시 저장', submitted: '제출함', late: '제출 · 늦게 냄', posthoc: '사후 작성', auto: '자동 제출', checked: '팀장 확인' };
   const preview = mine?.done?.split('\n').filter((l) => l.trim()).slice(0, 2) ?? [];
   const isOpen = (t) => (openTeams ? openTeams.includes(t.department) : t.mine);
   const toggleTeam = (t) => setOpenTeams((prev) => {
@@ -125,6 +127,28 @@ export default function ReportPage({ rooms: chatRooms, toast }) {
           )}
         </div>
       </header>
+
+      {/* 지난 보고가 빠졌으면: 사후 작성 바로가기 */}
+      {data.missed.length > 0 && (
+        <div className="rp-missed">
+          <span>
+            아직 안 낸 지난 보고가 <strong>{data.missed.length}주</strong> 있어요
+          </span>
+          {data.missed.map((w) => (
+            <button
+              key={w}
+              type="button"
+              className={w === shown ? 'on' : ''}
+              onClick={() => {
+                setQuery({ week: w });
+                setWriting(true);
+              }}
+            >
+              {weekTitle(w)} 사후 작성
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* 내 보고: 누르면 펼쳐져 쓰기 */}
       <section className={`rp-mycard ${writing ? 'open' : ''} ${myState}`}>
@@ -188,6 +212,7 @@ export default function ReportPage({ rooms: chatRooms, toast }) {
                       <strong>
                         {t.department}
                         {t.mine && <em>내 팀</em>}
+                        {t.rate === 1 && <span className="rp-full-tag">모두 제출</span>}
                       </strong>
                       <small>
                         {t.submitted} / {t.total}명 제출

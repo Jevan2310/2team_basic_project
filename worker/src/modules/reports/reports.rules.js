@@ -32,6 +32,10 @@ export function weekOf(value) {
 // 마감: 그 주 금요일 18:00 → 'YYYY-MM-DD HH:MM' (submitted_at 'YYYY-MM-DD HH:MM:SS' 와 바로 비교)
 export const deadlineOf = (week) => `${addDays(week, 4)} ${DEADLINE_TIME}`;
 export const isLate = (week, submittedAt) => Boolean(submittedAt) && submittedAt.slice(0, 16) > deadlineOf(week);
+// 그 주(일요일)가 다 지나서 낸 보고 = 사후 작성
+export const isPosthoc = (week, submittedAt) => Boolean(submittedAt) && submittedAt.slice(0, 10) > addDays(week, 6);
+// 지난 주 중 빠진 보고를 찾아 보여 줄 기간 (사후 작성 바로가기)
+export const MISSED_WEEKS = 4;
 export function deadlinePassed(week) {
   const now = nowKst();
   return `${now.date} ${now.time}` > deadlineOf(week);

@@ -4,9 +4,12 @@ import { addDays, nowKst } from '../meetings/meetings.rules.js';
 import { listMine as listMyMeetings } from '../meetings/meetings.service.js';
 import {
   weekOf,
+  mondayOf,
   thisWeek,
   deadlineOf,
   isLate,
+  isPosthoc,
+  MISSED_WEEKS,
   deadlinePassed,
   checkWritableWeek,
   cleanReport,
@@ -36,7 +39,7 @@ const isAdmin = (u) => u.role === 'admin';
 const isLead = (u) => u.position === '팀장';
 
 const SELECT = `SELECT r.id, r.user_id AS userId, r.week, r.department, r.done, r.next, r.issue, r.status, r.submitted_at AS submittedAt,
-  r.checked_by AS checkedBy, r.checked_at AS checkedAt, r.feedback, r.updated_at AS updatedAt,
+  r.checked_by AS checkedBy, r.checked_at AS checkedAt, r.feedback, r.auto_submitted AS auto, r.updated_at AS updatedAt,
   u.nickname, u.department AS userDept, u.position, c.nickname AS checkerName
   FROM weekly_reports r JOIN users u ON u.id = r.user_id LEFT JOIN users c ON c.id = r.checked_by`;
 
@@ -55,6 +58,8 @@ function shape(user, r) {
     status: r.status,
     submittedAt: r.submittedAt,
     late: r.status === 'submitted' && isLate(r.week, r.submittedAt),
+    posthoc: r.status === 'submitted' && isPosthoc(r.week, r.submittedAt),
+    auto: r.status === 'submitted' && Boolean(r.auto),
     author: { id: r.userId, nickname: r.nickname, department: r.userDept, position: r.position ?? null },
     checked: r.checkedAt ? { by: r.checkerName ?? '(알 수 없음)', at: r.checkedAt } : null,
     feedback: r.feedback,
@@ -84,6 +89,7 @@ async function announce(department, extraIds = []) {
 
 // ── 읽기 ──
 export async function overview(user, { week: rawWeek } = {}) {
+  await autoSubmitDue(); // 마감이 지난 임시 저장은 먼저 자동 제출 (예약 실행이 돌기 전에 열어도 맞게)
   const week = weekOf(rawWeek);
   const [[mineRow]] = await pool.query(`${SELECT} WHERE r.user_id = ? AND r.week = ?`, [user.id, week]);
   const [[lastRow]] = await pool.query('SELECT next FROM weekly_reports WHERE user_id = ? AND week = ?', [user.id, addDays(week, -7)]);
@@ -114,6 +120,8 @@ export async function overview(user, { week: rawWeek } = {}) {
             reportId: r && canSee(user, r) ? r.id : null,
             submittedAt: status === 'submitted' ? r.submittedAt : null,
             late: status === 'submitted' && isLate(week, r.submittedAt),
+            posthoc: status === 'submitted' && isPosthoc(week, r.submittedAt),
+            auto: status === 'submitted' && Boolean(r.auto),
             checked: status === 'submitted' && Boolean(r.checkedAt),
           };
         });
@@ -141,9 +149,18 @@ export async function overview(user, { week: rawWeek } = {}) {
     t.rank = i > 0 && teams[i - 1].rate === t.rate && teams[i - 1].completedAt === t.completedAt ? teams[i - 1].rank : i + 1;
   });
 
+  // 빠진 보고 (사후 작성 바로가기): 지난 4주 중 내가 아직 안 낸 주 (들어오기 전 주는 빼고)
+  const current = thisWeek();
+  const recent = Array.from({ length: MISSED_WEEKS }, (_, i) => addDays(current, -7 * (i + 1)));
+  const [[joined]] = await pool.query('SELECT created_at AS at FROM users WHERE id = ?', [user.id]);
+  const [sent] = await pool.query(`SELECT week FROM weekly_reports WHERE user_id = ? AND status = 'submitted' AND week IN (?)`, [user.id, recent]);
+  const since = joined?.at ? mondayOf(joined.at.slice(0, 10)) : current;
+  const missed = user.role === 'bot' ? [] : recent.filter((w) => w >= since && !sent.some((x) => x.week === w));
+
   return {
     week,
-    thisWeek: thisWeek(),
+    thisWeek: current,
+    missed,
     deadline: deadlineOf(week),
     closed: deadlinePassed(week),
     mine: mineRow ? shape(user, mineRow) : null,
@@ -166,6 +183,24 @@ export async function history(user, userId) {
     .map((r) => shape(user, r));
 }
 
+// ── 마감 자동 제출 ──
+// 마감(금 18:00)이 지났는데 아직 임시 저장인 보고 → 제출 (제출 시각 = 마감 시각이라 "늦게 냄" 아님, "자동 제출" 표시)
+// 마감 전에 저장한 것만: 마감 뒤에 쓰기 시작한 임시 저장(사후 작성 중)은 그대로 둠. 내용이 비었으면 그대로
+// 예약 실행(index.js scheduled, 2시간마다)과 주간보고 화면을 열 때 부름 — 여러 번 불러도 한 번만 바뀜
+export async function autoSubmitDue() {
+  const deadline = "date(week, '+4 days') || ' 18:00:00'";
+  const [rows] = await pool.query(
+    `UPDATE weekly_reports SET status = 'submitted', submitted_at = ${deadline}, auto_submitted = 1
+      WHERE status = 'draft' AND (done != '' OR next != '')
+        AND datetime('now', '+9 hours') > ${deadline} AND updated_at <= ${deadline}
+      RETURNING id, user_id AS userId, week, department`,
+  );
+  if (!rows.length) return 0;
+  for (const dept of new Set(rows.map((r) => r.department))) await announce(dept, rows.filter((r) => r.department === dept).map((r) => r.userId));
+  for (const r of rows) getIo().to(`user:${r.userId}`).emit('report:auto', { id: r.id, week: r.week });
+  return rows.length;
+}
+
 // ── 쓰기 ──
 export async function saveMine(user, rawWeek, input, { submit = false } = {}) {
   if (user.role === 'bot') throw forbidden('봇은 주간보고를 쓸 수 없어요.');
@@ -185,7 +220,7 @@ export async function saveMine(user, rawWeek, input, { submit = false } = {}) {
     await pool.query(
       `UPDATE weekly_reports SET done = ?, next = ?, issue = ?, status = ?,
               department = CASE WHEN status = 'draft' THEN ? ELSE department END,
-              submitted_at = ${firstSubmit ? "datetime('now', '+9 hours')" : 'submitted_at'},
+              submitted_at = ${firstSubmit ? "datetime('now', '+9 hours')" : 'submitted_at'}, auto_submitted = ${firstSubmit ? 0 : 'auto_submitted'},
               checked_by = ${changed ? 'NULL' : 'checked_by'}, checked_at = ${changed ? 'NULL' : 'checked_at'},
               updated_at = datetime('now', '+9 hours')
         WHERE id = ?`,
@@ -203,7 +238,7 @@ export async function unsubmit(user, id) {
   if (row.userId !== user.id) throw forbidden('내 보고만 제출을 취소할 수 있어요.');
   if (row.status !== 'submitted') throw badRequest('아직 제출하지 않은 보고예요.');
   if (row.checkedAt) throw badRequest('팀장이 이미 확인한 보고는 제출을 취소할 수 없어요. 내용을 고치면 다시 확인받아요.');
-  await pool.query(`UPDATE weekly_reports SET status = 'draft', submitted_at = NULL, updated_at = datetime('now', '+9 hours') WHERE id = ?`, [id]);
+  await pool.query(`UPDATE weekly_reports SET status = 'draft', submitted_at = NULL, auto_submitted = 0, updated_at = datetime('now', '+9 hours') WHERE id = ?`, [id]);
   await announce(row.department, [user.id]);
   return shape(user, await rowOf(id));
 }

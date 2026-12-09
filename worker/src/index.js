@@ -17,6 +17,7 @@ import meetingRoutes from './modules/meetings/meetings.routes.js';
 import reportRoutes from './modules/reports/reports.routes.js';
 import { REALTIME_NAME } from './realtime/io.js';
 import { pullGoogleChanges } from './modules/drive/googleFiles.js';
+import { autoSubmitDue } from './modules/reports/reports.service.js';
 export { Realtime } from './realtime/Realtime.js';
 
 // TeamTalk Worker 입구: /api/* 는 Hono 라우터, /ws 는 실시간(Durable Object), /uploads/* 는 R2 의 사진, 나머지는 화면(정적 파일)
@@ -67,7 +68,7 @@ app.onError((err, c) => {
   return c.json({ message: '서버 오류가 났어요.' }, 500);
 });
 
-// 예약 실행 (wrangler.jsonc triggers.crons, 2시간마다): 구글에서 지우거나 되살린 구글 문서를 TeamTalk 드라이브에 맞춤
+// 예약 실행 (wrangler.jsonc triggers.crons, 2시간마다): 구글에서 지우거나 되살린 구글 문서를 TeamTalk 드라이브에 맞춤 + 주간보고 마감 자동 제출
 export default {
   fetch: app.fetch,
   async scheduled(event, env, ctx) {
@@ -75,6 +76,9 @@ export default {
       runWith({ env, ctx }, async () => {
         const result = await pullGoogleChanges();
         if (result.trashed || result.restored || result.skipped) console.log('[google pull]', JSON.stringify(result));
+        // 주간보고: 마감(금 18:00)이 지난 임시 저장을 자동 제출
+        const auto = await autoSubmitDue().catch((err) => console.error('[report auto]', err));
+        if (auto) console.log('[report auto]', auto);
       }),
     );
   },

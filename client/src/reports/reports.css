@@ -16,9 +16,11 @@ body .tt-page.rp-page button.rp-thisweek:hover { border-color: var(--primary); c
 .rp-status { padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #f1f5f9; color: var(--muted); }
 .rp-status.draft { background: #fef3c7; color: #b45309; }
 .rp-status.submitted { background: var(--primary-soft); color: var(--primary); }
-.rp-status.checked { background: #dcfce7; color: #15803d; }
-.rp-status.late { background: #ffedd5; color: #c2410c; }
-.rp-status.note { background: #f0fdf4; color: #15803d; font-weight: 600; }
+.rp-status.checked { background: var(--primary); color: #fff; }
+.rp-status.late { background: #fef3c7; color: #92400e; }
+.rp-status.note { background: #f1f5f9; color: var(--text-2); font-weight: 600; }
+.rp-status.auto, .rp-pill.auto { background: #f1f5f9; color: var(--text-2); }
+.rp-status.posthoc, .rp-pill.posthoc { background: #fef3c7; color: #92400e; }
 .rp-deadline { font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .rp-deadline.closed { color: #dc2626; }
 .rp-deadline.inline { display: block; margin: 0 0 12px; }
@@ -71,9 +73,9 @@ body .tt-page.rp-page .rp-btn.primary { background: var(--primary); border-color
 body .tt-page.rp-page .rp-btn.ghost { border-color: transparent; background: none; color: var(--muted); }
 body .tt-page.rp-page .rp-btn.small { padding: 0 12px; font-size: 13px; }
 
-.rp-feedback { padding: 10px 14px; border-radius: 12px; background: #f0fdf4; border: 1px solid #bbf7d0; }
+.rp-feedback { padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--primary) 5%, var(--surface)); border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--border)); }
 .rp-feedback.stale { background: #f8fafc; border-color: var(--border); }
-.rp-feedback strong { font-size: 12.5px; color: #15803d; }
+.rp-feedback strong { font-size: 12.5px; color: var(--primary); }
 .rp-feedback.stale strong { color: var(--muted); }
 .rp-feedback p { margin: 4px 0 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
@@ -82,7 +84,8 @@ body .tt-page.rp-page .rp-btn.small { padding: 0 12px; font-size: 13px; }
 .rp-body p { margin: 0; font-size: 14.5px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* 부서 현황 */
-.rp-tocheck { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: #fef3c7; color: #b45309; font-size: 12px; font-weight: 700; }
+.rp-tocheck { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-2); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.rp-tocheck::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #f59e0b; }
 .rp-members { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .rp-member { display: grid; grid-template-columns: 30px 1fr auto; grid-template-rows: auto auto; align-items: center; column-gap: 10px; width: 100%; padding: 7px 8px; border: none; border-radius: 10px; background: none; font: inherit; text-align: left; color: var(--text); }
 button.rp-member { cursor: pointer; }
@@ -98,8 +101,8 @@ body .tt-page.rp-page button.rp-member:hover { background: #f6f7f9; }
 .rp-pill { grid-row: span 2; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #f1f5f9; color: var(--muted); white-space: nowrap; }
 .rp-pill.draft { background: #fef3c7; color: #b45309; }
 .rp-pill.submitted { background: var(--primary-soft); color: var(--primary); }
-.rp-pill.submitted.late { background: #ffedd5; color: #c2410c; }
-.rp-pill.checked { background: #dcfce7; color: #15803d; }
+.rp-pill.submitted.late { background: #fef3c7; color: #92400e; }
+.rp-pill.checked { background: var(--primary); color: #fff; }
 .rp-remind { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 12px; }
 
 /* 남의 보고 보기 · 채팅 창 */
@@ -134,7 +137,7 @@ body .tt-page.rp-page button.rp-member:hover { background: #f6f7f9; }
 body .tt-page.rp-page button.rp-mycard-top { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px 20px; border: none; border-radius: 18px; background: none; text-align: left; color: var(--text); cursor: pointer; flex-wrap: wrap; }
 .rp-mycard-icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 14px; background: var(--primary-soft); color: var(--primary); }
 .rp-mycard.submitted .rp-mycard-icon, .rp-mycard.late .rp-mycard-icon { background: #e0e7ff; }
-.rp-mycard.checked .rp-mycard-icon { background: #dcfce7; color: #15803d; }
+.rp-mycard.checked .rp-mycard-icon { background: var(--primary); color: #fff; }
 .rp-mycard-text { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 180px; }
 .rp-mycard-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .rp-mycard-line strong { font-size: 16px; }
@@ -157,25 +160,36 @@ body .tt-page.rp-page button.rp-mycard-top { display: flex; align-items: center;
 .rp-teamcard.open { box-shadow: 0 6px 22px rgb(15 23 42 / 0.07); }
 body .tt-page.rp-page button.rp-teamcard-top { display: flex; align-items: center; gap: 12px; width: 100%; padding: 0; border: none; background: none; text-align: left; color: var(--text); cursor: pointer; }
 .rp-rank { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 10px; background: #f1f5f9; font-size: 14px; font-weight: 800; color: var(--muted); }
-.rp-rank.r1 { background: #fef3c7; color: #b45309; }
-.rp-rank.r2 { background: #e2e8f0; color: #475569; }
-.rp-rank.r3 { background: #ffedd5; color: #c2410c; }
+.rp-rank.r1 { background: var(--primary); color: #fff; }
+.rp-rank.r2 { background: var(--primary-soft); color: var(--primary); }
+.rp-rank.r3 { background: color-mix(in srgb, var(--primary) 6%, var(--surface)); color: color-mix(in srgb, var(--primary) 70%, var(--muted)); }
 .rp-teamcard-name { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .rp-teamcard-name strong { display: flex; align-items: center; gap: 6px; font-size: 15px; }
 .rp-teamcard-name em { padding: 0 6px; border-radius: 5px; background: var(--primary-soft); color: var(--primary); font-size: 11px; font-style: normal; font-weight: 700; }
 .rp-teamcard-name small { font-size: 12px; color: var(--muted); }
 .rp-rate { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.rp-teamcard.full .rp-rate { color: #15803d; }
+.rp-teamcard.full { background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 5%, var(--surface)), var(--surface) 70%); border-color: color-mix(in srgb, var(--primary) 30%, var(--border)); }
+.rp-teamcard.full .rp-rate { color: var(--primary); }
+.rp-full-tag { display: inline-flex; align-items: center; gap: 3px; padding: 0 7px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-size: 11px; font-weight: 700; }
 .rp-bar { height: 6px; margin: 10px 0 10px; border-radius: 999px; background: #eef1f5; overflow: hidden; }
 .rp-bar span { display: block; height: 100%; border-radius: inherit; background: var(--primary); transition: width 0.4s var(--ease); }
-.rp-teamcard.full .rp-bar span { background: #22c55e; }
+.rp-bar span { background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 70%, #818cf8), var(--primary)); }
 .rp-dots { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .rp-dot { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #f1f5f9; color: var(--text-3); font-size: 11px; font-weight: 700; box-shadow: inset 0 0 0 1.5px #e2e8f0; }
 .rp-dot.submitted { background: var(--primary-soft); color: var(--primary); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--primary) 45%, transparent); }
-.rp-dot.late { background: #ffedd5; color: #c2410c; box-shadow: inset 0 0 0 1.5px #fdba74; }
-.rp-dot.checked { background: #dcfce7; color: #15803d; box-shadow: inset 0 0 0 1.5px #86efac; }
+.rp-dot.late { background: #fef3c7; color: #92400e; box-shadow: inset 0 0 0 1.5px #fcd34d; }
+.rp-dot.checked { background: var(--primary); color: #fff; box-shadow: none; }
 .rp-dot.me { outline: 2px solid var(--primary); outline-offset: 1px; }
 .rp-dots .rp-tocheck { margin-left: auto; }
 .rp-teamcard.open .rp-dots { display: none; }
 .rp-teamcard .rp-members { margin-top: 2px; }
-.rp-pill.late { background: #ffedd5; color: #c2410c; }
+.rp-pill.late { background: #fef3c7; color: #92400e; }
+
+/* 안내 한 줄 (자동 제출 · 마감 지남) */
+.rp-note { margin: 0; padding: 8px 12px; border-radius: 10px; background: #f8fafc; color: var(--text-2); font-size: 13px; }
+.rp-note.warn { background: #fffbeb; color: #92400e; }
+/* 빠진 지난 보고 → 사후 작성 */
+.rp-missed { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: -6px 0 14px; padding: 10px 14px; border: 1px solid #fde68a; border-radius: 14px; background: #fffbeb; font-size: 13.5px; color: #92400e; }
+.rp-missed span { margin-right: 4px; }
+body .tt-page.rp-page .rp-missed button { height: 30px; padding: 0 12px; border: 1px solid #fcd34d; border-radius: 999px; background: var(--surface); font-size: 13px; font-weight: 600; color: #92400e; }
+body .tt-page.rp-page .rp-missed button:hover, body .tt-page.rp-page .rp-missed button.on { border-color: #f59e0b; background: #fef3c7; }

@@ -116,6 +116,12 @@ export function UnreadProvider({ children }) {
       setToasts((prev) => [...prev.slice(-2), toast]);
       setTimeout(() => dismiss(toast.id), kind === 'remind' ? TOAST_MS * 2 : TOAST_MS);
     };
+    // 마감이 지나 내 임시 저장 보고가 자동 제출됨
+    const onReportAuto = ({ week }) => {
+      const toast = { id: `report-auto-${week}-${Date.now()}`, kind: 'report', roomName: '📝 주간보고를 자동 제출했어요', content: '마감이 지나 임시 저장한 내용으로 냈어요. 필요하면 고쳐 주세요', link: `/w/report?week=${week}` };
+      setToasts((prev) => [...prev.slice(-2), toast]);
+      setTimeout(() => dismiss(toast.id), TOAST_MS);
+    };
     const onReportChecked = onReport('checked');
     const onReportRemind = onReport('remind');
     const onNoticeNew = onNotice('new');
@@ -147,6 +153,7 @@ export function UnreadProvider({ children }) {
     socket.on('meeting:leave', onMeetingLeave);
     socket.on('report:checked', onReportChecked);
     socket.on('report:remind', onReportRemind);
+    socket.on('report:auto', onReportAuto);
     return () => {
       socket.off('notify:message', onNotify);
       socket.off('room:read', onRead);
@@ -161,6 +168,7 @@ export function UnreadProvider({ children }) {
       socket.off('meeting:leave', onMeetingLeave);
       socket.off('report:checked', onReportChecked);
       socket.off('report:remind', onReportRemind);
+      socket.off('report:auto', onReportAuto);
     };
   }, [dismiss, myId]);
 

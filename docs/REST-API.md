@@ -290,7 +290,7 @@
 
 | 메서드 | 주소 | 보내는 값 | 받는 값 | 오류 |
 |---|---|---|---|---|
-| GET | `/api/reports?week=` | — | `{ week, thisWeek, deadline, closed, mine, lastNext, teams, team, totals }` 그 주 내 보고 + **모든 부서** 제출 현황 (순위, `team` 은 내 부서) | 400 날짜 |
+| GET | `/api/reports?week=` | — | `{ week, thisWeek, missed, deadline, closed, mine, lastNext, teams, team, totals }` 그 주 내 보고 + **모든 부서** 제출 현황 (순위, `team` 은 내 부서, `missed`: 지난 4주 중 내가 안 낸 주 — 사후 작성 바로가기). 부를 때 마감 지난 임시 저장을 먼저 자동 제출 | 400 날짜 |
 | GET | `/api/reports/activity?week=` | — | `{ week, meetings, events, approvals, notices, lastNext }` 그 주(지금까지) 내 끝난 회의 · 일정 · 결재 처리 · 쓴 공지 + 지난주 "다음 주 할 일" | 400 |
 | POST | `/api/reports/draft?week=` | `{ done, next }` 지금 적어 둔 글 | `{ done, next }` 봇이 쓴 초안 (저장 안 함) | 400 기록 없음 / 429 10분에 5번 · 하루 AI 한도 / 503 AI 꺼짐 |
 | PUT | `/api/reports/week/:week` | `{ done, next, issue, submit }` | `{ report }` 임시 저장 · 제출. 제출한 보고를 고치면 제출 그대로, 내용이 바뀌면 확인이 풀림 (의견은 남음) | 400 빈 내용 · 제출에 한 일/다음 주 없음 · 다음 주 · 12주 넘게 지난 주 / 403 봇 |
@@ -300,11 +300,12 @@
 | POST | `/api/reports/:id/unsubmit` | — | `{ report }` 제출 취소 → 임시 저장 | 400 확인된 보고 · 제출 안 함 / 403 |
 | POST | `/api/reports/:id/check` | `{ feedback }` (300자) | `{ report }` 확인 + 의견 (다시 하면 의견 고치기) | 403 같은 부서 팀장·관리자 아님 · 내 보고 |
 
-- `report` = `{ id, week, department, done, next, issue, status: 'draft'|'submitted', submittedAt, late, author: { id, nickname, department, position }, checked: { by, at } | null, feedback, mine, canEdit, canCheck, updatedAt }`
+- `report` = `{ id, week, department, done, next, issue, status: 'draft'|'submitted', submittedAt, late, posthoc, auto, author: { id, nickname, department, position }, checked: { by, at } | null, feedback, mine, canEdit, canCheck, updatedAt }`
 - `teams[]` = `{ rank, department, mine, members: [{ id, nickname, position, me, status: 'none'|'draft'|'submitted', reportId, submittedAt, late, checked }], submitted, total, rate, completedAt, canCheck, canRemind, remindedAt, toCheck }` — 제출률 높은 순, 같으면 먼저 다 낸 팀 (`completedAt`). 남의 임시 저장은 `none`, `reportId` 는 내용을 볼 수 있을 때만
 - `totals` = `{ submitted, total }` 전체 제출 수
 - **보이는 범위**: 임시 저장은 나만. 제출한 보고 **내용**은 같은 부서(쓸 때의 부서) 사람과 관리자. 누가 냈는지(현황)는 모든 부서를 모두 봄
-- **마감**: 그 주 금요일 18:00. 그 뒤 제출은 `late`. 쓰기·고치기는 이번 주부터 12주 전까지
+- **마감**: 그 주 금요일 18:00. 그 뒤 제출은 `late`, 그 주(일요일)가 지나서 낸 것은 `posthoc`(사후 작성). 쓰기·고치기·사후 작성은 이번 주부터 12주 전까지
+- **자동 제출**: 마감 전에 임시 저장해 둔 보고(내용 있는 것)는 마감이 지나면 자동으로 제출 (`auto`, 제출 시각 = 마감 시각이라 `late` 아님). 예약 실행(2시간마다)과 `GET /api/reports` 때. 마감 뒤에 쓰기 시작한 임시 저장(사후 작성 중)은 그대로. 자동 제출된 사람에게 `report:auto`
 - **팀장**: `users.position = '팀장'` (0007 결재와 같은 칸) — 같은 부서 보고 확인 · 다시 알리기. 관리자는 모든 부서
 - 한도: 한 일 · 다음 주 할 일 1500자, 이슈 600자, 의견 300자
 - 바뀌면 그 부서 사람 + 관리자에게 소켓 `report:changed`, 확인하면 쓴 사람에게 `report:checked`, 다시 알리기는 `report:remind` ([소켓 이벤트](소켓-이벤트.md))

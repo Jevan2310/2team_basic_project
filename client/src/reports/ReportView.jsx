@@ -62,7 +62,10 @@ export default function ReportView({ id, onClose, onOpen, toast }) {
                 {weekTitle(r.week)} ({weekRange(r.week)}) · {r.department ?? '부서 없음'}
               </small>
             </div>
-            <span className={`rp-pill ${r.checked ? 'checked' : 'submitted'} ${r.late ? 'late' : ''}`}>{r.checked ? '확인 ✓' : r.late ? '늦게 냄' : '제출'}</span>
+            {(() => {
+              const st = r.checked ? 'checked' : r.posthoc ? 'posthoc' : r.late ? 'late' : r.auto ? 'auto' : 'submitted';
+              return <span className={`rp-pill ${st}`}>{{ checked: '확인 ✓', posthoc: '사후 작성', late: '늦게 냄', auto: '자동 제출', submitted: '제출' }[st]}</span>;
+            })()}
           </div>
           <p className="muted rp-view-meta">
             제출 {stamp(r.submittedAt)}
@@ -100,7 +103,8 @@ export default function ReportView({ id, onClose, onOpen, toast }) {
                   <li key={p.id}>
                     <button type="button" className={p.id === r.id ? 'on' : ''} onClick={() => onOpen(p.id)} disabled={p.id === r.id}>
                       {weekTitle(p.week)}
-                      {p.late && <small> · 늦게</small>}
+                      {p.posthoc ? <small> · 사후</small> : p.late && <small> · 늦게</small>}
+                      {p.auto && <small> · 자동</small>}
                       {p.checked && <small> · ✓</small>}
                     </button>
                   </li>
