@@ -48,7 +48,7 @@ function load() {
 
 const reload = () => (listeners.size ? load() : Promise.resolve());
 socket.on('notice:changed', reload);
-socket.on('connect', reload); // 끊긴 사이 놓친 것
+socket.io.on('reconnect', reload); // 끊긴 사이 놓친 것 (첫 연결 때는 안 함 — 화면을 열 때마다 두 번 받던 것)
 
 const subscribe = (fn) => {
   listeners.add(fn);
@@ -140,10 +140,10 @@ export function useNoticeEvents(from, to) {
   useEffect(() => {
     const bump = () => setVer((v) => v + 1);
     socket.on('notice:changed', bump);
-    socket.on('connect', bump);
+    socket.io.on('reconnect', bump);
     return () => {
       socket.off('notice:changed', bump);
-      socket.off('connect', bump);
+      socket.io.off('reconnect', bump);
     };
   }, []);
   useEffect(() => {
