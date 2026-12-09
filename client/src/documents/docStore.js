@@ -80,12 +80,17 @@ export const docApi = {
 export const md = (key) => `${Number(key.slice(5, 7))}/${Number(key.slice(8, 10))}`;
 // "2026. 12. 9."
 export const dotDate = (key) => (key ? `${key.slice(0, 4)}. ${Number(key.slice(5, 7))}. ${Number(key.slice(8, 10))}.` : '');
-// 회신 기한 글: D-3 · D-day · 2일 지남 (처리 끝났으면 '')
+// 회신 기한 글 (목록 · 홈): 12/21까지 · 모레까지 · 내일까지 · 오늘까지 · 3일 지남 (처리 끝났으면 '')
 export function dueLabel(d) {
   if (d.dueIn === null || d.dueIn === undefined) return '';
-  if (d.dueIn > 0) return `D-${d.dueIn}`;
-  if (d.dueIn === 0) return 'D-day';
-  return `${-d.dueIn}일 지남`;
+  if (d.dueIn < 0) return `${-d.dueIn}일 지남`;
+  return ['오늘까지', '내일까지', '모레까지'][d.dueIn] ?? `${md(d.dueDate)}까지`;
+}
+// 남은 날 (자세히 · 채팅 카드에서 날짜 옆): 9일 남음 · 오늘까지 · 3일 지남
+export function dueLeft(d) {
+  if (d.dueIn === null || d.dueIn === undefined) return '';
+  if (d.dueIn < 0) return `${-d.dueIn}일 지남`;
+  return d.dueIn === 0 ? '오늘까지' : `${d.dueIn}일 남음`;
 }
 export const dueTone = (d) => (d.dueIn === null || d.dueIn === undefined ? '' : d.dueIn < 0 ? 'over' : d.dueIn <= 2 ? 'soon' : '');
 
@@ -99,7 +104,7 @@ export function docCard(d, me) {
       [DOC_FIELD, String(d.id)],
       ['문서', `${d.docNo} · ${d.status}`],
       [d.dir === 'in' ? '보낸 곳' : '받는 곳', d.org],
-      ...(d.dueDate && d.status !== DONE[d.dir] ? [['회신 기한', `${md(d.dueDate)}${d.dueIn !== null ? ` (${dueLabel(d)})` : ''}`]] : []),
+      ...(d.dueDate && d.status !== DONE[d.dir] ? [['회신 기한', `${md(d.dueDate)}${d.dueIn !== null ? ` (${dueLeft(d)})` : ''}`]] : []),
       ...(d.assignee ? [['담당', d.assignee.nickname]] : d.department ? [['담당', d.department]] : []),
     ],
     note: `${me.nickname}님이 공유`,

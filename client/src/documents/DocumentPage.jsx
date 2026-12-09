@@ -149,7 +149,10 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
                     <span className={`dc-dir ${d.dir}`}>{DIR_LABEL[d.dir]}</span>
                   </span>
                   <span className="c-no">{d.docNo}</span>
-                  <span className="c-date">{md(d.docDate)}</span>
+                  <span className="c-date">
+                    {md(d.docDate)}
+                    <small className="c-date-k">{d.dir === 'in' ? ' 받음' : ' 시행'}</small>
+                  </span>
                   <strong className="c-title">{d.title}</strong>
                   <span className="c-org">{d.org}</span>
                   <span className="c-status">

@@ -6,7 +6,7 @@ import { cleanName } from '../chat/roomTitle.js';
 import Dialog from '../components/common/Dialog.jsx';
 import FileCard from '../components/messages/FileCard.jsx';
 import Markdown from '../components/common/Markdown.jsx';
-import { docApi, docCard, dueLabel, dueTone, dotDate, md, STATUSES, DONE, DIR_LABEL, DOC_LIMITS } from './docStore.js';
+import { docApi, docCard, dueLeft, dueTone, dotDate, md, STATUSES, DONE, DIR_LABEL, DOC_LIMITS } from './docStore.js';
 import { renderDocPages, downloadDocPdf } from './docPdf.js';
 
 // 공문 자세히 (공문 화면 오른쪽)
@@ -91,7 +91,7 @@ export default function DocumentDetail({ doc, chatRooms, onOpen, onEdit, onReply
           <>
             <dt>회신 기한</dt>
             <dd>
-              {dotDate(doc.dueDate)} {dueLabel(doc) && <span className={`dc-due ${dueTone(doc)}`}>{dueLabel(doc)}</span>}
+              {dotDate(doc.dueDate)} {dueLeft(doc) && <span className={`dc-due plain ${dueTone(doc)}`}>{dueLeft(doc)}</span>}
             </dd>
           </>
         )}
