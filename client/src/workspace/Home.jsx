@@ -85,7 +85,7 @@ export default function Home({ rooms }) {
     ...todo.map((a) => ({ key: `a${a.id}`, kind: 'approval', label: '결재', title: a.title, who: a.drafter, when: md(a.date), to: `/w/approval?doc=${a.id}` })),
     // 주간보고: 목요일부터(또는 마감이 지났는데) 아직 안 냈으면 · 팀장·관리자는 확인할 보고가 있으면
     ...(report && report.mine?.status !== 'submitted' && (now.getDay() >= 4 || now.getDay() === 0 || report.closed)
-      ? [{ key: 'report-mine', kind: 'report', label: '보고', title: '이번 주 주간보고 쓰기', who: report.mine ? '임시 저장' : '아직 안 씀', when: deadlineText(report.deadline, report.closed, todayStr()), to: '/w/report' }]
+      ? [{ key: 'report-mine', kind: 'report', label: '보고', title: '이번 주 주간보고 쓰기', who: report.mine ? '임시 저장' : '아직 안 씀', when: deadlineText(report.deadline, report.closed, todayStr()), to: '/w/report?write=1' }]
       : []),
     ...(report?.team?.toCheck ? [{ key: 'report-check', kind: 'report', label: '보고', title: `확인할 주간보고 ${report.team.toCheck}건`, who: report.team.department, when: '', to: '/w/report' }] : []),
     ...soon.map((e) => {

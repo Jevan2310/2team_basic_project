@@ -7,7 +7,7 @@ const STATUS = { none: '안 냄', draft: '임시 저장', submitted: '제출' };
 
 registerTool({
   name: 'weekly_report_status',
-  description: '주간보고 현황: 내 보고 상태와 내 부서 사람들의 제출 현황(누가 냈고 누가 안 냈는지, 늦게 냄, 팀장 확인). "주간보고 냈어?", "우리 팀 누가 안 냈어?" 같은 질문에.',
+  description: '주간보고 현황: 내 보고 상태, 내 부서 사람들의 제출 현황(누가 냈고 누가 안 냈는지, 늦게 냄, 팀장 확인), 팀별 제출 순위. "주간보고 냈어?", "우리 팀 누가 안 냈어?", "어느 팀이 제일 많이 냈어?" 같은 질문에.',
   params: { week: DATE },
   async run({ user }, { week }) {
     const o = await overview(user, { week });
@@ -24,6 +24,7 @@ registerTool({
               members: o.team.members.map((m) => ({ name: m.nickname, status: STATUS[m.status], late: m.late, checked: m.checked, reportId: m.reportId })),
             }
           : null,
+        allTeams: o.teams.map((t) => ({ rank: t.rank, department: t.department, submitted: `${t.submitted}/${t.total}명` })),
         howToWrite: '업무 → 주간 보고 화면에서 쓰고 제출 (봇 초안 버튼으로 이번 주 활동을 모아 초안을 받을 수 있음)',
       },
     };

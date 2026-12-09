@@ -6,7 +6,7 @@ import { overview, getReport, history, saveMine, unsubmit, check, remind, activi
 import { aiDraft } from './reports.ai.js';
 
 // /api/reports — 주간보고 (실제 저장). 실제 처리는 reports.service.js · AI 초안은 reports.ai.js
-//   GET  /?week=&department=     → 그 주 내 보고 + 부서 제출 현황 { week, thisWeek, deadline, closed, mine, lastNext, team, departments }
+//   GET  /?week=                 → 그 주 내 보고 + 모든 부서 제출 현황 { week, thisWeek, deadline, closed, mine, lastNext, teams, team(내 부서), totals }
 //   GET  /activity?week=         → 그 주 내 회의·일정·결재·공지 + 지난주 "다음 주 할 일"
 //   POST /draft?week=            → { done, next }  봇이 쓴 초안 (저장하지 않음)  { done, next } 지금 적어 둔 글
 //   PUT  /week/:week             → { report }      내 보고 저장 { done, next, issue, submit }
@@ -26,7 +26,7 @@ const idOf = (c) => {
 const body = (c) => c.req.json().catch(() => ({}));
 const me = (c) => c.get('user');
 
-router.get('/', async (c) => c.json(await overview(me(c), { week: c.req.query('week'), department: c.req.query('department') })));
+router.get('/', async (c) => c.json(await overview(me(c), { week: c.req.query('week') })));
 router.get('/activity', async (c) => c.json(await activity(me(c), c.req.query('week'))));
 router.post('/draft', async (c) => c.json(await aiDraft(me(c), c.req.query('week'), await body(c))));
 router.put('/week/:week', async (c) => {

@@ -126,7 +126,7 @@ export default function ReportEditor({ data, chatRooms, chatRoomId, onSaved, onD
           </button>
         )}
         <button type="button" className="rp-chip ai" onClick={aiDraft} disabled={Boolean(busy)} title="이번 주 회의·일정·결재·공지와 지난주 계획으로 봇이 초안을 써요 (고쳐서 제출)">
-          {busy === 'ai' ? '봇이 쓰는 중…' : '✨ 봇 초안'}
+          {busy === 'ai' ? '봇이 쓰는 중…' : '봇 초안'}
         </button>
         {undo && (
           <button
@@ -188,6 +188,7 @@ export default function ReportEditor({ data, chatRooms, chatRoomId, onSaved, onD
         </div>
       )}
 
+      <div className="rp-two">
       <label className="rp-field">
         <span>
           이번 주 한 일 <small>{v.done.length} / {L.done}</small>
@@ -198,8 +199,9 @@ export default function ReportEditor({ data, chatRooms, chatRoomId, onSaved, onD
         <span>
           다음 주 할 일 <small>{v.next.length} / {L.next}</small>
         </span>
-        <textarea value={v.next} onChange={set('next')} maxLength={L.next} rows={5} placeholder="- 회원가입 화면" />
+        <textarea value={v.next} onChange={set('next')} maxLength={L.next} rows={7} placeholder="- 회원가입 화면" />
       </label>
+      </div>
       <label className="rp-field">
         <span>
           이슈 · 도움 필요 <small>선택</small>

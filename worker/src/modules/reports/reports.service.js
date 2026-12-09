@@ -18,7 +18,7 @@ import {
 } from './reports.rules.js';
 
 // 주간보고. 화면(REST, reports.routes.js)과 봇 도구(bot/tools/reports.js)가 같은 함수를 쓴다. 모두 "누가 하는지(user)"를 받는다
-//   overview(user, { week, department })  → 그 주 내 보고 + 부서 제출 현황 (+ 관리자는 부서 고르기)
+//   overview(user, { week })              → 그 주 내 보고 + 모든 부서 제출 현황 (순위)
 //   getReport(user, id)                    → report (내 것, 또는 같은 부서·관리자가 볼 수 있는 제출된 보고)
 //   history(user, userId)                  → 그 사람의 최근 보고 12개 (볼 수 있는 것만)
 //   saveMine(user, week, input, { submit }) → report   임시 저장 / 제출 (제출한 보고를 고치면 제출 그대로, 확인은 풀림)
@@ -29,7 +29,7 @@ import {
 // report = { id, week, department, done, next, issue, status, submittedAt, late, author: { id, nickname, department, position },
 //            checked: { by, at } | null, feedback, mine, canEdit, canCheck, updatedAt }
 //
-// 보이는 범위: 임시 저장은 나만. 제출한 보고는 같은 부서(보고를 쓸 때의 부서) 사람과 관리자
+// 보이는 범위: 임시 저장은 나만. 제출한 보고 내용은 같은 부서(보고를 쓸 때의 부서) 사람과 관리자. 누가 냈는지(현황)는 모두
 // 실시간: 바뀌면 그 부서 사람 + 관리자에게 report:changed (화면이 다시 받음), 확인 → report:checked, 다시 알리기 → report:remind
 
 const isAdmin = (u) => u.role === 'admin';
@@ -83,59 +83,63 @@ async function announce(department, extraIds = []) {
 }
 
 // ── 읽기 ──
-export async function overview(user, { week: rawWeek, department: rawDept } = {}) {
+export async function overview(user, { week: rawWeek } = {}) {
   const week = weekOf(rawWeek);
   const [[mineRow]] = await pool.query(`${SELECT} WHERE r.user_id = ? AND r.week = ?`, [user.id, week]);
   const [[lastRow]] = await pool.query('SELECT next FROM weekly_reports WHERE user_id = ? AND week = ?', [user.id, addDays(week, -7)]);
 
-  // 볼 부서: 관리자는 고를 수 있음 (안 고르면 내 부서, 없으면 첫 부서), 나머지는 내 부서
-  let departments = null;
-  let department = user.department ?? null;
-  if (isAdmin(user)) {
-    const [rows] = await pool.query('SELECT name FROM departments ORDER BY sort_order, name');
-    departments = rows.map((r) => r.name);
-    if (rawDept && departments.includes(rawDept)) department = rawDept;
-    else if (!department) department = departments[0] ?? null;
-  }
+  // 모든 부서의 제출 현황 (누가 냈는지는 모두 봄 — 내용은 같은 부서 · 관리자만)
+  // 한 부서 = 지금 그 부서 사람 + 그 주에 그 부서로 보고를 쓴 사람 (그 뒤 부서를 옮겼어도 그 주는 그 부서)
+  const [depts] = await pool.query('SELECT name FROM departments ORDER BY sort_order, name');
+  const [people] = await pool.query(`SELECT id, nickname, position, department FROM users WHERE role != 'bot' ORDER BY position = '팀장' DESC, nickname`);
+  const [reports] = await pool.query(`${SELECT} WHERE r.week = ?`, [week]);
+  const [reminders] = await pool.query('SELECT department, reminded_at AS at FROM report_reminders WHERE week = ?', [week]);
+  const byUser = new Map(reports.map((r) => [r.userId, r]));
+  const deptOf = (p) => byUser.get(p.id)?.department ?? p.department;
 
-  let team = null;
-  if (department) {
-    // 그 부서 사람 + 그 주에 그 부서로 보고를 쓴 사람 (그 뒤 부서를 옮겼어도)
-    const [people] = await pool.query(
-      `SELECT id, nickname, position FROM users WHERE role != 'bot' AND (department = ? OR id IN (SELECT user_id FROM weekly_reports WHERE week = ? AND department = ?))
-        ORDER BY position = '팀장' DESC, nickname`,
-      [department, week, department],
-    );
-    const [reports] = await pool.query(`${SELECT} WHERE r.week = ? AND (r.department = ? OR r.user_id IN (SELECT id FROM users WHERE department = ?))`, [week, department, department]);
-    const byUser = new Map(reports.map((r) => [r.userId, r]));
-    const members = people.map((p) => {
-      const r = byUser.get(p.id);
-      const visible = r && canSee(user, r);
+  const teams = depts
+    .map(({ name }) => {
+      const members = people
+        .filter((p) => deptOf(p) === name)
+        .map((p) => {
+          const r = byUser.get(p.id);
+          const me = p.id === user.id;
+          const status = !r || (r.status === 'draft' && !me) ? 'none' : r.status; // 남의 임시 저장은 "아직"
+          return {
+            id: p.id,
+            nickname: p.nickname,
+            position: p.position ?? null,
+            me,
+            status,
+            reportId: r && canSee(user, r) ? r.id : null,
+            submittedAt: status === 'submitted' ? r.submittedAt : null,
+            late: status === 'submitted' && isLate(week, r.submittedAt),
+            checked: status === 'submitted' && Boolean(r.checkedAt),
+          };
+        });
+      if (!members.length) return null;
+      const done = members.filter((m) => m.status === 'submitted');
+      const manage = canManage(user, name);
       return {
-        id: p.id,
-        nickname: p.nickname,
-        position: p.position ?? null,
-        me: p.id === user.id,
-        status: r ? r.status : 'none', // 남의 임시 저장은 "아직"으로만 보임
-        reportId: visible ? r.id : null,
-        submittedAt: r?.status === 'submitted' ? r.submittedAt : null,
-        late: r?.status === 'submitted' && isLate(week, r.submittedAt),
-        checked: Boolean(r?.checkedAt),
+        department: name,
+        mine: user.department === name,
+        members,
+        submitted: done.length,
+        total: members.length,
+        rate: done.length / members.length,
+        // 모두 냈으면 마지막 사람이 낸 시각 (순위: 제출률 → 먼저 다 낸 팀)
+        completedAt: done.length === members.length ? done.map((m) => m.submittedAt).sort().at(-1) : null,
+        canCheck: manage,
+        canRemind: manage && week <= thisWeek() && members.some((m) => m.status !== 'submitted' && !m.me), // 나 말고 안 낸 사람이 있을 때
+        remindedAt: reminders.find((x) => x.department === name)?.at ?? null,
+        toCheck: manage ? done.filter((m) => !m.checked && !m.me).length : 0,
       };
-    });
-    for (const m of members) if (m.status === 'draft' && !m.me) m.status = 'none';
-    const [[rem]] = await pool.query('SELECT reminded_at AS at FROM report_reminders WHERE department = ? AND week = ?', [department, week]);
-    team = {
-      department,
-      members,
-      submitted: members.filter((m) => m.status === 'submitted').length,
-      total: members.length,
-      canCheck: canManage(user, department),
-      canRemind: canManage(user, department) && week <= thisWeek(),
-      remindedAt: rem?.at ?? null,
-      toCheck: canManage(user, department) ? members.filter((m) => m.status === 'submitted' && !m.checked && !m.me).length : 0,
-    };
-  }
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.rate - a.rate || (a.completedAt ?? '~').localeCompare(b.completedAt ?? '~') || b.submitted - a.submitted || a.department.localeCompare(b.department));
+  teams.forEach((t, i) => {
+    t.rank = i > 0 && teams[i - 1].rate === t.rate && teams[i - 1].completedAt === t.completedAt ? teams[i - 1].rank : i + 1;
+  });
 
   return {
     week,
@@ -144,8 +148,9 @@ export async function overview(user, { week: rawWeek, department: rawDept } = {}
     closed: deadlinePassed(week),
     mine: mineRow ? shape(user, mineRow) : null,
     lastNext: lastRow?.next ?? '',
-    team,
-    departments,
+    teams,
+    team: teams.find((t) => t.mine) ?? null, // 내 부서 (홈 · 봇이 씀)
+    totals: { submitted: teams.reduce((n, t) => n + t.submitted, 0), total: teams.reduce((n, t) => n + t.total, 0) },
   };
 }
 
