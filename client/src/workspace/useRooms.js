@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
+import { fetchRooms } from '../lib/roomsFetch.js';
 import { socket } from '../lib/socket.js';
 import { useAuth } from '../auth/useAuth.js';
 import { useUnread } from '../notifications/useUnread.js';
@@ -12,9 +13,10 @@ export function useRooms() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  // fresh: 방이 바뀐 걸 알고 다시 받을 때 (처음엔 다른 곳과 요청 하나를 같이 씀)
   const reload = useCallback(
-    () =>
-      api('/rooms', { token })
+    (fresh = false) =>
+      fetchRooms(token, { fresh: fresh === true })
         .then((data) => {
           setRooms(data.rooms);
           syncFromRooms(data.rooms);
@@ -26,6 +28,7 @@ export function useRooms() {
   useEffect(() => {
     reload();
   }, [reload]);
+  const reloadFresh = useCallback(() => reload(true), [reload]);
 
   useEffect(() => {
     const onCreated = (room) =>
@@ -46,16 +49,16 @@ export function useRooms() {
     socket.on('room:created', onCreated);
     socket.on('room:deleted', onDeleted);
     socket.on('room:members', onMembers);
-    socket.on('connect', reload); // 끊긴 사이 생긴 방(1:1 등)도 보이게
-    socket.on('user:updated', reload); // 1:1 방 이름은 상대 이름이라, 이름·사진이 바뀌면 다시 받는다
+    socket.io.on('reconnect', reloadFresh); // 끊긴 사이 생긴 방(1:1 등)도 보이게 (첫 연결 때는 안 함)
+    socket.on('user:updated', reloadFresh); // 1:1 방 이름은 상대 이름이라, 이름·사진이 바뀌면 다시 받는다
     return () => {
       socket.off('room:created', onCreated);
       socket.off('room:deleted', onDeleted);
       socket.off('room:members', onMembers);
-      socket.off('connect', reload);
-      socket.off('user:updated', reload);
+      socket.io.off('reconnect', reloadFresh);
+      socket.off('user:updated', reloadFresh);
     };
-  }, [user.id, reload]);
+  }, [user.id, reloadFresh]);
 
   const create = useCallback(
     async (name) => {

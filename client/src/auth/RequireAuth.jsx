@@ -8,5 +8,7 @@ export default function RequireAuth({ children }) {
 
   if (loading) return <main className="page">불러오는 중…</main>;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  // 관리자가 만들어 준 임시 비밀번호로 들어왔으면 새 비밀번호를 정하기 전까지 비밀번호 바꾸기 화면만 (2026-12-09)
+  if (user.mustChangePassword && location.pathname !== '/password') return <Navigate to="/password" replace />;
   return children;
 }
