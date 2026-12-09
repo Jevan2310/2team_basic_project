@@ -11,7 +11,9 @@ import './documents.css';
 // 공문 대장 (실제 저장, /api/documents)
 // - 위: 사용법 · 검색(제목 · 기관 · 문서번호 · 본문) · 수신 등록 · 발신 쓰기
 // - 걸러내기: 전체 · 수신 · 발신 / 처리 중 · 완료 / 내 담당
-// - 왼쪽 목록 · 오른쪽 자세히 (좁으면 목록 → 누르면 자세히, "← 목록")
+// - 처음: 목록이 넓게 (한 줄에 번호 · 제목 · 기관 · 상태 · 기한 · 담당 · 날짜)
+//   공문을 누르면 목록이 왼쪽으로 좁아지고 자세히가 오른쪽에서 미끄러져 들어옴 (✕ 로 다시 넓게)
+//   두 칸은 화면 높이에 맞추고 각자 스크롤 (아래 빈칸 없이). 좁은 화면은 목록 → 자세히 ("← 목록")
 // ?id=공문 id 로 열면 그 공문 (채팅 카드 · 캘린더 · 홈 · 알림에서)
 const TABS = [
   { key: '', label: '전체' },
@@ -99,18 +101,22 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
             {docs.map((d) => (
               <li key={d.id}>
                 <button type="button" className={`dc-row ${d.id === selId ? 'on' : ''} ${d.status === DONE[d.dir] ? 'done' : ''}`} onClick={() => open(d.id)}>
-                  <span className="dc-row-top">
+                  <span className="c-dir">
                     <span className={`dc-dir ${d.dir}`}>{DIR_LABEL[d.dir]}</span>
-                    <span className="dc-row-no">{d.docNo}</span>
-                    <span className="dc-row-date">{md(d.docDate)}</span>
                   </span>
-                  <strong className="dc-row-title">{d.title}</strong>
-                  <span className="dc-row-meta">
-                    <span className="dc-row-org">{d.org}</span>
+                  <span className="c-no">{d.docNo}</span>
+                  <span className="c-date">{md(d.docDate)}</span>
+                  <strong className="c-title">{d.title}</strong>
+                  <span className="c-org">{d.org}</span>
+                  <span className="c-status">
                     <span className={`dc-status s-${d.status}`}>{d.status}</span>
-                    {dueLabel(d) && <span className={`dc-due ${dueTone(d)}`}>{dueLabel(d)}</span>}
+                  </span>
+                  <span className="c-due">{dueLabel(d) && <span className={`dc-due ${dueTone(d)}`}>{dueLabel(d)}</span>}</span>
+                  <span className="c-extra">
                     {d.replyCount > 0 && <span className="dc-tag">회신 {d.replyCount}</span>}
                     {d.noteCount > 0 && <span className="dc-tag">의견 {d.noteCount}</span>}
+                  </span>
+                  <span className="c-who">
                     {(d.assignee || d.department) && (
                       <span className={`dc-who ${d.mineAssigned ? 'me' : ''}`} title={d.assignee ? `담당 ${d.assignee.nickname}` : `담당 ${d.department}`}>
                         {(d.assignee?.nickname ?? d.department).slice(0, 1)}
@@ -122,18 +128,17 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
             ))}
           </ul>
         </div>
+        {selId && (
         <div className="dc-pane">
-          {selId && doc ? (
+          {doc ? (
             <DocumentDetail key={doc.id} doc={doc} chatRooms={chatRooms} onOpen={open} onBack={() => open(null)} onEdit={(d) => setEditor({ doc: d })} onReply={(d) => setEditor({ replyTo: d, dir: 'out' })} toast={toast} />
-          ) : selId && docError ? (
+          ) : docError ? (
             <p className="muted dc-empty">{docError}</p>
           ) : (
-            <div className="dc-pane-empty">
-              <Glyph name="doc" size={40} />
-              <p>왼쪽에서 공문을 고르면 여기에 보여요.</p>
-            </div>
+            <p className="muted dc-empty">불러오는 중…</p>
           )}
         </div>
+        )}
       </div>
 
       {editor && (

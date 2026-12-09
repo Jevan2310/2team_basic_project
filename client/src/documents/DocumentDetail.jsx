@@ -53,6 +53,13 @@ export default function DocumentDetail({ doc, chatRooms, onOpen, onEdit, onReply
         </button>
       )}
       <div className="dc-detail-top">
+        {onBack && (
+          <button type="button" className="dc-close" onClick={onBack} aria-label="닫고 목록 넓게 보기" title="닫기">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        )}
         <span className={`dc-dir ${doc.dir}`}>{DIR_LABEL[doc.dir]}</span>
         <span className="dc-no">{doc.docNo}</span>
         <ol className="dc-steps" aria-label="처리 상태">
