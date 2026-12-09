@@ -8,7 +8,8 @@ import { meetingApi } from './meetingStore.js';
 // 지우기는 앞으로 예약이 없을 때만 (있으면 서버가 안내 → 잠시 닫기를 쓰게)
 const blank = { name: '', location: '', capacity: 6, equipment: '', open: true };
 const pickRoom = (r) => ({ name: r.name, location: r.location, capacity: r.capacity, equipment: r.equipment, open: r.open });
-const same = (a, b) => JSON.stringify(pickRoom(a)) === JSON.stringify(pickRoom(b));
+// 고친 게 있는지 (예약 받기 켜고 끄기는 바로 저장하니 빼고 비교)
+const same = (a, b) => JSON.stringify({ ...pickRoom(a), open: null }) === JSON.stringify({ ...pickRoom(b), open: null });
 
 export default function RoomAdmin({ rooms, onClose, toast }) {
   const { token } = useAuth();
@@ -78,7 +79,7 @@ export default function RoomAdmin({ rooms, onClose, toast }) {
                       <button type="button" className="mt-cancel" onClick={() => drop(r.id)} disabled={busy}>
                         되돌리기
                       </button>
-                      <button type="button" className="mt-primary small" onClick={async () => (await run(() => meetingApi.updateRoom(token, r.id, v), `${v.name} 정보를 고쳤어요.`)) && drop(r.id)} disabled={busy}>
+                      <button type="button" className="mt-primary small" onClick={async () => (await run(() => meetingApi.updateRoom(token, r.id, { ...v, open: r.open }), `${v.name} 정보를 고쳤어요.`)) && drop(r.id)} disabled={busy}>
                         저장
                       </button>
                     </>

@@ -65,7 +65,10 @@ export default function BookingDialog({ booking, initial = {}, chatRooms, chatRo
     if (!title) return setError('회의 이름을 적어 주세요.');
     if (v.end <= v.start) return setError('끝나는 시각이 시작보다 늦어야 해요.');
     if (pastTime) return setError('이미 지난 시간이에요. 시간을 바꿔 주세요.');
-    if (!pickedRoom) return setError(day.loaded ? '그 시간에 고를 수 있는 회의실이 없어요. 시간을 바꿔 주세요.' : '회의실 예약 현황을 불러오는 중이에요.');
+    if (!pickedRoom) {
+      if (!day.loaded) return setError('회의실 예약 현황을 불러오는 중이에요.');
+      return setError(rooms.some(usable) ? '고른 회의실은 그 시간에 차 있어요. 비어 있는 회의실을 골라 주세요.' : '그 시간에 비어 있는 회의실이 없어요. 시간을 바꿔 주세요.');
+    }
     setBusy(true);
     setError('');
     setTakenWeeks(false);

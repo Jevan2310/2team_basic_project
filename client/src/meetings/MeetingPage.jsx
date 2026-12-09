@@ -59,7 +59,9 @@ export default function MeetingPage({ rooms: chatRooms, toast }) {
     };
   }, [linkId, token, params, setParams, toast]);
 
-  const shown = detail ? (bookings.find((b) => b.id === detail.id) ?? mine.bookings.find((b) => b.id === detail.id) ?? detail) : null;
+  // 보고 있던 예약이 그사이 취소됐으면 (그날 시간표를 다 받았는데 없음) 창을 닫은 것으로
+  const gone = detail && loaded && detail.date === date && !bookings.some((b) => b.id === detail.id);
+  const shown = detail && !gone ? (bookings.find((b) => b.id === detail.id) ?? mine.bookings.find((b) => b.id === detail.id) ?? detail) : null;
   const upcoming = mine.bookings.filter((b) => !b.past);
   const myToday = bookings.filter((b) => b.mine || b.invited).length;
 

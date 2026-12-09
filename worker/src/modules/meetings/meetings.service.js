@@ -284,10 +284,11 @@ export async function updateBooking(user, id, input) {
   const old = oldRows.map((p) => p.id);
   const added = attendees.filter((p) => !old.includes(p));
   const removed = old.filter((p) => !attendees.includes(p));
-  await batch([
+  const changes = [
     ...removed.map((p) => ['DELETE FROM meeting_attendees WHERE booking_id = ? AND user_id = ?', [id, p]]),
     ...added.map((p) => ['INSERT OR IGNORE INTO meeting_attendees (booking_id, user_id) VALUES (?, ?)', [id, p]]),
-  ]);
+  ];
+  if (changes.length) await batch(changes); // D1 batch 는 빈 목록이면 오류
   changed();
   const after = await rowOf(id);
   const moved = after.date !== before.date || after.start !== before.start || after.end !== before.end || after.roomId !== before.roomId;
