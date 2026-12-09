@@ -9,6 +9,9 @@ import DepartmentList from './DepartmentList.jsx';
 import DirectList from './DirectList.jsx';
 import { STATUSES, useDemo } from './demoData.js';
 import { MENUS } from './menus.js';
+import { hoverPrefetch } from '../lib/fetchCache.js';
+import { prefetchPage } from './prefetchPages.js';
+import { prefetchRoom } from '../chat/useRoomMessages.js';
 import { useApprovalCounts } from './approvalApi.js';
 import { cleanName } from '../chat/roomTitle.js';
 import { useNotices } from '../notices/noticeStore.js';
@@ -21,7 +24,7 @@ const NOTICE_CHANNEL = '전체 공지';
 // ✅ 진짜로 동작: 단체 채팅 목록·만들기·안 읽은 수, 부서방(DepartmentList), 1:1 대화(DirectList), AI 봇, 드라이브·편집기
 // 시연: 업무 메뉴(공지·결재·회의실·캘린더·주간보고·요청)는 예시 데이터, 검색·상태는 화면만
 export default function Sidebar({ roomsApi, open, onClose }) {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const { counts } = useUnread();
   const demo = useDemo();
   const navigate = useNavigate();
@@ -91,7 +94,7 @@ export default function Sidebar({ roomsApi, open, onClose }) {
           <GroupHead title="업무" open={showWork} onToggle={() => setShowWork((v) => !v)} />
           <Collapse open={showWork}>
             {MENUS.map((m) => (
-              <NavLink key={m.key} to={`/w/${m.key}`} className={link}>
+              <NavLink key={m.key} to={`/w/${m.key}`} className={link} {...hoverPrefetch(() => prefetchPage(token, m.key))}>
                 <span>{m.label}</span>
                 {badge[m.key] > 0 && <span className="tt-count">{badge[m.key]}</span>}
               </NavLink>
@@ -128,7 +131,7 @@ export default function Sidebar({ roomsApi, open, onClose }) {
           {loading && <p className="muted tt-side-note">불러오는 중…</p>}
           <Collapse open={showChannels}>
               {joined.map((r) => (
-                <NavLink key={r.id} to={`/rooms/${r.id}`} className={link}>
+                <NavLink key={r.id} to={`/rooms/${r.id}`} className={link} {...hoverPrefetch(() => prefetchRoom(token, r.id))}>
                   <span className={counts[r.id] > 0 ? 'tt-strong' : ''}># {cleanName(r.name)}</span>
                   {counts[r.id] > 0 && <span className="badge-unread">{counts[r.id] > 99 ? '99+' : counts[r.id]}</span>}
                 </NavLink>

@@ -23,6 +23,7 @@ import { useDemo } from '../workspace/demoData.js';
 import { prepareCard } from '../workspace/approvalApi.js';
 import Icon from '../components/common/Icon.jsx';
 import ContextMenu from '../components/common/ContextMenu.jsx';
+import Skeleton from '../components/common/Skeleton.jsx';
 
 // 채팅 팝업 안의 대화 화면. 방이 바뀌면 부모가 key 를 바꿔 화면 상태를 처음부터 새로 만든다.
 // 데이터(불러오기·실시간·읽음·보내기)는 useRoomMessages 가 맡고, 여기서는 그리기와 창·안내만.
@@ -223,7 +224,8 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
       </div>
     );
   }
-  if (!room) return <div className="no-room">불러오는 중…</div>;
+  // 처음 여는 방: 말풍선 모양 자리 (한 번 연 방 · 마우스를 올려 미리 받은 방은 바로 그려져서 이 화면이 안 나옴)
+  if (!room) return <div className="no-room chat-loading"><Skeleton variant="chat" count={6} /></div>;
 
   return (
     <div className="chat-room" {...dropProps}>

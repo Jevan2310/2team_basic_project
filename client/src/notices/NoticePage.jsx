@@ -16,6 +16,7 @@ import { useGoogleStatus, addGoogleEvent, googleTemplateUrl } from '../google/go
 import Markdown from '../components/common/Markdown.jsx';
 import { stripMarkdown } from '../lib/markdown.js';
 import './notices.css';
+import Skeleton from '../components/common/Skeleton.jsx';
 
 // 공지 (실제 저장) — 전체 공지(관리자) · 부서 공지(그 부서 사람). 필독·고정·첨부·읽음 확인·다시 알리기·★ 중요 표시(나만)
 // 카드를 누르면 게시판이 오른쪽으로 밀려 '다른 공지' 목록이 되고, 왼쪽에 그 공지가 크게 열림. 주소 ?id=3 이면 그 공지를 열어 둠 (채팅 카드·알림에서 넘어올 때). 내가 대상인 공지를 열면 읽음으로
@@ -117,7 +118,7 @@ export default function NoticePage({ rooms, toast }) {
         <div className="nt-reader">
           <div className="nt-reader-main">
             {!loaded || sel === undefined ? (
-              <p className="muted">불러오는 중…</p>
+              <Skeleton variant="detail" />
             ) : sel ? (
               <NoticeDetail key={sel.id} n={sel} token={token} toast={toast} onEdit={() => setEditor({ notice: sel })} onDeleted={back} />
             ) : (
@@ -195,7 +196,7 @@ export default function NoticePage({ rooms, toast }) {
       </div>
       {error && <p className="form-error">{error}</p>}
       {!loaded ? (
-        <p className="muted">불러오는 중…</p>
+        <Skeleton variant="card" count={6} />
       ) : notices.length === 0 ? (
         <div className="nt-empty">
           <strong>아직 공지가 없어요</strong>
