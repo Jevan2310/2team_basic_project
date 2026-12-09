@@ -49,6 +49,16 @@ function deciderText(d) {
   return last ? `${last.who} ${last.action === '최종 승인' ? '승인' : last.action}` : '';
 }
 
+// 빈 결재함 안내 (함 이름 + '문서가 없어요'를 붙이면 '결재할 문서 문서가 없어요'가 돼서 함마다 따로)
+const EMPTY_TEXT = {
+  todo: '결재할 문서가 없어요',
+  mine: '내가 올린 기안이 없어요',
+  draft: '임시 저장 · 회수한 문서가 없어요',
+  progress: '진행 중인 문서가 없어요',
+  done: '완료된 문서가 없어요',
+  rejected: '반려된 문서가 없어요',
+};
+
 const BOARD_PER_PAGE = 10; // 넓은 목록
 const SIDE_PER_PAGE = 7; // 문서를 연 옆 목록
 const STATUS_TONE = { 진행: 'progress', 승인: 'done', 반려: 'rejected', 회수: 'muted', 임시: 'muted' };
@@ -317,7 +327,7 @@ export default function ApprovalPage({ rooms, toast }) {
                   <path d="M14 3v5h5M9 14l2 2 4-4" />
                 </svg>
               </span>
-              <strong>{filtered ? '고른 조건에 맞는 결재 문서가 없어요' : `${boxLabel} 문서가 없어요`}</strong>
+              <strong>{filtered ? '고른 조건에 맞는 결재 문서가 없어요' : EMPTY_TEXT[box]}</strong>
             </div>
           )}
           {list.length > 0 && (
