@@ -124,6 +124,19 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
               <strong>{emptyText}</strong>
             </div>
           )}
+          {docs.length > 0 && (
+            <div className="dc-thead" aria-hidden="true">
+              <span>구분</span>
+              <span>문서번호</span>
+              <span>제목</span>
+              <span>상대 기관</span>
+              <span>상태</span>
+              <span>회신 기한</span>
+              <span>회신 · 의견</span>
+              <span>담당</span>
+              <span className="end">일자</span>
+            </div>
+          )}
           <ul className={docs.length === 0 ? 'empty' : ''}>
             {docs.map((d, i) => (
               <li key={d.id}>
@@ -149,9 +162,12 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
                   </span>
                   <span className="c-who">
                     {(d.assignee || d.department) && (
-                      <span className={`dc-who ${d.mineAssigned ? 'me' : ''}`} title={d.assignee ? `담당 ${d.assignee.nickname}` : `담당 ${d.department}`}>
-                        {(d.assignee?.nickname ?? d.department).slice(0, 1)}
-                      </span>
+                      <>
+                        <span className={`dc-who ${d.mineAssigned ? 'me' : ''}`} title={d.assignee ? `담당 ${d.assignee.nickname}` : `담당 ${d.department}`}>
+                          {(d.assignee?.nickname ?? d.department).slice(0, 1)}
+                        </span>
+                        <span className="c-who-name">{d.assignee?.nickname ?? d.department}</span>
+                      </>
                     )}
                   </span>
                 </button>
