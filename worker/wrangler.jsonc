@@ -45,6 +45,12 @@
   },
 
   // 예약 실행: 2시간마다(정각, 하루 12번) 구글에서 지우거나 되살린 구글 문서를 TeamTalk 드라이브에 맞춤 (src/index.js scheduled)
+  // 스마트 배치: API 를 DB(D1) 가까운 곳에서 실행 (2026-12-09)
+  //   한국 접속이 LA(LAX) 에서 처리되는데 DB 는 멀리 있어서, 질의 하나마다 바다를 건너 약 0.18초씩 쌓였다 (주간보고 첫 화면 2~3초)
+  //   배치되면 바다 건너기는 요청당 한 번으로 줄어든다. 배포 뒤 최대 15분 분석 후 적용, 응답 헤더 cf-placement 로 확인
+  //   (remote-XXX = 옮겨서 실행, local-XXX = 그대로). 화면 파일(assets)은 그대로 가까운 곳에서, 실시간(Durable Object)은 영향 없음
+  "placement": { "mode": "smart" },
+
   "triggers": { "crons": ["0 */2 * * *"] },
 
   "observability": { "enabled": true }

@@ -21,7 +21,7 @@ const bump = () => {
   verListeners.forEach((fn) => fn());
 };
 socket.on('meeting:changed', bump);
-socket.on('connect', bump); // 끊긴 사이 놓친 것
+socket.io.on('reconnect', bump); // 끊긴 사이 놓친 것 (첫 연결 때는 안 함 — 화면을 열 때마다 두 번 받던 것)
 const subscribeVer = (fn) => {
   verListeners.add(fn);
   return () => verListeners.delete(fn);
