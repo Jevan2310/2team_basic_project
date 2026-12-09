@@ -223,3 +223,12 @@ body .tt-page.dc-page.has-sel button.dc-row { height: 84px; align-content: cente
 .dc-none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 300px; padding: 32px 20px; text-align: center; }
 .dc-none-icon { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 6px; border-radius: 16px; background: var(--primary-soft); color: var(--primary); }
 .dc-none strong { font-size: 14.5px; font-weight: 600; color: var(--text-2); }
+
+/* 옆 카드 목록: 공문 사이 구분선 (고른 줄 · 마우스 올린 줄은 선 대신 배경) */
+.dc-page.has-sel .dc-list ul { padding: 4px 10px; }
+.dc-page.has-sel .dc-list li + li { border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent); }
+body .tt-page.dc-page.has-sel button.dc-row { margin: 3px 0; border-radius: 10px; padding: 10px 10px; height: 82px; }
+/* 고른 줄 · 마우스 올린 줄은 배경 칸이라 그 바로 위 선(자기 border-top)과 바로 아래 선(다음 줄 border-top)만 숨김 */
+.dc-page.has-sel .dc-list li:has(> .dc-row.on), .dc-page.has-sel .dc-list li:has(> .dc-row.on) + li,
+.dc-page.has-sel .dc-list li:has(> .dc-row:hover), .dc-page.has-sel .dc-list li:has(> .dc-row:hover) + li { border-top-color: transparent; }
+.dc-page.has-sel .dc-list ul, .dc-page.has-sel .dc-none { height: 632px; } /* 카드 82 + 위아래 3 + 선 1 → 7개가 꼭 맞게 */
