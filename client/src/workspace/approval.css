@@ -65,15 +65,28 @@ body .tt-page.ap-page button.ap-row.on { background: var(--primary-soft); }
 .ap-r-status.rejected::before { background: #dc2626; }
 .ap-r-title { order: 3; flex-basis: 100%; min-width: 0; font-size: 14.5px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ap-r-meta { order: 4; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ap-r-meta > span + span::before { content: '·'; margin: 0 5px; color: var(--text-3); } /* 카드 모양: 기안자 · 날짜 · 번호 한 줄 */
+.ap-r-turn:empty { display: none; }
+.ap-thead { display: none; }
 .ap-r-no { color: var(--text-3); font-variant-numeric: tabular-nums; }
 .ap-r-turn { order: 5; margin-left: auto; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .ap-r-turn.me { color: var(--primary); }
 
 /* 넓은 목록 (문서를 안 열었을 때): 한 줄 표처럼 */
+/* 넓은 목록: 머리줄 [구분 · 문서번호 · 제목 · 기안자 · 결재 · 상태 · 기안일] 과 줄의 칸 너비가 같아서 세로로 맞음 (공문 목록과 같은 방식) */
 @container (min-width: 760px) {
-  body .tt-page.ap-page button.ap-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 250px 100px 90px; grid-template-areas: 'kind title meta turn status'; gap: 0 14px; padding: 12px 16px; }
-  .ap-r-kind { grid-area: kind; } .ap-r-title { grid-area: title; } .ap-r-meta { grid-area: meta; }
-  .ap-r-turn { grid-area: turn; margin-left: 0; } .ap-r-status { grid-area: status; margin-left: 0; justify-self: end; }
+  .ap-list { --ap-cols: 150px 128px minmax(0, 1fr) 84px 120px 84px 52px; }
+  body .tt-page.ap-page button.ap-row { display: grid; grid-template-columns: var(--ap-cols); grid-template-areas: 'kind no title who turn status date'; gap: 0 12px; padding: 12px 16px; }
+  .ap-r-kind { grid-area: kind; } .ap-r-title { grid-area: title; }
+  .ap-r-meta { display: contents; }
+  .ap-r-meta > span + span::before { content: none; }
+  .ap-r-who { grid-area: who; min-width: 0; font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
+  .ap-r-date { grid-area: date; justify-self: end; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .ap-r-no { grid-area: no; font-size: 12.5px; color: var(--muted); }
+  .ap-r-turn, .ap-r-turn:empty { grid-area: turn; display: block; margin-left: 0; overflow: hidden; text-overflow: ellipsis; }
+  .ap-r-status { grid-area: status; margin-left: 0; }
+  .ap-thead { display: grid; grid-template-columns: var(--ap-cols); gap: 0 12px; margin: 4px 4px 0; padding: 10px 16px; border-radius: 10px; background: #f8fafc; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .ap-thead .end { text-align: right; }
 }
 
 /* 빈 목록 */

@@ -1,5 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '../lib/api.js';
+import { load, peek } from '../lib/fetchCache.js';
 import { socket } from '../lib/socket.js';
 import { useAuth } from '../auth/useAuth.js';
 
@@ -28,21 +29,28 @@ const useVersion = () => useSyncExternalStore(subscribe, () => version);
 export function useReportOverview(week = '', department = '') {
   const { token } = useAuth();
   const ver = useVersion();
-  const path = `/reports?week=${week}${department ? `&department=${encodeURIComponent(department)}` : ''}`;
+  const path = reportPath(week, department);
   const key = `${token}|${path}`;
   const [result, setResult] = useState({ key: null, data: null, error: '', loaded: false });
+  const first = useRef(true); // 처음 받을 때만 미리 받는 중인 요청을 같이 씀 (fetchCache.load 설명)
   useEffect(() => {
     if (!token) return undefined;
     let alive = true;
-    api(path, { token })
+    const share = first.current;
+    first.current = false;
+    load(token, path, { share })
       .then((d) => alive && setResult({ key, data: d, error: '', loaded: true }))
       .catch((err) => alive && setResult((prev) => ({ key, data: prev.key === key ? prev.data : null, error: err.message, loaded: true })));
     return () => {
       alive = false;
     };
   }, [key, token, path, ver]);
-  return result.key === key ? result : { data: null, error: '', loaded: false };
+  if (result.key === key) return result;
+  // 아직 안 왔으면 전에 받아 둔 것(다시 열기 · 미리 받기)을 먼저 보여 줌
+  const hit = peek(token, path);
+  return hit ? { data: hit, error: '', loaded: true, stale: true } : { data: null, error: '', loaded: false };
 }
+export const reportPath = (week = '', department = '') => `/reports?week=${week}${department ? `&department=${encodeURIComponent(department)}` : ''}`;
 
 export const reportApi = {
   get: (tk, id) => api(`/reports/${id}`, { token: tk }).then((d) => d.report),

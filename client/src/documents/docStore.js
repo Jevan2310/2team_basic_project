@@ -1,5 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '../lib/api.js';
+import { load, peek } from '../lib/fetchCache.js';
 import { socket } from '../lib/socket.js';
 import { useAuth } from '../auth/useAuth.js';
 
@@ -38,10 +39,13 @@ function useFetched(path, keep = false) {
   const ver = useVersion();
   const key = `${token}|${path}`;
   const [result, setResult] = useState({ key: null, data: null, error: '', loaded: false });
+  const first = useRef(true); // 처음 받을 때만 미리 받는 중인 요청을 같이 씀 (fetchCache.load 설명)
   useEffect(() => {
     if (!token || !path) return undefined;
     let alive = true;
-    api(path, { token })
+    const share = first.current;
+    first.current = false;
+    load(token, path, { share })
       .then((d) => alive && setResult({ key, data: d, error: '', loaded: true }))
       .catch((err) => alive && setResult((prev) => ({ key, data: prev.key === key ? prev.data : null, error: err.message, loaded: true })));
     return () => {
@@ -49,15 +53,23 @@ function useFetched(path, keep = false) {
     };
   }, [key, token, path, ver]);
   if (result.key === key) return result;
+  // 아직 안 왔으면 전에 받아 둔 것(다시 열기 · 미리 받기), 없으면 keep 일 때 앞의 결과
+  const hit = peek(token, path);
+  if (hit) return { data: hit, error: '', loaded: true, stale: true };
   return { data: keep ? result.data : null, error: '', loaded: false };
+}
+
+// 목록 주소 (화면과 미리 받기가 같은 주소를 쓰게)
+export function docListPath({ dir = '', status = '', q = '', mine = '', org = '', statuses = [], from = '', to = '', offset = 0, limit = 100 } = {}) {
+  const qs = new URLSearchParams(
+    Object.entries({ dir, status, q, mine, org, statuses: statuses.join(','), from, to, offset: String(offset), limit: String(limit) }).filter(([, v]) => v && v !== '0'),
+  ).toString();
+  return `/documents?${qs}`;
 }
 
 // filters = { dir, status(상태 · open · done), q, mine, org(상대 기관), statuses([상태]), from, to(공문 일자), offset, limit }
 export function useDocList({ dir = '', status = '', q = '', mine = '', org = '', statuses = [], from = '', to = '', offset = 0, limit = 100 } = {}) {
-  const qs = new URLSearchParams(
-    Object.entries({ dir, status, q, mine, org, statuses: statuses.join(','), from, to, offset: String(offset), limit: String(limit) }).filter(([, v]) => v && v !== '0'),
-  ).toString();
-  return useFetched(dir === 'skip' ? null : `/documents?${qs}`, true); // dir 'skip': 받지 않음 (훅은 늘 불러야 해서)
+  return useFetched(dir === 'skip' ? null : docListPath({ dir, status, q, mine, org, statuses, from, to, offset, limit }), true); // dir 'skip': 받지 않음 (훅은 늘 불러야 해서)
 }
 
 // 상대 기관 목록 (머리줄 걸러내기): [{ org, n }] 많이 주고받은 순

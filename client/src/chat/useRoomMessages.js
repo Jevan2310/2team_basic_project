@@ -23,6 +23,22 @@ const CACHE_MESSAGES = 100;
 // 연결이 끊긴 사이 지워진 경우는 아래 "만든 시각이 다르면 기억을 버림"이 막는다
 socket.on('room:deleted', ({ roomId } = {}) => roomCache.delete(roomId));
 
+// 미리 받기: 사이드바에서 방에 마우스를 올리면 방 정보 · 최근 메시지를 받아 기억해 둔다 → 열면 "불러오는 중" 없이 바로 그림
+// 이미 참여한 방만 (참여 POST 는 하지 않음, 읽기만). 이미 기억한 방 · 받는 중인 방은 건너뜀.
+// 열면 위 "방 입장"이 평소처럼 최신을 받아 바꿔 끼우므로, 미리 받은 것이 조금 오래돼도 괜찮다
+const prefetching = new Set();
+export function prefetchRoom(token, id) {
+  if (!token || !id || roomCache.has(id) || prefetching.has(id)) return;
+  prefetching.add(id);
+  Promise.all([api(`/rooms/${id}`, { token }), api(`/rooms/${id}/messages`, { token })])
+    .then(([detail, history]) => {
+      if (roomCache.has(id)) return; // 그사이 열어서 진짜 화면이 기억됨
+      roomCache.set(id, { room: detail.room, members: detail.members, messages: history.messages.slice(-CACHE_MESSAGES), hasMore: history.hasMore || history.messages.length > CACHE_MESSAGES });
+    })
+    .catch(() => {})
+    .finally(() => prefetching.delete(id));
+}
+
 // 서버 시각과 같은 모양의 "지금" ('YYYY-MM-DD HH:MM:SS', 한국 시간) — 보내는 중인 글에 잠깐 붙이는 시각
 const kstNow = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ');
 let pendingSeq = 0; // 보내는 중인 글의 임시 번호
