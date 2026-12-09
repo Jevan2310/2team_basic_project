@@ -30,7 +30,7 @@ const isNarrow = () => window.matchMedia('(max-width: 860px)').matches;
 
 const PAGES = { notice: NoticePage, approval: ApprovalPage, meeting: MeetingPage, calendar: CalendarPage, report: ReportPage, request: DocumentPage, org: OrgPage };
 
-const PANEL_LABELS = { shared: '최근 공유', info: '대화방 정보', drive: '드라이브' };
+const PANEL_LABELS = { shared: '최근 공유', info: '참여자', drive: '드라이브' };
 
 export default function MainPage() {
   const { roomId: roomParam, menu } = useParams();
@@ -93,7 +93,7 @@ export default function MainPage() {
       <div className="tt-room-tools">
         {!isBot && (
           <>
-            <button type="button" className={panel === 'info' ? 'active' : ''} onClick={() => setPanel(panel === 'info' ? null : 'info')} aria-pressed={panel === 'info'} title="대화방 정보" aria-label="대화방 정보">
+            <button type="button" className={panel === 'info' ? 'active' : ''} onClick={() => setPanel(panel === 'info' ? null : 'info')} aria-pressed={panel === 'info'} title="참여자" aria-label="참여자">
               <Icon name="info" />
             </button>
             <button type="button" className={panel === 'drive' ? 'active' : ''} onClick={() => setPanel(panel === 'drive' ? null : 'drive')} aria-pressed={panel === 'drive'} title="드라이브" aria-label="드라이브">
@@ -159,7 +159,8 @@ export default function MainPage() {
             <div className="tt-tabs small">
               {/* 첫 탭 = 최근 공유 (B안 · 2026-12-08 ch1) */}
               <button type="button" className={panel === 'shared' ? 'active' : ''} onClick={() => setPanel('shared')}>최근 공유</button>
-              <button type="button" className={panel === 'info' ? 'active' : ''} onClick={() => setPanel('info')}>정보</button>
+              {/* 탭 이름 "정보" → "참여자" (2026-12-09 포너: 안에 참여자 목록만 있어서) — 내부 이름은 그대로 info */}
+              <button type="button" className={panel === 'info' ? 'active' : ''} onClick={() => setPanel('info')}>참여자</button>
               <button type="button" className={panel === 'drive' ? 'active' : ''} onClick={() => setPanel('drive')}>드라이브</button>
             </div>
             <button type="button" className="tt-icon-btn" onClick={() => setPanel(null)} aria-label="패널 닫기"><Icon name="close" size={20} /></button>

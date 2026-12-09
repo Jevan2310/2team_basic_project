@@ -13,6 +13,7 @@ import noticeRoutes from './modules/notices/notices.routes.js';
 import googleRoutes from './modules/google/google.routes.js';
 import botRoutes from './modules/bot/bot.routes.js';
 import approvalRoutes from './modules/approval/approval.routes.js';
+import adminRoutes from './modules/admin/admin.routes.js'; // 계정 관리 (관리자) — 비밀번호 찾기 요청·임시 비밀번호
 import meetingRoutes from './modules/meetings/meetings.routes.js';
 import reportRoutes from './modules/reports/reports.routes.js';
 import documentRoutes from './modules/documents/documents.routes.js';
@@ -42,6 +43,7 @@ app.route('/api/notices', noticeRoutes);
 app.route('/api/google', googleRoutes);
 app.route('/api/bot', botRoutes);
 app.route('/api/approvals', approvalRoutes);
+app.route('/api/admin', adminRoutes);
 app.route('/api/meetings', meetingRoutes);
 app.route('/api/reports', reportRoutes);
 app.route('/api/documents', documentRoutes);

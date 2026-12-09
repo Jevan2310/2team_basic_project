@@ -55,7 +55,7 @@ function SharedCard({ m }) {
   return <WorkCard card={m.metadata} />;
 }
 
-// 메인 화면 오른쪽 "정보" 탭: 참여자 (공유된 자료는 "최근 공유" 탭으로 옮김, 2026-12-08 ch1)
+// 메인 화면 오른쪽 "참여자" 탭 (2026-12-09 "정보" → "참여자"): 참여자 목록 (공유된 자료는 "최근 공유" 탭으로 옮김, 2026-12-08 ch1)
 export default function RoomInfo({ roomId }) {
   const { members } = useRoomPanelData(roomId);
   return (
