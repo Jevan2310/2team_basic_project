@@ -112,10 +112,10 @@ body .tt-page.ap-page button.ap-back { display: none; height: 32px; padding: 0 1
 /* 기안 창 */
 .dialog.dialog-wide.ap-dialog { width: min(680px, 100%); max-height: 88vh; }
 .ap-form { display: flex; flex-direction: column; gap: 14px; }
-.ap-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
-.ap-row.three { grid-template-columns: 1fr 1fr 1fr; }
-.ap-row-form { grid-template-columns: 1fr 1fr auto; }
-@media (max-width: 560px) { .ap-row, .ap-row.three, .ap-row-form { grid-template-columns: 1fr; } }
+.ap-frow { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; } /* 기안 창 한 줄 여러 칸 (목록 줄 .ap-row 와 다른 이름) */
+.ap-frow.three { grid-template-columns: 1fr 1fr 1fr; }
+.ap-frow.form { grid-template-columns: 1fr 1fr auto; }
+@media (max-width: 560px) { .ap-frow, .ap-frow.three, .ap-frow.form { grid-template-columns: 1fr; } }
 .ap-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; }
 .ap-field-l { display: flex; align-items: baseline; gap: 4px; }
 .ap-field-l small { margin-left: auto; font-weight: 400; color: var(--muted); }
@@ -140,3 +140,8 @@ body .tt-page.ap-page button.ap-back { display: none; height: 32px; padding: 0 1
 .ap-line-add { display: flex; gap: 6px; margin-top: 4px; }
 .ap-line-add select { flex: 1; }
 .ap-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+/* 문서를 연 옆 목록: 문서 수와 상관없이 7칸 높이로 고정 (공문 옆 목록과 같은 방식) — 칸 81 × 7 + 사이 선 6 + 위아래 4 × 2 */
+body .tt-page.ap-page.has-sel button.ap-row { box-sizing: border-box; height: 81px; align-content: center; }
+.ap-page.has-sel .ap-list ul, .ap-page.has-sel .ap-none { box-sizing: border-box; height: 581px; min-height: 0; }
+.ap-page.has-sel .ap-list ul { overflow-y: auto; }

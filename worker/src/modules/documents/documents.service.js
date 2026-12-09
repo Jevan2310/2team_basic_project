@@ -301,28 +301,47 @@ export async function updateDoc(user, id, input) {
   return getDoc(user, id);
 }
 
-// 회신(발신)이 발송완료에서 벗어나면: 원문이 이 회신 때문에 처리완료였고 발송한 다른 회신도 없으면 원문을 검토중으로 되돌림
+// ── 상태 바꾸기 (한 묶음, 읽은 그대로일 때만) ──
+// 공문 자신: 모든 문장에 "이 공문이 읽은 상태 · updated_at 그대로" 조건 → 상태 UPDATE 는 맨 끝 (앞 문장들이 같은 값을 보고 판단)
+// 원문(회신이 걸린 수신 공문): 기록 · UPDATE 모두 "원문도 읽은 상태 그대로"일 때만 (그사이 원문을 철회했으면 덮어쓰지 않음)
+const SAME = 'EXISTS (SELECT 1 FROM official_docs WHERE id = ? AND status = ? AND updated_at = ?)';
+const guardOf = (d) => [d.id, d.status, d.updatedAt];
+const note = (docId, user, body, cond, condArgs) => [
+  `INSERT INTO official_doc_notes (doc_id, user_id, kind, body) SELECT ?, ?, 'event', ? WHERE ${cond}`,
+  [docId, user?.id ?? null, body, ...condArgs],
+];
+// 원문 상태도 바꿀 때: [기록, UPDATE] (원문이 from 상태일 때만)
+function chainOriginal(d, user, from, to, body) {
+  const cond = `EXISTS (SELECT 1 FROM official_docs WHERE id = ? AND status = ?) AND ${SAME}`; // 원문이 from 그대로 + 이 공문도 그대로
+  const args = [d.replyTo, from, ...guardOf(d)];
+  const extra = to === '처리완료' ? `done_at = datetime('now', '+9 hours')` : 'done_at = NULL';
+  return [
+    note(d.replyTo, user, body, cond, args),
+    [`UPDATE official_docs SET status = ?, ${extra}, updated_at = datetime('now', '+9 hours') WHERE id = ? AND status = ? AND ${SAME}`, [to, d.replyTo, from, ...guardOf(d)]],
+  ];
+}
+// 회신(발신)이 발송완료에서 벗어나면: 원문이 처리완료였고 발송한 다른 회신도 없으면 원문을 검토중으로
 async function reopenOriginal(d, user, why) {
   if (!(d.dir === 'out' && d.status === '발송완료' && d.replyTo)) return [];
   const [[orig]] = await pool.query('SELECT status FROM official_docs WHERE id = ?', [d.replyTo]);
   const [[other]] = await pool.query(`SELECT COUNT(*) AS n FROM official_docs WHERE reply_to = ? AND id != ? AND status = '발송완료'`, [d.replyTo, d.id]);
   if (orig?.status !== '처리완료' || other.n) return [];
-  return [
-    [`UPDATE official_docs SET status = '검토중', done_at = NULL, updated_at = datetime('now', '+9 hours') WHERE id = ?`, [d.replyTo]],
-    event(d.replyTo, user, `회신 ${d.docNo} ${why} → 검토중`),
-  ];
+  return chainOriginal(d, user, '처리완료', '검토중', `회신 ${d.docNo} ${why} → 검토중`);
 }
-// 상태 바꾸기 + 기록 + 알림 (바꾼 사람 빼고 등록한 사람 · 담당에게). 다른 사람이 그사이 바꿨으면 409
-async function moveStatus(user, d, status, steps) {
-  const [r] = await pool.query(
-    `UPDATE official_docs SET status = ?,
-            sent_at = CASE WHEN ? = '발송완료' THEN datetime('now', '+9 hours') WHEN ? = '철회' THEN sent_at WHEN dir = 'out' THEN NULL ELSE sent_at END,
-            done_at = CASE WHEN ? = '처리완료' THEN datetime('now', '+9 hours') WHEN ? = '철회' THEN done_at WHEN dir = 'in' THEN NULL ELSE done_at END,
-            updated_at = datetime('now', '+9 hours') WHERE id = ? AND status = ?`,
-    [status, status, status, status, status, d.id, d.status],
-  );
-  if (!r.affectedRows) throw Object.assign(new Error('그사이 공문 상태가 바뀌었어요. 다시 불러와 주세요.'), { status: 409 });
-  if (steps.length) await batch(steps);
+// 이 공문의 기록 + 원문 쪽 문장 + 상태 UPDATE(맨 끝)를 한 묶음으로 → 그사이 바뀌었으면 아무것도 안 바뀌고 409. 알림은 바꾼 사람 빼고 등록한 사람 · 담당에게
+async function moveStatus(user, d, status, label, chained) {
+  const res = await batch([
+    note(d.id, user, label, SAME, guardOf(d)),
+    ...chained,
+    [
+      `UPDATE official_docs SET status = ?,
+              sent_at = CASE WHEN ? = '발송완료' THEN datetime('now', '+9 hours') WHEN ? = '철회' THEN sent_at WHEN dir = 'out' THEN NULL ELSE sent_at END,
+              done_at = CASE WHEN ? = '처리완료' THEN datetime('now', '+9 hours') WHEN ? = '철회' THEN done_at WHEN dir = 'in' THEN NULL ELSE done_at END,
+              updated_at = datetime('now', '+9 hours') WHERE id = ? AND status = ? AND updated_at = ?`,
+      [status, status, status, status, status, ...guardOf(d)],
+    ],
+  ]);
+  if (!res.at(-1)?.meta?.changes) throw Object.assign(new Error('그사이 공문이 바뀌었어요. 다시 불러와 주세요.'), { status: 409 });
   changed();
   const who = [...(await audienceOf(d)), d.createdById].filter((x) => x && x !== user.id);
   if (who.length) toUsers(who, 'document:status', brief(d, user, { status }));
@@ -333,20 +352,21 @@ export async function setStatus(user, id, rawStatus, rawReason = '') {
   const d = await rowOf(id);
   if (!canEditOf(user, d)) throw forbidden('등록한 사람 · 담당자 · 담당 부서 · 관리자만 상태를 바꿀 수 있어요.');
   const status = checkStatus(d.dir, rawStatus);
-  if (status === d.status) return getDoc(user, id);
   const cancelSend = d.dir === 'out' && d.status === '발송완료';
+  // 같은 상태: 사유를 들고 온 발송 취소면 그사이 누가 먼저 바꾼 것 → 사유가 조용히 버려지지 않게 409
+  if (status === d.status) {
+    if (String(rawReason ?? '').trim()) throw Object.assign(new Error('그사이 공문 상태가 바뀌었어요. 다시 불러와 주세요.'), { status: 409 });
+    return getDoc(user, id);
+  }
   const reason = cancelSend ? cleanReason(rawReason, '발송 취소') : '';
   const label = cancelSend ? `발송 취소 → ${status} · ${reason}` : d.status === WITHDRAWN ? `철회 취소 → ${status}` : `상태: ${d.status} → ${status}`;
-  const steps = [event(id, user, label), ...(cancelSend ? await reopenOriginal(d, user, '발송 취소') : [])];
-  // 회신(발신)을 발송하면 원문(수신)은 처리완료
+  const chained = cancelSend ? await reopenOriginal(d, user, '발송 취소') : [];
+  // 회신(발신)을 발송하면 원문(수신)은 처리완료 (원문을 철회했으면 그대로)
   if (status === '발송완료' && d.replyTo) {
     const [[orig]] = await pool.query('SELECT status FROM official_docs WHERE id = ?', [d.replyTo]);
-    if (orig && orig.status !== '처리완료' && orig.status !== WITHDRAWN) {
-      steps.push([`UPDATE official_docs SET status = '처리완료', done_at = datetime('now', '+9 hours'), updated_at = datetime('now', '+9 hours') WHERE id = ?`, [d.replyTo]]);
-      steps.push(event(d.replyTo, user, `회신 ${d.docNo} 발송 → 처리완료`));
-    }
+    if (orig && orig.status !== '처리완료' && orig.status !== WITHDRAWN) chained.push(...chainOriginal(d, user, orig.status, '처리완료', `회신 ${d.docNo} 발송 → 처리완료`));
   }
-  return moveStatus(user, d, status, steps);
+  return moveStatus(user, d, status, label, chained);
 }
 
 // 철회: 수신은 어느 단계에서든 (보낸 곳이 철회를 알려 옴), 발신은 발송한 뒤에만 (보내기 전이면 고치거나 지우면 됨). 사유 필수
@@ -356,8 +376,7 @@ export async function withdrawDoc(user, id, rawReason) {
   if (d.status === WITHDRAWN) throw badRequest('이미 철회한 공문이에요.');
   if (d.dir === 'out' && d.status !== '발송완료') throw badRequest('보내기 전 공문은 철회 대신 고치거나 지우면 돼요.');
   const reason = cleanReason(rawReason, '철회');
-  const steps = [event(id, user, `${d.dir === 'in' ? '보낸 곳 철회' : '철회'} · ${reason}`), ...(await reopenOriginal(d, user, '철회'))];
-  return moveStatus(user, d, WITHDRAWN, steps);
+  return moveStatus(user, d, WITHDRAWN, `${d.dir === 'in' ? '보낸 곳 철회' : '철회'} · ${reason}`, await reopenOriginal(d, user, '철회'));
 }
 
 export async function deleteDoc(user, id) {

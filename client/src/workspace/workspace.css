@@ -634,16 +634,8 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
 }
 
 /* ── 전자결재 (ApprovalPage · ApprovalForm, 서버 저장) ── */
-.ap-viewer { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-.ap-viewer select { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 13px; background: var(--surface); color: var(--text); }
-.ap-badge { display: inline-block; vertical-align: middle; margin-left: 4px; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #eef0f3; color: #4b5563; }
-.ap-badge-진행 { background: #eef2ff; color: var(--primary); }
-.ap-badge-승인 { background: #dcfce7; color: #15803d; }
-.ap-badge-반려 { background: #fde8e8; color: #c81e1e; }
 .tt-status-임시, .tt-status-회수 { color: var(--muted); }
-.ap-badge-회수 { background: #fef3c7; color: #b45309; }
 .tt-line li.rejected { background: #fef2f2; border-color: #fecaca; }
-.ap-sub { font-size: 14px; margin: 16px 0 6px; }
 .ap-history { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
 .ap-history li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; padding: 6px 10px; border-left: 3px solid var(--border); background: #fafbfc; border-radius: 0 8px 8px 0; }
 .ap-history li p { flex-basis: 100%; margin: 2px 0 0; white-space: pre-wrap; color: var(--text); }
@@ -654,37 +646,16 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
 .ap-act-반려 { background: #fde8e8; color: #c81e1e; }
 .ap-reject-note { margin: 8px 0; padding: 10px 12px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; font-size: 14px; white-space: pre-wrap; }
 .ap-reject-note strong { color: #c81e1e; margin-right: 6px; }
-.ap-decide { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); }
-.ap-decide label { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; font-weight: 600; }
-.ap-decide label small { color: var(--muted); font-weight: 400; }
-.ap-decide textarea { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-weight: 400; resize: vertical; }
-.ap-wait { margin-top: 14px; font-size: 13.5px; }
 .ap-req { color: #c81e1e !important; font-weight: 700 !important; }
-.ap-total { padding: 8px 10px; border-radius: 8px; background: #f3f4f6; font-weight: 700; font-size: 14px; }
-.ap-line-edit { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px 10px; margin: 0; }
-.ap-line-edit legend { font-size: 13.5px; font-weight: 600; padding: 0 4px; }
-.ap-line-edit ol { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-direction: column; gap: 4px; }
-.ap-line-edit li { display: flex; align-items: center; gap: 8px; font-size: 13.5px; padding: 4px 0; }
-.ap-step { display: inline-block; min-width: 36px; text-align: center; font-size: 11.5px; font-weight: 700; padding: 1px 6px; border-radius: 5px; background: #eef2ff; color: var(--primary); }
-.ap-line-btns { margin-left: auto; display: inline-flex; gap: 4px; }
-.ap-line-btns button { padding: 2px 8px; font-size: 12px; }
-.ap-line-add { display: flex; gap: 6px; }
-.ap-line-add select { flex: 1; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 13.5px; background: var(--surface); }
 .work-card-link { align-self: flex-start; font-size: 12.5px; font-weight: 600; color: var(--tone, var(--primary)); text-decoration: none; }
 .work-card-link:hover { text-decoration: underline; }
 /* 전결 · 서명 · PDF (시연) */
-.ap-badge-전결 { background: #fef3c7; color: #b45309; }
 .tt-line li.skipped { background: repeating-linear-gradient(-45deg, #f9fafb, #f9fafb 6px, #f3f4f6 6px, #f3f4f6 12px); color: var(--muted); }
 .tt-line li .sig-img.small { margin: 2px 0; }
 .ap-form-note { margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: #eef6ff; border: 1px solid #c7ddfb; font-size: 13.5px; }
 .ap-delegated { margin: 8px 0; padding: 10px 12px; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; font-size: 14px; }
 .ap-delegated strong { color: #b45309; margin-right: 6px; }
 .ap-delegated p { margin: 4px 0 0; white-space: pre-wrap; }
-.ap-sig-use { flex-direction: row !important; align-items: center; gap: 8px !important; font-weight: 400 !important; margin-top: 8px; }
-.ap-sig-use input { width: 18px; height: 18px; }
-.ap-pdf-actions { margin: 6px 0 4px; }
-.ap-sample-btn { flex: 0 0 auto; display: flex; align-items: flex-end; }
-.ap-sample-btn button { white-space: nowrap; }
 .ap-sample-note { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; font-size: 13.5px; }
 .ap-sample-note strong { color: #c81e1e; margin-right: 6px; }
 .ap-pdf { display: flex; flex-direction: column; gap: 10px; }

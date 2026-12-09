@@ -39,7 +39,9 @@ export default function DocumentDetail({ doc, chatRooms, onOpen, onEdit, onReply
   const withdrawn = doc.status === WITHDRAWN;
   const withdrawNote = withdrawn ? doc.notes.findLast((n) => n.kind === 'event' && /^(보낸 곳 )?철회 · /.test(n.body)) : null;
   // 사유 받기: 'cancel' 발송 취소 (발송완료 → 작성중) · 'withdraw' 철회
-  const [ask, setAsk] = useState('');
+  const [askRaw, setAsk] = useState('');
+  // 열어 둔 사이 다른 사람이 상태를 바꿨으면 맞지 않는 칸은 닫음 (발송 취소는 발송완료일 때만, 철회는 아직 철회 전일 때만)
+  const ask = (askRaw === 'cancel' && sent) || (askRaw === 'withdraw' && !withdrawn && (doc.dir === 'in' || sent)) ? askRaw : '';
   const [reason, setReason] = useState('');
   const closeAsk = () => {
     setAsk('');

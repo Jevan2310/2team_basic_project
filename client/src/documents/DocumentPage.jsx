@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Icon from '../calendar/Icon.jsx';
 import { Glyph } from '../components/drive/DriveIcon.jsx';
-import { useDocList, useDoc, dueLabel, dueTone, md, DIR_LABEL, DONE } from './docStore.js';
+import { useDocList, useDoc, dueLabel, dueTone, md, DIR_LABEL, isClosed } from './docStore.js';
 import DocumentEditor from './DocumentEditor.jsx';
 import DocumentDetail from './DocumentDetail.jsx';
 import DocumentGuide from './DocumentGuide.jsx';
@@ -159,7 +159,7 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
           <ul className={docs.length === 0 ? 'empty' : ''}>
             {docs.map((d, i) => (
               <li key={d.id}>
-                <button type="button" className={`dc-row ${d.id === selId ? 'on' : ''} ${d.status === DONE[d.dir] ? 'done' : ''}`} onClick={() => {
+                <button type="button" className={`dc-row ${d.id === selId ? 'on' : ''} ${isClosed(d) ? 'done' : ''}`} onClick={() => {
                     setAnchor(offset + i);
                     open(d.id);
                   }}

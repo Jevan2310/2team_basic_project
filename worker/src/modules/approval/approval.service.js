@@ -292,7 +292,9 @@ const historyStep = (ref, me, step, action, comment = '', signature = null, rule
 // 문서와 관련된 사람들에게 "다시 불러와" + 다음 차례 · 기안자에게 알릴 거리
 async function announce(docNo, action, me) {
   const { d, lines } = await rowOf(docNo);
-  const ids = new Set([d.drafter_id, ...lines.map((l) => l.user_id)].filter(Boolean));
+  // 관리자는 진행 중 · 완료 · 반려 문서를 모두 보므로 함께 (임시는 기안자만)
+  const [admins] = d.status === '임시' ? [[]] : await pool.query(`SELECT id FROM users WHERE role = 'admin'`);
+  const ids = new Set([d.drafter_id, ...lines.map((l) => l.user_id), ...admins.map((a) => a.id)].filter(Boolean));
   const next = d.status === '진행' ? (lines.find((l) => l.step === d.current_step)?.user_id ?? null) : null;
   getIo()
     .to([...ids].map((id) => `user:${id}`))
@@ -334,19 +336,20 @@ export async function updateDoc(me, docNo, input) {
   if (!['임시', '반려', '회수'].includes(d.status)) throw badRequest('진행 중이거나 끝난 문서는 고칠 수 없어요.');
   const { title, json } = checkContent({ ...input, form: d.form });
   const people = await checkLine(me, input.line ?? []);
-  // 결재선 지우기 · 다시 넣기도 "아직 고칠 수 있는 상태일 때만" (그사이 다른 탭에서 상신하면 진행 중인 결재선이 바뀌던 것)
-  const editable = `EXISTS (SELECT 1 FROM approval_docs WHERE id = ? AND status = ? AND updated_at = ?)`;
-  const stamp = await pool.query(`UPDATE approval_docs SET title = ?, form_values = ?, room_id = COALESCE(?, room_id), updated_at = ${NOW} WHERE id = ? AND status = ? RETURNING updated_at`, [title, json, await roomOf(input.roomId, me), d.id, d.status]);
-  const [rows] = stamp;
-  if (!rows.length) throw conflict();
-  const guard = [d.id, d.status, rows[0].updated_at];
-  await batch([
-    [`DELETE FROM approval_lines WHERE doc_id = ? AND ${editable}`, [d.id, ...guard]],
+  // 결재선 지우기 · 다시 넣기 · 제목과 값 바꾸기를 한 묶음으로, 모두 "읽은 그대로일 때만" (상태 + updated_at)
+  //   그사이 다른 탭에서 상신하거나 고쳤으면 아무것도 바뀌지 않고 409 (예전엔 제목 · 값만 바뀌고 결재선은 조용히 빠지던 것)
+  //   바꾸기(UPDATE)를 맨 끝에 둬야 앞 문장들이 같은 updated_at 을 보고 판단함
+  const same = `EXISTS (SELECT 1 FROM approval_docs WHERE id = ? AND status = ? AND updated_at = ?)`;
+  const guard = [d.id, d.status, d.updated_at];
+  const res = await batch([
+    [`DELETE FROM approval_lines WHERE doc_id = ? AND ${same}`, [d.id, ...guard]],
     ...people.map((p, i) => [
-      `INSERT INTO approval_lines (doc_id, step, user_id, user_name, user_dept, user_title) SELECT ?, ?, ?, ?, ?, ? WHERE ${editable}`,
+      `INSERT INTO approval_lines (doc_id, step, user_id, user_name, user_dept, user_title) SELECT ?, ?, ?, ?, ?, ? WHERE ${same}`,
       [d.id, i + 1, p.id, p.nickname, p.department, isPos(p), ...guard],
     ]),
+    [`UPDATE approval_docs SET title = ?, form_values = ?, room_id = COALESCE(?, room_id), updated_at = ${NOW} WHERE id = ? AND status = ? AND updated_at = ?`, [title, json, await roomOf(input.roomId, me), ...guard]],
   ]);
+  if (!res.at(-1)?.meta?.changes) throw conflict();
   return getDoc(me, docNo);
 }
 
@@ -369,9 +372,9 @@ export async function submitDoc(me, docNo, input = {}) {
   // 상태 바꾸기가 된 쪽만 이력을 남김 (두 탭에서 동시에 상신하면 '상신'이 두 줄 남던 것)
   const [r] = await pool.query(
     `UPDATE approval_docs SET status = '진행', final = NULL, current_step = 1, room_id = COALESCE(?, room_id), submitted_at = ${NOW}, completed_at = NULL, updated_at = ${NOW}
-     WHERE id = ? AND status = ?`,
-    [await roomOf(input.roomId, me), d.id, d.status],
-  );
+     WHERE id = ? AND status = ? AND updated_at = ?`,
+    [await roomOf(input.roomId, me), d.id, d.status, d.updated_at],
+  ); // updated_at: 확인한 값 그대로일 때만 (확인과 상신 사이에 다른 탭이 값을 고쳤으면 409)
   if (!r.affectedRows) throw conflict();
   await pool.query(...historyStep(d, me, 0, action));
   await announce(docNo, action, me);

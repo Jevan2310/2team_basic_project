@@ -122,7 +122,7 @@ export default function ApprovalForm({ doc, rooms, onSave, onClose, onSampleSave
           save(true);
         }}
       >
-        <div className="ap-row ap-row-form">
+        <div className="ap-frow form">
           <Field label="카테고리">
             <select value={def.category} onChange={(e) => changeForm(formsOf(e.target.value)[0])} disabled={Boolean(doc)}>
               {FORM_CATEGORIES.map((name) => (
@@ -172,13 +172,13 @@ export default function ApprovalForm({ doc, rooms, onSave, onClose, onSampleSave
           <>
             <LeaveBand />
             <Field label="휴가 종류">
-              <select value={values.type} onChange={set('type')}>
+              <select value={values.type} onChange={(e) => setValues((prev) => ({ ...prev, type: e.target.value, to: e.target.value.includes('반차') && prev.from ? prev.from : prev.to }))}>
                 {VACATION_TYPES.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
               </select>
             </Field>
-            <div className="ap-row">
+            <div className="ap-frow">
               <Field label="시작" req>
                 <DatePicker value={values.from} onChange={(d) => setValues((prev) => ({ ...prev, from: d, to: !prev.to || prev.to < d || String(prev.type).includes('반차') ? d : prev.to }))} ariaLabel="휴가 시작" />
               </Field>
@@ -200,7 +200,7 @@ export default function ApprovalForm({ doc, rooms, onSave, onClose, onSampleSave
             <Field label="품목" req>
               <input value={values.item} onChange={set('item')} maxLength={40} placeholder="예) 27인치 모니터" />
             </Field>
-            <div className="ap-row three">
+            <div className="ap-frow three">
               <Field label="수량" req>
                 <input type="number" min="1" step="1" value={values.qty} onChange={set('qty')} />
               </Field>
@@ -225,7 +225,7 @@ export default function ApprovalForm({ doc, rooms, onSave, onClose, onSampleSave
             <Field label="지출 내용" req>
               <input value={values.purpose} onChange={set('purpose')} maxLength={40} placeholder="예) 팀 회식" />
             </Field>
-            <div className="ap-row three">
+            <div className="ap-frow three">
               <Field label="금액 (원)" req>
                 <input type="number" min="0" step="100" value={values.amount} onChange={set('amount')} />
               </Field>

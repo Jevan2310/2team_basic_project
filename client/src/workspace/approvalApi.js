@@ -38,7 +38,8 @@ const subscribe = (fn) => {
 const useVersion = () => useSyncExternalStore(subscribe, () => version);
 const useDocVersion = (docNo) => useSyncExternalStore(subscribe, () => `${docVersions.get(docNo) ?? 0}.${docVersions.get('*') ?? 0}`);
 
-function useLoad(path, pick, verOverride) {
+// keep: 주소가 바뀌어도(페이지 · 걸러내기) 새 결과가 올 때까지 이전 결과를 보여 줌 (목록이 비었다 채워지며 깜빡이지 않게)
+function useLoad(path, pick, verOverride, keep = false) {
   const { token } = useAuth();
   const listVer = useVersion();
   const ver = verOverride ?? listVer;
@@ -55,7 +56,7 @@ function useLoad(path, pick, verOverride) {
     };
   }, [path, key, pick, token]);
   // 다시 받는 동안에는 같은 주소의 이전 결과를 그대로 보여 준다 (깜빡이지 않게)
-  if (result.path !== path) return { data: null, error: null, loading: Boolean(path) };
+  if (result.path !== path) return { data: keep ? result.data : null, error: null, loading: Boolean(path) };
   return { data: result.data, error: result.error, loading: result.key !== key };
 }
 
@@ -68,7 +69,7 @@ const pickList = (d) => d;
 // 결재함 + 걸러내기 · 페이지: opts = { q, form, from, to, offset, limit } → { docs, total, error, loading }
 export function useApprovalList(box, opts = {}) {
   const qs = new URLSearchParams(Object.entries({ box, ...opts }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])).toString();
-  const r = useLoad(`/approvals?${qs}`, pickList);
+  const r = useLoad(`/approvals?${qs}`, pickList, undefined, true);
   return { docs: r.data?.docs ?? [], total: r.data?.total ?? 0, error: r.error?.message ?? null, loading: r.loading };
 }
 const NO_COUNTS = { todo: 0, mine: 0, draft: 0, progress: 0, done: 0, rejected: 0 };
