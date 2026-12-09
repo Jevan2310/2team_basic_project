@@ -111,13 +111,15 @@ export default function ReportPage({ rooms: chatRooms, toast }) {
           <Icon name="help" size={20} />
         </button>
         <div className="rp-weeknav">
-          <button type="button" className="rp-arrow" onClick={() => setWeek(addDays(shown, -7))} aria-label="지난주">
-            <Chevron d="M15 6l-6 6 6 6" />
-          </button>
-          <WeekPicker value={shown} thisWeek={data.thisWeek} onChange={setWeek} />
-          <button type="button" className="rp-arrow" onClick={() => setWeek(addDays(shown, 7))} aria-label="다음 주" disabled={shown >= data.thisWeek}>
-            <Chevron d="M9 6l6 6-6 6" />
-          </button>
+          <div className="rp-weekbox">
+            <button type="button" className="rp-arrow" onClick={() => setWeek(addDays(shown, -7))} aria-label="지난주">
+              <Chevron d="M15 6l-6 6 6 6" />
+            </button>
+            <WeekPicker value={shown} thisWeek={data.thisWeek} onChange={setWeek} />
+            <button type="button" className="rp-arrow" onClick={() => setWeek(addDays(shown, 7))} aria-label="다음 주" disabled={shown >= data.thisWeek}>
+              <Chevron d="M9 6l6 6-6 6" />
+            </button>
+          </div>
           {shown !== data.thisWeek && (
             <button type="button" className="rp-thisweek" onClick={() => setWeek('')}>
               이번 주
