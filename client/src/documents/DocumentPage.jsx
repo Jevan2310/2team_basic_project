@@ -6,20 +6,23 @@ import { useDocList, useDoc, dueLabel, dueTone, md, DIR_LABEL, DONE } from './do
 import DocumentEditor from './DocumentEditor.jsx';
 import DocumentDetail from './DocumentDetail.jsx';
 import DocumentGuide from './DocumentGuide.jsx';
+import Pager from './Pager.jsx';
 import './documents.css';
 
 // 공문 대장 (실제 저장, /api/documents)
 // - 위: 사용법 · 검색(제목 · 기관 · 문서번호 · 본문) · 수신 등록 · 발신 쓰기
 // - 걸러내기: 전체 · 수신 · 발신 / 처리 중 · 완료 / 내 담당
-// - 처음: 목록이 넓게 (한 줄에 번호 · 제목 · 기관 · 상태 · 기한 · 담당 · 날짜)
+// - 처음: 목록이 넓게, 게시판처럼 10개씩 ‹ 1 2 3 › (한 줄에 번호 · 제목 · 기관 · 상태 · 기한 · 담당 · 날짜)
 //   공문을 누르면 목록이 왼쪽으로 좁아지고 자세히가 오른쪽에서 미끄러져 들어옴 (✕ 로 다시 넓게)
-//   두 칸은 화면 높이에 맞추고 각자 스크롤 (아래 빈칸 없이). 좁은 화면은 목록 → 자세히 ("← 목록")
+//   옆 목록은 7개씩 ‹ ● ○ ›, 두 칸 모두 내용 길이만큼. 좁은 화면은 목록 → 자세히 ("← 목록")
 // ?id=공문 id 로 열면 그 공문 (채팅 카드 · 캘린더 · 홈 · 알림에서)
 const TABS = [
   { key: '', label: '전체' },
   { key: 'in', label: '수신' },
   { key: 'out', label: '발신' },
 ];
+const BOARD_PER_PAGE = 10;
+const SIDE_PER_PAGE = 7;
 const STATE_TABS = [
   { key: '', label: '모든 상태' },
   { key: 'open', label: '처리 중' },
@@ -33,12 +36,21 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
   const [state, setState] = useState('');
   const [mine, setMine] = useState(false);
   const [q, setQ] = useState('');
+  const [anchor, setAnchor] = useState(0); // 보고 있는 줄 번호 (전체 목록에서) → 넓은 목록 10개씩 · 옆 목록 7개씩 페이지가 이걸로 정해짐
   const [editor, setEditor] = useState(null); // { dir } 새로 · { doc } 고치기 · { replyTo } 회신
   const [guide, setGuide] = useState(false);
 
-  // '완료'는 서버에 상태 하나씩이라 화면에서 거름 (처리완료 · 발송완료)
-  const { data, error } = useDocList({ dir, status: state === 'open' ? 'open' : '', q: q.trim(), mine: mine ? 'assigned' : '' });
-  const docs = (data?.docs ?? []).filter((d) => state !== 'done' || d.status === DONE[d.dir]);
+  // 게시판처럼 페이지: 넓은 목록 10개, 공문을 열었을 때 옆 목록 7개 (고른 공문이 든 페이지)
+  const perPage = selId ? SIDE_PER_PAGE : BOARD_PER_PAGE;
+  const page = Math.floor(anchor / perPage);
+  const offset = page * perPage;
+  const { data, error } = useDocList({ dir, status: state, q: q.trim(), mine: mine ? 'assigned' : '', offset, limit: perPage });
+  const docs = data?.docs ?? [];
+  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / perPage));
+  const refilter = (fn) => (v) => {
+    fn(v);
+    setAnchor(0);
+  };
   const { doc, error: docError } = useDoc(selId);
 
   const open = (id) => {
@@ -60,7 +72,7 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
         <div className="dc-tools">
           <label className="dc-search">
             <Glyph name="search" size={18} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="공문 검색" aria-label="공문 검색 (제목 · 기관 · 문서번호 · 본문)" />
+            <input value={q} onChange={(e) => refilter(setQ)(e.target.value)} placeholder="공문 검색" aria-label="공문 검색 (제목 · 기관 · 문서번호 · 본문)" />
           </label>
           <button type="button" className="dc-btn" onClick={() => setEditor({ dir: 'in' })}>
             ＋ 수신 등록
@@ -74,20 +86,20 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
       <div className="dc-filters">
         <div className="dc-seg" role="tablist" aria-label="수신 · 발신">
           {TABS.map((t) => (
-            <button key={t.key} type="button" role="tab" aria-selected={dir === t.key} className={dir === t.key ? 'on' : ''} onClick={() => setDir(t.key)}>
+            <button key={t.key} type="button" role="tab" aria-selected={dir === t.key} className={dir === t.key ? 'on' : ''} onClick={() => refilter(setDir)(t.key)}>
               {t.label}
             </button>
           ))}
         </div>
         <div className="dc-seg" role="tablist" aria-label="상태">
           {STATE_TABS.map((t) => (
-            <button key={t.key} type="button" role="tab" aria-selected={state === t.key} className={state === t.key ? 'on' : ''} onClick={() => setState(t.key)}>
+            <button key={t.key} type="button" role="tab" aria-selected={state === t.key} className={state === t.key ? 'on' : ''} onClick={() => refilter(setState)(t.key)}>
               {t.label}
               {t.key === 'open' && openCount > 0 && <small>{openCount}</small>}
             </button>
           ))}
         </div>
-        <button type="button" className={`dc-mine ${mine ? 'on' : ''}`} onClick={() => setMine((m) => !m)} aria-pressed={mine}>
+        <button type="button" className={`dc-mine ${mine ? 'on' : ''}`} onClick={() => refilter(setMine)(!mine)} aria-pressed={mine}>
           내 담당
           {data?.myOpen > 0 && <small>{data.myOpen}</small>}
         </button>
@@ -98,9 +110,13 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
         <div className="dc-list" aria-label="공문 목록">
           {data && docs.length === 0 && <p className="muted dc-empty">{q.trim() ? '찾는 공문이 없어요.' : mine ? '내 담당 공문이 없어요.' : '아직 공문이 없어요. 위의 "수신 등록" · "발신 쓰기"로 시작해 보세요.'}</p>}
           <ul>
-            {docs.map((d) => (
+            {docs.map((d, i) => (
               <li key={d.id}>
-                <button type="button" className={`dc-row ${d.id === selId ? 'on' : ''} ${d.status === DONE[d.dir] ? 'done' : ''}`} onClick={() => open(d.id)}>
+                <button type="button" className={`dc-row ${d.id === selId ? 'on' : ''} ${d.status === DONE[d.dir] ? 'done' : ''}`} onClick={() => {
+                    setAnchor(offset + i);
+                    open(d.id);
+                  }}
+                >
                   <span className="c-dir">
                     <span className={`dc-dir ${d.dir}`}>{DIR_LABEL[d.dir]}</span>
                   </span>
@@ -127,6 +143,7 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
               </li>
             ))}
           </ul>
+          <Pager page={Math.min(page, pages - 1)} pages={pages} onChange={(n) => setAnchor(n * perPage)} variant={selId ? 'dots' : 'numbers'} />
         </div>
         {selId && (
         <div className="dc-pane">

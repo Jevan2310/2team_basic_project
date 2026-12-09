@@ -6,7 +6,7 @@ import { listDocs, getDoc, createDoc, updateDoc, setStatus, deleteDoc, addNote, 
 import { parseDocText } from './documents.parse.js';
 
 // /api/documents — 공문 대장 (실제 저장). 실제 처리는 documents.service.js · 첨부 읽기는 documents.parse.js
-//   GET    /?dir=&status=&q=&mine=&offset=&limit= → { docs, total, counts, myOpen }   mine: assigned | created, status: 상태 또는 open
+//   GET    /?dir=&status=&q=&mine=&offset=&limit= → { docs, total, counts, myOpen }   mine: assigned | created, status: 상태 · open · done
 //   GET    /due?from=&to=      → { docs }   캘린더: 그 기간에 회신 기한인 내 공문 (62일까지)
 //   POST   /parse              → { fields, ai, note? }  { text } 첨부에서 뽑은 글 → 등록 칸 (저장 안 함)
 //   GET    /:id                → { doc }    (+ files, notes, replies, original)

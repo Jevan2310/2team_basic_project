@@ -1,5 +1,5 @@
 /* 공문 (documents/) — 화면 버튼은 .tt-page button 기본 모양을 이기게 body .tt-page.dc-page 로 시작. 창(body 아래)은 .dc-dialog */
-.tt-page.dc-page { max-width: 1280px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding-bottom: 20px; container-type: inline-size; }
+.tt-page.dc-page { max-width: 1280px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; container-type: inline-size; }
 
 /* 머리줄 */
 .dc-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-bottom: 14px; }
@@ -34,9 +34,9 @@ body .tt-page.dc-page button.dc-mine { display: inline-flex; align-items: center
 body .tt-page.dc-page button.dc-mine.on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
 
 /* 목록 | 자세히 */
-.dc-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; transition: grid-template-columns 0.32s var(--ease); }
+.dc-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; transition: grid-template-columns 0.32s var(--ease); }
 .dc-page.has-sel .dc-split { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); }
-.dc-list { min-height: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); container-type: inline-size; }
+.dc-list { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); container-type: inline-size; }
 .dc-list ul { margin: 0; padding: 4px; list-style: none; }
 body .tt-page.dc-page button.dc-row:hover { background: #f6f7f9; }
 body .tt-page.dc-page button.dc-row.on { background: var(--primary-soft); }
@@ -54,7 +54,7 @@ body .tt-page.dc-page button.dc-row.on { background: var(--primary-soft); }
 .dc-who { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #eef2f7; color: var(--text-2); font-size: 10.5px; font-weight: 700; }
 .dc-who.me { background: var(--primary); color: #fff; }
 
-.dc-pane { min-width: 0; min-height: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); animation: dc-pane-in 0.34s var(--ease); }
+.dc-pane { min-width: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); animation: dc-pane-in 0.34s var(--ease); }
 @keyframes dc-pane-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .dc-pane { animation: none; } .dc-split { transition: none; } }
 
@@ -144,36 +144,47 @@ body .tt-page.dc-page button.dc-note-del:hover { color: #dc2626; }
 .dc-pdf-note { margin-right: auto; font-size: 12.5px; }
 
 
-/* 목록 한 줄: 카드 모양 (좁을 때 · 공문을 골랐을 때) */
-body .tt-page.dc-page button.dc-row {
-  display: grid; grid-template-columns: auto auto auto auto minmax(0, 1fr) auto;
-  grid-template-areas: 'dir no no no no date' 'title title title title title title' 'org status due extra . who';
-  align-items: center; gap: 4px 6px; width: 100%; padding: 11px 12px; border: none; border-radius: 12px; background: none; text-align: left; color: var(--text);
-}
+/* 목록 한 줄: 카드 모양 (좁을 때 · 공문을 골랐을 때) — 줄 바꿈 flex: [구분 번호 ……… 날짜] / [제목] / [기관 상태 기한 회신 ……… 담당] */
+body .tt-page.dc-page button.dc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; width: 100%; padding: 11px 12px; border: none; border-radius: 12px; background: none; text-align: left; color: var(--text); }
 body .tt-page.dc-page button.dc-row:hover { background: #f6f7f9; }
 body .tt-page.dc-page button.dc-row.on { background: var(--primary-soft); }
-.c-dir { grid-area: dir; display: flex; }
-.c-no { grid-area: no; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.c-date { grid-area: date; justify-self: end; font-size: 12px; color: var(--muted); }
-.c-title { grid-area: title; min-width: 0; font-size: 14.5px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.c-dir { order: 1; display: flex; }
+.c-no { order: 2; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.c-date { order: 3; margin-left: auto; font-size: 12px; color: var(--muted); }
+.c-title { order: 4; flex-basis: 100%; min-width: 0; font-size: 14.5px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .dc-row.done .c-title { color: var(--text-2); font-weight: 600; }
-.c-org { grid-area: org; max-width: 140px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.c-status { grid-area: status; display: flex; }
-.c-due { grid-area: due; display: flex; }
-.c-extra { grid-area: extra; display: flex; gap: 4px; }
-.c-who { grid-area: who; display: flex; justify-content: flex-end; }
-.c-due:empty, .c-extra:empty { display: none; }
+.c-org { order: 5; max-width: 140px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-status { order: 6; display: flex; }
+.c-due { order: 7; display: flex; }
+.c-extra { order: 8; display: flex; gap: 4px; }
+.c-who { order: 9; display: flex; margin-left: auto; }
+.c-due:empty, .c-extra:empty, .c-who:empty { display: none; }
 
 /* 목록이 넓을 때 (고른 공문 없음): 표처럼 한 줄 — 칸 너비가 같아서 세로로 줄이 맞음 */
 @container (min-width: 700px) {
   body .tt-page.dc-page button.dc-row {
-    grid-template-columns: 44px 108px minmax(0, 1fr) 150px 76px 64px 110px 24px 44px;
+    display: grid; grid-template-columns: 44px 108px minmax(0, 1fr) 150px 76px 64px 110px 24px 44px;
     grid-template-areas: 'dir no title org status due extra who date';
     gap: 0 12px; padding: 12px 16px;
   }
-  .c-title { -webkit-line-clamp: 1; }
-  .c-org { max-width: none; font-size: 13px; color: var(--text-2); }
-  .c-due:empty, .c-extra:empty { display: flex; }
-  .c-date { font-size: 12.5px; }
+  .c-dir { grid-area: dir; } .c-no { grid-area: no; } .c-title { grid-area: title; -webkit-line-clamp: 1; } .c-org { grid-area: org; max-width: none; font-size: 13px; color: var(--text-2); }
+  .c-status { grid-area: status; } .c-due { grid-area: due; } .c-extra { grid-area: extra; } .c-who { grid-area: who; margin-left: 0; }
+  .c-date { grid-area: date; margin-left: 0; justify-self: end; font-size: 12.5px; }
+  .c-due:empty, .c-extra:empty, .c-who:empty { display: flex; }
   .dc-list ul li + li { border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 }
+
+/* 페이지 넘기기 (Pager) */
+.dc-pager { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 10px 8px 12px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+body .tt-page.dc-page .dc-pager button { display: grid; place-items: center; padding: 0; border: none; background: none; color: var(--muted); cursor: pointer; }
+body .tt-page.dc-page .dc-pager button.dc-pg-arrow { width: 32px; height: 32px; border-radius: 50%; }
+body .tt-page.dc-page .dc-pager button.dc-pg-arrow:hover:not(:disabled) { background: #f1f3f5; color: var(--text); }
+body .tt-page.dc-page .dc-pager button.dc-pg-arrow:disabled { opacity: 0.3; cursor: default; }
+body .tt-page.dc-page .dc-pager button.dc-pg-num { min-width: 32px; height: 32px; padding: 0 6px; border-radius: 10px; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+body .tt-page.dc-page .dc-pager button.dc-pg-num:hover { background: #f1f3f5; color: var(--text); }
+body .tt-page.dc-page .dc-pager button.dc-pg-num.on { background: var(--primary); color: #fff; }
+.dc-pg-gap { width: 20px; text-align: center; color: var(--text-3); }
+.dc-pg-dots { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; }
+body .tt-page.dc-page .dc-pg-dots button { width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); transition: width 0.2s, background-color 0.2s; }
+body .tt-page.dc-page .dc-pg-dots button.on { width: 18px; border-radius: 999px; background: var(--primary); }
+.dc-pg-count { padding: 0 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }

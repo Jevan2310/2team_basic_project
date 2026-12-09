@@ -118,7 +118,7 @@ async function checkRefs(user, v, keepFiles = []) {
 const fileRows = (docId, ids) => ids.map((fid, i) => ['INSERT INTO official_doc_files (doc_id, file_id, sort_order) VALUES (?, ?, ?)', [docId, fid, i]]);
 
 // ── 읽기 ──
-// mine: 'assigned' 내 담당(나 또는 내 부서) · 'created' 내가 등록 / status: 상태 하나 또는 'open'(처리 안 끝남)
+// mine: 'assigned' 내 담당(나 또는 내 부서) · 'created' 내가 등록 / status: 상태 하나 · 'open'(처리 안 끝남) · 'done'(끝남)
 export async function listDocs(user, { dir, status, q, mine, offset = 0, limit = 50 } = {}) {
   const conds = ['1 = 1'];
   const args = [];
@@ -127,6 +127,7 @@ export async function listDocs(user, { dir, status, q, mine, offset = 0, limit =
     args.push(dir);
   }
   if (status === 'open') conds.push(`d.status NOT IN ('처리완료', '발송완료')`);
+  else if (status === 'done') conds.push(`d.status IN ('처리완료', '발송완료')`);
   else if (status && Object.values(STATUSES).flat().includes(status)) {
     conds.push('d.status = ?');
     args.push(status);

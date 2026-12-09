@@ -29,7 +29,8 @@ const subscribe = (fn) => {
 };
 const useVersion = () => useSyncExternalStore(subscribe, () => version);
 
-function useFetched(path) {
+// keep: 주소가 바뀌어 다시 받는 동안 앞의 결과를 그대로 보여 줌 (목록 페이지 넘길 때 깜빡이지 않게)
+function useFetched(path, keep = false) {
   const { token } = useAuth();
   const ver = useVersion();
   const key = `${token}|${path}`;
@@ -44,13 +45,14 @@ function useFetched(path) {
       alive = false;
     };
   }, [key, token, path, ver]);
-  return result.key === key ? result : { data: null, error: '', loaded: false };
+  if (result.key === key) return result;
+  return { data: keep ? result.data : null, error: '', loaded: false };
 }
 
-// filters = { dir, status, q, mine }
-export function useDocList({ dir = '', status = '', q = '', mine = '' } = {}) {
-  const qs = new URLSearchParams(Object.entries({ dir, status, q, mine, limit: '100' }).filter(([, v]) => v)).toString();
-  return useFetched(dir === 'skip' ? null : `/documents?${qs}`); // dir 'skip': 받지 않음 (훅은 늘 불러야 해서)
+// filters = { dir, status(상태 · open · done), q, mine, offset, limit }
+export function useDocList({ dir = '', status = '', q = '', mine = '', offset = 0, limit = 100 } = {}) {
+  const qs = new URLSearchParams(Object.entries({ dir, status, q, mine, offset: String(offset), limit: String(limit) }).filter(([, v]) => v && v !== '0')).toString();
+  return useFetched(dir === 'skip' ? null : `/documents?${qs}`, true); // dir 'skip': 받지 않음 (훅은 늘 불러야 해서)
 }
 
 export function useDoc(id) {
