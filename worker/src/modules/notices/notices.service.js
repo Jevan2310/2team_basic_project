@@ -43,23 +43,26 @@ const canEditOf = (user, n) => isAdmin(user) || n.authorId === user.id;
 async function decorate(user, rows) {
   if (!rows.length) return [];
   const ids = rows.map((n) => n.id);
-  const [[all]] = await pool.query(`SELECT COUNT(*) AS n FROM users WHERE ${PEOPLE}`);
-  const [depts] = await pool.query(`SELECT department, COUNT(*) AS n FROM users WHERE ${PEOPLE} AND department IS NOT NULL GROUP BY department`);
+  // 서로 기다릴 필요 없는 질의라 한꺼번에 (예전엔 6번을 차례로 기다려서 배포 환경에서 질의마다 약 0.05초씩 쌓였다)
+  const [[[all]], [depts], reads, mine, stars, files] = await Promise.all([
+    pool.query(`SELECT COUNT(*) AS n FROM users WHERE ${PEOPLE}`),
+    pool.query(`SELECT department, COUNT(*) AS n FROM users WHERE ${PEOPLE} AND department IS NOT NULL GROUP BY department`),
+    // 대상인 사람의 읽음만 셈 (관리자가 남의 부서 공지를 열어 본 것은 빼고)
+    queryIn(
+      `SELECT r.notice_id AS id, COUNT(*) AS n FROM notice_reads r
+         JOIN users u ON u.id = r.user_id JOIN notices n ON n.id = r.notice_id
+        WHERE r.notice_id IN (?) AND u.${PEOPLE} AND (n.scope = 'all' OR u.department = n.department)
+        GROUP BY r.notice_id`,
+      ids,
+    ),
+    queryIn('SELECT notice_id AS id FROM notice_reads WHERE user_id = ? AND notice_id IN (?)', ids, [user.id]),
+    queryIn('SELECT notice_id AS id FROM notice_stars WHERE user_id = ? AND notice_id IN (?)', ids, [user.id]),
+    queryIn('SELECT notice_id AS id, file_id AS fileId FROM notice_files WHERE notice_id IN (?) ORDER BY sort_order, file_id', ids),
+  ]);
   const deptTotal = new Map(depts.map((d) => [d.department, d.n]));
-  // 대상인 사람의 읽음만 셈 (관리자가 남의 부서 공지를 열어 본 것은 빼고)
-  const reads = await queryIn(
-    `SELECT r.notice_id AS id, COUNT(*) AS n FROM notice_reads r
-       JOIN users u ON u.id = r.user_id JOIN notices n ON n.id = r.notice_id
-      WHERE r.notice_id IN (?) AND u.${PEOPLE} AND (n.scope = 'all' OR u.department = n.department)
-      GROUP BY r.notice_id`,
-    ids,
-  );
   const readCount = new Map(reads.map((r) => [r.id, r.n]));
-  const mine = await queryIn('SELECT notice_id AS id FROM notice_reads WHERE user_id = ? AND notice_id IN (?)', ids, [user.id]);
   const myRead = new Set(mine.map((r) => r.id));
-  const stars = await queryIn('SELECT notice_id AS id FROM notice_stars WHERE user_id = ? AND notice_id IN (?)', ids, [user.id]);
   const myStar = new Set(stars.map((r) => r.id));
-  const files = await queryIn('SELECT notice_id AS id, file_id AS fileId FROM notice_files WHERE notice_id IN (?) ORDER BY sort_order, file_id', ids);
   return rows.map((n) => ({
     id: n.id,
     scope: n.scope,
@@ -182,19 +185,22 @@ export async function listNotices(user, { q = '', offset = 0, limit = 100 } = {}
   const whereAll = conds.join(' AND ');
   const size = Math.min(Math.max(Number(limit) || 100, 1), 100);
   const from = Math.max(Number(offset) || 0, 0);
-  const [rows] = await pool.query(`${SELECT} WHERE ${whereAll} ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ? OFFSET ?`, [...args, size, from]);
-  const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM notices n LEFT JOIN users a ON a.id = n.author_id WHERE ${whereAll}`, args);
-  // 안 읽은 수는 검색과 상관없이 "내가 대상인 공지" 전체에서
-  const [[{ unread }]] =
+  // 목록 · 전체 수 · 안 읽은 수 · 쓸 수 있는 곳은 서로 기다릴 필요가 없어 한꺼번에 (그다음 목록에 읽음 · 첨부 붙이기)
+  const [[rows], [[{ total }]], [[{ unread }]], canWrite] = await Promise.all([
+    pool.query(`${SELECT} WHERE ${whereAll} ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ? OFFSET ?`, [...args, size, from]),
+    pool.query(`SELECT COUNT(*) AS total FROM notices n LEFT JOIN users a ON a.id = n.author_id WHERE ${whereAll}`, args),
+    // 안 읽은 수는 검색과 상관없이 "내가 대상인 공지" 전체에서
     user.role === 'bot'
       ? [[{ unread: 0 }]]
-      : await pool.query(
+      : pool.query(
           `SELECT COUNT(*) AS unread FROM notices n
             WHERE (n.scope = 'all' OR (n.scope = 'department' AND n.department = ?))
               AND NOT EXISTS (SELECT 1 FROM notice_reads r WHERE r.notice_id = n.id AND r.user_id = ?)`,
           [user.department ?? '', user.id],
-        );
-  return { notices: await decorate(user, rows), total, unread, canWrite: await writeOptions(user) };
+        ),
+    writeOptions(user),
+  ]);
+  return { notices: await decorate(user, rows), total, unread, canWrite };
 }
 
 // 캘린더용: from~to 에 일시가 있는 공지 중 내가 대상이거나 내가 쓴 것 (관리자도 남의 부서 공지는 캘린더에 안 띄움)
