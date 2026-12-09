@@ -18,6 +18,7 @@ const isTime = (t) => /^\d{2}:\d{2}/.test(t ?? '');
 const md = (ymd) => (ymd ? `${Number(ymd.slice(5, 7))}/${Number(ymd.slice(8, 10))}` : '');
 const SOON_MIN = 30; // "지금 할 일"에 넣을 일정: 30분 안에 시작
 const TODO_MAX = 5; // 공지 · 결재 · 일정을 합쳐 위에서 5줄까지, 넘으면 "더 보기"
+const UNREAD_MAX = 5; // 안 읽은 대화 카드도 5개까지, 넘으면 "더 보기"
 
 // 실제 / 시연 표시: 개발 서버에서만 (발표 · 배포 화면에서는 숨김)
 function Tag({ real }) {
@@ -85,7 +86,10 @@ export default function Home({ rooms }) {
       return { key: `s${e.key}`, kind: 'event', label: '일정', title: e.title, who: e.where, when: d === 0 ? '지금 시작' : `${d}분 뒤`, soon: true, to: '/w/calendar', go: e.time };
     }),
   ];
-  const [showAll, setShowAll] = useState(false); // 8줄 넘으면 "더 보기"로 나머지까지
+  const [showAll, setShowAll] = useState(false); // 5줄(TODO_MAX) 넘으면 "더 보기"로 나머지까지
+  const [showAllRooms, setShowAllRooms] = useState(false);
+  const roomsHidden = Math.max(0, unreadRooms.length - UNREAD_MAX);
+  const roomsShown = showAllRooms ? unreadRooms : unreadRooms.slice(0, UNREAD_MAX);
   const hidden = Math.max(0, actions.length - TODO_MAX);
   const shown = showAll ? actions : actions.slice(0, TODO_MAX);
 
@@ -94,7 +98,7 @@ export default function Home({ rooms }) {
       <header className="tt-hello">
         <h1>좋은 하루예요, {user.nickname}님</h1>
         <p className="muted">
-          {dateLabel(t)} · 지금 처리할 일 <strong>{actions.length}건</strong>
+          {dateLabel(t)}
         </p>
       </header>
 
@@ -107,7 +111,6 @@ export default function Home({ rooms }) {
         ) : (
           <ul className="tt-todo-list">
             {shown.map((x) => {
-              const isLink = x.kind !== 'event'; // 공지 · 결재: 줄 전체가 링크
               const cells = (
                 <>
                   <span className="tt-todo-cell">
@@ -117,20 +120,16 @@ export default function Home({ rooms }) {
                   <span className="tt-todo-cell muted">{x.who}</span>
                   <span className={`tt-todo-cell ${x.soon ? 'tt-todo-soon' : 'muted'}`}>{x.when}</span>
                   <span className="tt-todo-cell tt-todo-go">
-                    {isLink ? null : <span className="muted">{x.go}</span>}
+                    {x.go && <span className="muted">{x.go}</span>}
                   </span>
                 </>
               );
-              // 공지 · 결재: 버튼 없이 줄 전체를 눌러 그 공지 · 문서로
-              return isLink ? (
+              // 공지 · 결재 · 일정: 버튼 없이 줄 전체를 눌러 그 공지 · 문서 · 캘린더로
+              return (
                 <li key={x.key}>
                   <Link to={x.to} className="tt-todo-row tt-todo-link">
                     {cells}
                   </Link>
-                </li>
-              ) : (
-                <li key={x.key} className="tt-todo-row">
-                  {cells}
                 </li>
               );
             })}
@@ -144,10 +143,10 @@ export default function Home({ rooms }) {
       </section>
 
       <div className="tt-stats">
-        <Stat n={unreadTotal} label="안 읽은 메시지" tone="blue" real />
+        <Stat n={unreadTotal} label="안 읽은 메시지" tone="blue" to={unreadRooms[0] ? `/rooms/${unreadRooms[0].id}` : '/chat'} real />
         <Stat n={todo.length} label="결재 대기" tone="rose" to="/w/approval" real />
         <Stat n={noticeUnread} label="확인할 공지" tone="amber" to="/w/notice" real />
-        <Stat n={today.length} label="오늘 일정" tone="green" to="/w/calendar" />
+        <Stat n={today.length} label="오늘 일정" tone="green" to="/w/calendar" real />
       </div>
 
       <div className="tt-home-grid">
@@ -185,7 +184,7 @@ export default function Home({ rooms }) {
               <p className="muted tt-empty">모두 읽었어요</p>
             ) : (
               <ul className="tt-list">
-                {unreadRooms.map((r) => (
+                {roomsShown.map((r) => (
                   <li key={r.id}>
                     <Link to={`/rooms/${r.id}`}>
                       <span>{roomTitle(r)}</span>
@@ -194,6 +193,11 @@ export default function Home({ rooms }) {
                   </li>
                 ))}
               </ul>
+            )}
+            {roomsHidden > 0 && (
+              <button type="button" className="tt-todo-more" aria-expanded={showAllRooms} onClick={() => setShowAllRooms((v) => !v)}>
+                {showAllRooms ? '접기' : `＋${roomsHidden}개 더 보기`}
+              </button>
             )}
           </section>
 
