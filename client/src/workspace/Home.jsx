@@ -314,6 +314,7 @@ function Stat({ n, label, tone, to, real }) {
   return to ? (
     <Link to={to} className={`tt-stat tone-${tone}`}>
       {body}
+      <i className="tt-stat-go" aria-hidden="true">→</i>
     </Link>
   ) : (
     <div className={`tt-stat tone-${tone}`}>{body}</div>
