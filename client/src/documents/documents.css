@@ -200,6 +200,4 @@ body .tt-page.dc-page.has-sel button.dc-row { height: 84px; align-content: cente
 /* 볼 공문이 없을 때 */
 .dc-none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 300px; padding: 32px 20px; text-align: center; }
 .dc-none-icon { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 6px; border-radius: 16px; background: var(--primary-soft); color: var(--primary); }
-.dc-none strong { font-size: 15px; }
-.dc-none p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
-.dc-none-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.dc-none strong { font-size: 14.5px; font-weight: 600; color: var(--text-2); }

@@ -47,14 +47,10 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
   const { data, error } = useDocList({ dir, status: state, q: q.trim(), mine: mine ? 'assigned' : '', offset, limit: perPage });
   const docs = data?.docs ?? [];
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / perPage));
-  const filtered = Boolean(dir || state || mine || q.trim());
-  const clearFilters = () => {
-    setDir('');
-    setState('');
-    setMine(false);
-    setQ('');
-    setAnchor(0);
-  };
+  // 볼 공문이 없을 때 한 줄: "전체 공문이 없어요" · "내 담당 공문이 없어요" · "처리 중인 수신 공문이 없어요" · "'○○' 공문이 없어요"
+  const emptyText = q.trim()
+    ? `'${q.trim()}' 공문이 없어요`
+    : `${mine ? '내 담당 ' : ''}${{ open: '처리 중인 ', done: '완료된 ' }[state] ?? ''}${dir ? `${DIR_LABEL[dir]} ` : !mine && !state ? '전체 ' : ''}공문이 없어요`;
   const refilter = (fn) => (v) => {
     fn(v);
     setAnchor(0);
@@ -124,28 +120,7 @@ export default function DocumentPage({ rooms: chatRooms, toast }) {
                   <path d="M14 3v5h5M9 13h6M9 17h4" />
                 </svg>
               </span>
-              {filtered ? (
-                <>
-                  <strong>{q.trim() ? `"${q.trim()}" 공문이 없어요` : mine ? '내 담당 공문이 없어요' : '조건에 맞는 공문이 없어요'}</strong>
-                  <p>다른 말로 찾거나 걸러내기를 풀어 보세요.</p>
-                  <button type="button" className="dc-btn small" onClick={clearFilters}>
-                    걸러내기 풀기
-                  </button>
-                </>
-              ) : (
-                <>
-                  <strong>아직 공문이 없어요</strong>
-                  <p>받은 공문은 수신 등록, 보낼 공문은 발신 쓰기로 시작해요.</p>
-                  <span className="dc-none-actions">
-                    <button type="button" className="dc-btn small" onClick={() => setEditor({ dir: 'in' })}>
-                      ＋ 수신 등록
-                    </button>
-                    <button type="button" className="dc-btn primary small" onClick={() => setEditor({ dir: 'out' })}>
-                      ＋ 발신 쓰기
-                    </button>
-                  </span>
-                </>
-              )}
+              <strong>{emptyText}</strong>
             </div>
           )}
           <ul className={docs.length === 0 ? 'empty' : ''}>
