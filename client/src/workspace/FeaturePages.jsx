@@ -348,9 +348,18 @@ export function CalendarPage({ toast }) {
 
   return (
     <div className="tt-page">
-      <PageHead title="캘린더" proto={false} />
+      {/* 제목 바로 옆: Google 연결 · 사용법 (다른 화면의 ❔ 자리와 같게) */}
+      <header className="tt-page-head tt-cal-pagehead">
+        <h1>캘린더</h1>
+        <div className="tt-cal-actions tt-cal-titleacts">
+          <GoogleConnect toast={toast} />
+          <button type="button" className="tt-iconbtn" onClick={() => setGuide(true)} aria-label="캘린더 사용법" data-tip="사용법">
+            <Icon name="help" size={20} />
+          </button>
+        </div>
+      </header>
       {loadError && <p className="form-error">{loadError}</p>}
-      {/* 맨 위 한 줄: [달 이동 · 색 설명 · 버튼], 그 아래 [달력 | 다가오는 일정] — 두 칸의 윗선이 맞는다 */}
+      {/* 맨 위 한 줄: [달 이동 | 일정 검색], 그 아래 [달력 | 다가오는 일정] — 두 칸의 너비 · 윗선이 맞는다 */}
       <div className="tt-cal-wrap">
         <div className="tt-cal-top">
           <div className="tt-cal-nav">
@@ -364,13 +373,10 @@ export function CalendarPage({ toast }) {
               {picker && <MonthPicker value={ym} today={t} onPick={setYm} onClose={() => setPicker(false)} />}
             </div>
           </div>
-        <div className="tt-cal-actions">
-          <CalendarSearchBox query={query} onChange={setQuery} />
-          <GoogleConnect toast={toast} />
-          <button type="button" className="tt-iconbtn" onClick={() => setGuide(true)} aria-label="캘린더 사용법" data-tip="사용법">
-            <Icon name="help" size={20} />
-          </button>
         </div>
+        {/* 검색칸: 오른쪽 칸(다가오는 일정 · 검색 결과) 바로 위, 같은 너비 */}
+        <div className="tt-cal-searchcell">
+          <CalendarSearchBox query={query} onChange={setQuery} />
         </div>
           <div className="tt-cal">
             {/* 달 넘기기: 달력 양옆에 흐릿한 화살표 (마우스를 올리면 진해짐) */}
