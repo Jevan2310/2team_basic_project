@@ -182,7 +182,7 @@
 | `GET /api/google/auth-url?back=` | ② 구글 허락 화면 주소 (설정 없으면 503). `back`: 끝나고 돌아갈 화면 — `/w/calendar` 또는 `/drive/3?file=9` 모양만 (없으면 캘린더) | `{ url }` |
 | `GET /api/google/callback?code&state` | ② 구글이 돌려보내는 곳 (로그인 표 없음, `state` 로 사람·돌아갈 화면 확인) | `<back>?google=connected·denied·scope·expired·error` 로 이동 |
 | `DELETE /api/google` | 연결 끊기 (두 방법 모두, ② 는 구글 쪽 허락도 취소) | `{ ok: true }` |
-| `GET /api/google/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | 내 일정 (최대 62일) | ② `{ mode: 'oauth', events: [{ id, date, time('HH:MM'·'종일'), end, title, location, link, allDay, fromTeamTalk }] }` / ① `{ mode: 'ical', feed: '/api/google/ical-feed' }` → 화면이 feed 를 받아 같은 모양으로 해석 |
+| `GET /api/google/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | 내 일정 (최대 62일) | ② `{ mode: 'oauth', events: [{ id, date, time('HH:MM'·'종일'), end, title, location, link, allDay, fromTeamTalk, (여러 날 종일만) spanKey, spanStart, spanEnd(포함) }] }` — 여러 날 종일 일정은 날짜마다 한 줄씩, 같은 spanKey 로 달력에서 한 막대로 이어 그림 / ① `{ mode: 'ical', feed: '/api/google/ical-feed' }` → 화면이 feed 를 받아 같은 모양으로 해석 |
 | `GET /api/google/ical-feed` | ① 만: `.ics` 파일 그대로 (`text/calendar`, 5MB 까지) | 브라우저가 `ical.js` 로 해석 (`client/src/google/icalFeed.js`) |
 | `GET /api/google/holidays` | 대한민국 공휴일 `.ics` 그대로 (구글 공개 공휴일 캘린더, 구글 연결 없어도 됨, 브라우저가 하루 저장) | 브라우저가 설명이 "공휴일"인 것만 골라 씀 (`client/src/calendar/holidays.js`) |
 | `POST /api/google/events` | ② 만: 일정 추가 `{ title, date, allDay, endDate }` 또는 `{ title, date, start, end }` (+ `location`, `description`) | `201 { event }` |

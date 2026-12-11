@@ -73,9 +73,12 @@ function toItems(ev, from, to) {
   };
   if (ev.start?.date) {
     const end = ev.end?.date ?? shiftDay(ev.start.date, 1); // 구글 종일 일정의 end 는 "다음 날" (그날은 빼고)
+    // 여러 날 일정: 날짜마다 한 줄씩 주되, 달력에서 한 막대로 이어 그리게 시작 · 끝(포함)을 같이 줌
+    const last = shiftDay(end, -1);
+    const span = last > ev.start.date ? { spanKey: ev.id, spanStart: ev.start.date, spanEnd: last } : {};
     const items = [];
     for (let d = ev.start.date; d < end && items.length < 62; d = shiftDay(d, 1)) {
-      if (d >= from && d <= to) items.push({ ...base, id: `${ev.id}:${d}`, date: d, time: '종일', end: null, allDay: true });
+      if (d >= from && d <= to) items.push({ ...base, ...span, id: `${ev.id}:${d}`, date: d, time: '종일', end: null, allDay: true });
     }
     return items;
   }

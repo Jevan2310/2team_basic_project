@@ -58,8 +58,11 @@ export function parseFeed(ICAL, text, from, to) {
     if (start.isDate) {
       const first = start.toString().slice(0, 10);
       const last = end ? end.toString().slice(0, 10) : shiftDay(first, 1); // 종일 일정의 끝은 "다음 날" (그날은 빼고)
+      // 여러 날 일정: 달력에서 한 막대로 이어 그리게 시작 · 끝(포함)을 같이 줌 (서버 google.calendar.js 와 같은 모양)
+      const lastIn = shiftDay(last, -1);
+      const span = lastIn > first ? { spanKey: `${uid}:${first}`, spanStart: first, spanEnd: lastIn } : {};
       for (let d = first, n = 0; d < last && n < 400; d = shiftDay(d, 1), n += 1) {
-        if (d >= from && d <= to) items.push({ ...base, id: `${uid}:${d}`, date: d, time: '종일', end: null, allDay: true });
+        if (d >= from && d <= to) items.push({ ...base, ...span, id: `${uid}:${d}`, date: d, time: '종일', end: null, allDay: true });
       }
       return;
     }

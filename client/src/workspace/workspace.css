@@ -418,6 +418,15 @@ a.tt-stat:focus-visible { outline: 2px solid var(--stat-bd); outline-offset: 2px
 .tt-page .tt-cal button.tt-cal-ev.shared { background: color-mix(in srgb, var(--c) 14%, white); color: color-mix(in srgb, var(--c) 80%, black); }
 .tt-page .tt-cal button.tt-cal-ev.shared:hover { background: color-mix(in srgb, var(--c) 22%, white); }
 .tt-chip-edit { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); display: none; padding: 1px 2px; border-radius: 3px; background: rgb(0 0 0 / 0.18); }
+/* ── 여러 날 일정: 날짜 칸을 넘어 한 막대로 (12/09 강사님 피드백) ──
+   그 주에서 처음 보이는 칸에 막대 하나를 --span 칸 너비로 그림 (칸 안쪽 여백 좌우 4px → 한 칸 = 100% + 8px)
+   시작하는 날이면 왼쪽, 그 주 안에서 끝나면 오른쪽만 둥글고 여백만큼 안으로. 아니면 칸 끝까지 붙여 다음 주 막대와 이어 보이게 */
+.tt-page .tt-cal .tt-cal-ev.tt-cal-span { --l: 0px; --r: 0px; display: block; flex: none; position: relative; z-index: 1; box-sizing: border-box; width: calc(var(--span, 1) * (100% + 8px) - var(--l) - var(--r)); margin-left: -4px; line-height: 1.5; border-radius: 0; }
+.tt-page .tt-cal .tt-cal-ev.tt-cal-span:not(.span-start) { border-left-width: 0; padding-left: 8px; }
+.tt-page .tt-cal .tt-cal-ev.tt-cal-span.span-start { --l: 4px; margin-left: 0; border-top-left-radius: 4px; border-bottom-left-radius: 4px; }
+.tt-page .tt-cal .tt-cal-ev.tt-cal-span.span-end { --r: 4px; border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
+/* 그 주에 이 날짜에는 없는 막대 줄: 같은 높이만큼 비워 둠 (옆 날짜 막대와 줄이 맞게) */
+.tt-cal-lane-gap { display: block; height: calc(11.5px * 1.5 + 2px); flex: none; }
 .tt-page .tt-cal button.tt-cal-ev.mine:hover .tt-chip-edit, .tt-page .tt-cal button.tt-cal-ev.mine:focus-visible .tt-chip-edit { display: inline-flex; }
 .tt-page .tt-upcoming button.tt-up-ev { padding: 0; border: none; background: none; font: inherit; color: var(--text); text-align: left; }
 .tt-page .tt-upcoming button.tt-up-ev:hover { text-decoration: underline; }
