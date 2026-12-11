@@ -196,12 +196,11 @@
 .tt-page .tt-todo-group button.tt-todo-more { position: relative; z-index: 1; width: auto; margin: -8px auto 0; padding: 1px 10px; border: 1px solid #c7d2fe; border-radius: 999px; font-size: 10px; line-height: 14px; background: var(--surface); color: var(--primary); font-weight: 700; box-shadow: 0 1px 2px rgb(15 23 42 / 6%); }
 .tt-page .tt-todo-group button.tt-todo-more:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
 .tt-todo-group.has-more .tt-todo-list li:last-child .tt-todo-row { padding-bottom: 6px; } /* 겹친 버튼이 마지막 줄 글자를 가리지 않게 */
-.tt-todo-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 140px 130px; align-items: center; min-height: 46px; box-sizing: border-box; border: 1px solid #e0e7ff; border-radius: 10px; background: var(--surface); font-size: 14px; }
+.tt-todo-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 140px 130px; align-items: center; min-height: 46px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 14px; } /* 2026-12-11 C안: 연회색 테두리, 칸 사이 점선 없음 */
 a.tt-todo-link { color: var(--text); text-decoration: none; transition: background var(--motion) var(--ease), border-color var(--motion) var(--ease); }
 a.tt-todo-link:hover { background: var(--primary-soft); border-color: #c7d2fe; }
 a.tt-todo-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .tt-todo-cell { min-width: 0; padding: 0 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tt-todo-cell + .tt-todo-cell { border-left: 1px dashed #c7d2fe; }
 .tt-todo-title { font-weight: 500; }
 .tt-todo-soon { color: #b45309; font-weight: 700; }
 .tt-todo-over { color: #be123c; font-weight: 700; } /* 공문 회신 기한 지남 */
@@ -211,12 +210,15 @@ a.tt-todo-link:focus-visible { outline: 2px solid var(--primary); outline-offset
 .tt-todo-more { display: block; width: 100%; margin-top: 6px; padding: 9px; border: 1px dashed #c7d2fe; border-radius: 10px; background: var(--surface); color: var(--primary); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .tt-todo-more:hover { background: var(--primary-soft); }
 .tt-todo-more:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.tt-todo-kind { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
-.tt-todo-kind.approval { background: var(--primary-soft); color: var(--primary); }
-.tt-todo-kind.report { background: #f3e8ff; color: #7e22ce; }
-.tt-todo-kind.document { background: #f1f5f9; color: #334155; }
-.tt-todo-kind.notice { background: #fef3c7; color: #b45309; }
-.tt-todo-kind.notice.must { background: #ffe4e6; color: #be123c; }.tt-todo-kind.event { background: #dcfce7; color: #15803d; }
+/* 종류 표시 (2026-12-11 C안): 배지 바탕 없이 색 점 + 글자. 필독만 글자도 빨강 */
+.tt-todo-kind { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.tt-todo-kind::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--dot, #94a3b8); }
+.tt-todo-kind.approval { --dot: #6366f1; }
+.tt-todo-kind.report { --dot: #a855f7; }
+.tt-todo-kind.document { --dot: #64748b; }
+.tt-todo-kind.notice { --dot: #f59e0b; }
+.tt-todo-kind.notice.must { --dot: #e11d48; color: #be123c; }
+.tt-todo-kind.event { --dot: #22c55e; }
 /* 숫자 줄: 높이 48px (색은 팀원과 상의 후 — 그전까지 지금 색) */
 .tt-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
 .tt-stat { display: flex; flex-direction: row; align-items: baseline; gap: 8px; box-sizing: border-box; height: 48px; padding: 12px 16px; border-radius: 12px; color: var(--text); border: 1px solid var(--border); background: var(--surface); }
