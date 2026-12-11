@@ -5,19 +5,25 @@ import { socket } from '../../lib/socket.js';
 import { isOwner, roleLabel, ROLE_LABEL } from '../../lib/roles.js';
 import Avatar from '../../components/users/Avatar.jsx';
 import Dialog from '../../components/common/Dialog.jsx';
+import { LEVEL_LABEL, titleOf } from '../../lib/positions.js';
 
 // 관리자 페이지 '조직' 탭 (/admin/org, 2026-12-11)
-//   위: 부서 — 추가 · 이름 바꾸기 · 순서(▲▼) · 지우기(사람이 없는 부서만)
-//   아래: 사람 — 부서 · 직책 · 권한을 줄에서 바로 바꿈 (권한은 최종 관리자만, 마지막 최종 관리자는 서버가 막음)
+//   부서 — 추가 · 이름 바꾸기 · 순서(▲▼) · 지우기(사람이 없는 부서만)
+//   직책 — 회사마다 달라서 최종 관리자가 목록 관리 (이름 · 팀원/팀장급 · 순서 · 지우기). 관리자는 보기만
+//          팀장급 직책 = 결재선 자동 채움 · 전결 · 주간보고 확인에서 팀장처럼
+//   사람 — 부서 · 직책 · 권한을 줄에서 바로 바꿈 (권한은 최종 관리자만, 마지막 최종 관리자는 서버가 막음)
 //   조직도(/w/org)는 모두가 보는 보기 전용, 바꾸기는 여기 한 곳에서
-// 서버: /api/admin/departments … · PUT /api/admin/users/:id/department · position · role
-const POSITIONS = ['사원', '팀장'];
+// 서버: /api/admin/departments … · /api/admin/positions … · PUT /api/admin/users/:id/department · position · role
 const ROLE_ORDER = ['user', 'admin', 'owner'];
 
 export default function OrgPanel() {
   const { token, user } = useAuth();
   const [depts, setDepts] = useState(null); // [{ id, name, sortOrder, people }]
   const [people, setPeople] = useState(null);
+  const [positions, setPositions] = useState(null); // [{ id, name, level, sortOrder, people }]
+  const [newPos, setNewPos] = useState({ name: '', level: '사원' });
+  const [renamingPos, setRenamingPos] = useState(null);
+  const [removingPos, setRemovingPos] = useState(null);
   const [error, setError] = useState('');
   const [note, setNote] = useState(null); // { text, bad } 잠깐 보이는 결과 안내
   const [newName, setNewName] = useState('');
@@ -28,10 +34,11 @@ export default function OrgPanel() {
   const owner = isOwner(user);
 
   const load = useCallback(() => {
-    Promise.all([api('/admin/departments', { token }), api('/admin/users', { token })])
-      .then(([d, u]) => {
+    Promise.all([api('/admin/departments', { token }), api('/admin/users', { token }), api('/admin/positions', { token })])
+      .then(([d, u, p]) => {
         setDepts(d.departments);
         setPeople(u.users);
+        setPositions(p.positions);
         setError('');
       })
       .catch((e) => setError(e.message));
@@ -40,9 +47,11 @@ export default function OrgPanel() {
     load();
     // 다른 관리자가 바꿔도 바로 반영
     socket.on('departments:changed', load);
+    socket.on('positions:changed', load);
     socket.on('user:updated', load);
     return () => {
       socket.off('departments:changed', load);
+      socket.off('positions:changed', load);
       socket.off('user:updated', load);
     };
   }, [load]);
@@ -80,15 +89,33 @@ export default function OrgPanel() {
     run(() => api('/admin/departments/order', { method: 'PUT', token, body: { ids } }), '순서를 바꿨어요.');
   };
 
+  // ── 직책 (최종 관리자) ──
+  const addPos = async (e) => {
+    e.preventDefault();
+    const name = newPos.name.trim();
+    if (!name) return;
+    if (await run(() => api('/admin/positions', { method: 'POST', token, body: { name, level: newPos.level } }), `직책 ${name}을(를) 만들었어요.`)) setNewPos({ name: '', level: '사원' });
+  };
+  const movePos = (i, step) => {
+    const ids = positions.map((x) => x.id);
+    const j = i + step;
+    if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    setPositions((prev) => ids.map((id) => prev.find((x) => x.id === id)));
+    run(() => api('/admin/positions/order', { method: 'PUT', token, body: { ids } }), '직책 순서를 바꿨어요.');
+  };
+  const setLevel = (x, level) => run(() => api(`/admin/positions/${x.id}`, { method: 'PUT', token, body: { level } }), `${x.name}을(를) ${LEVEL_LABEL[level]}(으)로 바꿨어요.`);
+
   // ── 사람 ──
   const change = (p, what, value) => {
     setBusy(p.id);
     const path = { department: 'department', position: 'position', role: 'role' }[what];
-    run(() => api(`/admin/users/${p.id}/${path}`, { method: 'PUT', token, body: { [what]: value } }), `${p.nickname}님의 ${{ department: '부서', position: '직책', role: '권한' }[what]}을 바꿨어요.`).finally(() => setBusy(null));
+    const body = what === 'position' ? { title: value || null } : { [what]: value };
+    run(() => api(`/admin/users/${p.id}/${path}`, { method: 'PUT', token, body }), `${p.nickname}님의 ${{ department: '부서', position: '직책', role: '권한' }[what]}을 바꿨어요.`).finally(() => setBusy(null));
   };
 
   const word = keyword.trim().toLowerCase();
-  const shown = (people ?? []).filter((p) => !word || [p.nickname, p.username, p.department, p.position, roleLabel(p.role)].filter(Boolean).join(' ').toLowerCase().includes(word));
+  const shown = (people ?? []).filter((p) => !word || [p.nickname, p.username, p.department, titleOf(p), roleLabel(p.role)].filter(Boolean).join(' ').toLowerCase().includes(word));
   const deptOrder = new Map((depts ?? []).map((d, i) => [d.name, i]));
   const sorted = [...shown].sort((a, b) => (deptOrder.get(a.department) ?? 999) - (deptOrder.get(b.department) ?? 999) || a.nickname.localeCompare(b.nickname));
 
@@ -143,6 +170,61 @@ export default function OrgPanel() {
         </ul>
       </section>
 
+      <section className="adm-card" aria-labelledby="adm-positions">
+        <header className="adm-card-head">
+          <h2 id="adm-positions">직책</h2>
+          <span className="muted">{positions ? `${positions.length}개` : ''}</span>
+          {owner ? (
+            <form className="adm-add" onSubmit={addPos}>
+              <input value={newPos.name} onChange={(e) => setNewPos((v) => ({ ...v, name: e.target.value }))} maxLength={20} placeholder="새 직책 이름 (예: 대리)" aria-label="새 직책 이름" />
+              <select value={newPos.level} onChange={(e) => setNewPos((v) => ({ ...v, level: e.target.value }))} aria-label="새 직책 구분">
+                <option value="사원">팀원</option>
+                <option value="팀장">팀장급</option>
+              </select>
+              <button type="submit" className="adm-btn primary" disabled={!newPos.name.trim()}>
+                ＋ 직책 추가
+              </button>
+            </form>
+          ) : (
+            <span className="adm-head-note muted">직책 목록은 최종 관리자만 바꿀 수 있어요</span>
+          )}
+        </header>
+        <p className="muted adm-hint">팀장급 직책은 결재선 자동 채움 · 전결 · 주간보고 확인에서 팀장처럼 동작해요.</p>
+        {!positions && !error && <p className="muted adm-pad">불러오는 중…</p>}
+        <ul className="adm-depts">
+          {positions?.map((x, i) => (
+            <li key={x.id}>
+              <span className="adm-dept-name">{x.name}</span>
+              {owner ? (
+                <select className="adm-level" value={x.level} onChange={(e) => setLevel(x, e.target.value)} aria-label={`${x.name} 구분`}>
+                  <option value="사원">팀원</option>
+                  <option value="팀장">팀장급</option>
+                </select>
+              ) : (
+                <span className={`adm-level-tag ${x.level === '팀장' ? 'lead' : ''}`}>{LEVEL_LABEL[x.level]}</span>
+              )}
+              <span className="adm-dept-count">{x.people}명</span>
+              {owner && (
+                <span className="adm-dept-actions">
+                  <button type="button" className="adm-icon" onClick={() => movePos(i, -1)} disabled={i === 0} aria-label={`${x.name} 위로`} title="위로">
+                    ▲
+                  </button>
+                  <button type="button" className="adm-icon" onClick={() => movePos(i, 1)} disabled={i === positions.length - 1} aria-label={`${x.name} 아래로`} title="아래로">
+                    ▼
+                  </button>
+                  <button type="button" className="adm-btn" onClick={() => setRenamingPos(x)}>
+                    이름 바꾸기
+                  </button>
+                  <button type="button" className="adm-btn danger" onClick={() => setRemovingPos(x)} disabled={x.people > 0} title={x.people > 0 ? '그 직책인 사람이 있어서 지울 수 없어요. 먼저 다른 직책으로 바꿔 주세요.' : undefined}>
+                    지우기
+                  </button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <section className="adm-card" aria-labelledby="adm-people">
         <header className="adm-card-head">
           <h2 id="adm-people">사람</h2>
@@ -185,10 +267,11 @@ export default function OrgPanel() {
                   </select>
                 </span>
                 <span role="cell">
-                  <select value={p.position ?? '사원'} onChange={(e) => change(p, 'position', e.target.value)} disabled={busy === p.id} aria-label={`${p.nickname} 직책`}>
-                    {POSITIONS.map((x) => (
-                      <option key={x} value={x}>
-                        {x}
+                  <select value={p.title ?? ''} onChange={(e) => change(p, 'position', e.target.value)} disabled={busy === p.id} aria-label={`${p.nickname} 직책`}>
+                    <option value="">직책 없음</option>
+                    {positions?.map((x) => (
+                      <option key={x.id} value={x.name}>
+                        {x.name}
                       </option>
                     ))}
                   </select>
@@ -212,7 +295,49 @@ export default function OrgPanel() {
         )}
       </section>
 
-      {renaming && <RenameDialog dept={renaming} onClose={() => setRenaming(null)} onSave={(name) => run(() => api(`/admin/departments/${renaming.id}`, { method: 'PUT', token, body: { name } }), `부서 이름을 ${name}(으)로 바꿨어요.`)} />}
+      {renaming && (
+        <RenameDialog
+          title="부서 이름 바꾸기"
+          current={renaming.name}
+          note={`${renaming.people}명의 부서 · 부서방 이름 · 드라이브 권한이 모두 새 이름으로 바뀌어요.`}
+          max={30}
+          onClose={() => setRenaming(null)}
+          onSave={(name) => run(() => api(`/admin/departments/${renaming.id}`, { method: 'PUT', token, body: { name } }), `부서 이름을 ${name}(으)로 바꿨어요.`)}
+        />
+      )}
+      {renamingPos && (
+        <RenameDialog
+          title="직책 이름 바꾸기"
+          current={renamingPos.name}
+          note={`이 직책인 ${renamingPos.people}명의 직책 이름이 모두 새 이름으로 바뀌어요.`}
+          max={20}
+          onClose={() => setRenamingPos(null)}
+          onSave={(name) => run(() => api(`/admin/positions/${renamingPos.id}`, { method: 'PUT', token, body: { name } }), `직책 이름을 ${name}(으)로 바꿨어요.`)}
+        />
+      )}
+      {removingPos && (
+        <Dialog title="직책 지우기" className="admin-dialog" onClose={() => setRemovingPos(null)}>
+          <p>
+            직책 <strong>{removingPos.name}</strong>을(를) 목록에서 지울까요?
+          </p>
+          <div className="dialog-buttons">
+            <button type="button" onClick={() => setRemovingPos(null)}>
+              취소
+            </button>
+            <button
+              type="button"
+              className="danger-fill"
+              onClick={() => {
+                const x = removingPos;
+                setRemovingPos(null);
+                run(() => api(`/admin/positions/${x.id}`, { method: 'DELETE', token }), `직책 ${x.name}을(를) 지웠어요.`);
+              }}
+            >
+              지우기
+            </button>
+          </div>
+        </Dialog>
+      )}
       {removing && (
         <Dialog title="부서 지우기" className="admin-dialog" onClose={() => setRemoving(null)}>
           <p>
@@ -242,11 +367,11 @@ export default function OrgPanel() {
   );
 }
 
-// 부서 이름 바꾸기 창: 바꾸면 그 부서 사람 · 부서방 · 권한이 모두 새 이름으로 (서버 CASCADE)
-function RenameDialog({ dept, onClose, onSave }) {
-  const [name, setName] = useState(dept.name);
+// 이름 바꾸기 창 (부서 · 직책 같이 씀): 바꾸면 연결된 사람 · 방 · 권한이 모두 새 이름으로 (서버 CASCADE)
+function RenameDialog({ title, current, note, max, onClose, onSave }) {
+  const [name, setName] = useState(current);
   const [busy, setBusy] = useState(false);
-  const same = name.trim() === dept.name;
+  const same = name.trim() === current;
   const submit = async (e) => {
     e.preventDefault();
     if (same || !name.trim()) return;
@@ -255,13 +380,13 @@ function RenameDialog({ dept, onClose, onSave }) {
     else setBusy(false);
   };
   return (
-    <Dialog title="부서 이름 바꾸기" className="admin-dialog" onClose={() => !busy && onClose()}>
+    <Dialog title={title} className="admin-dialog" onClose={() => !busy && onClose()}>
       <form onSubmit={submit}>
         <label className="tt-org-move-field">
           새 이름
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} autoFocus />
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={max} autoFocus />
         </label>
-        <p className="muted adm-hint">{dept.people}명의 부서 · 부서방 이름 · 드라이브 권한이 모두 새 이름으로 바뀌어요.</p>
+        <p className="muted adm-hint">{note}</p>
         <div className="dialog-buttons">
           <button type="button" onClick={onClose} disabled={busy}>
             취소

@@ -21,6 +21,11 @@ const ACTIONS = {
   dept_rename: ['부서 이름 변경'],
   dept_order: ['부서 순서'],
   dept_delete: ['부서 삭제', 'bad'],
+  pos_create: ['직책 추가'],
+  pos_rename: ['직책 이름 변경'],
+  pos_level: ['직책 구분 변경', 'warn'],
+  pos_order: ['직책 순서'],
+  pos_delete: ['직책 삭제', 'bad'],
   cleanup: ['데이터 정리', 'bad'],
   // 드라이브
   upload: ['올리기'],

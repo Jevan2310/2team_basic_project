@@ -32,7 +32,7 @@ router.get('/password-resets/count', async (c) => c.json({ count: await openRese
 // 요청이 없어도 관리자가 직접 임시 비밀번호를 줄 수 있게 전체 목록 (관리자에게는 아이디도 보임 — 누구 계정인지 확인용)
 router.get('/users', async (c) => {
   const [rows] = await pool.query(
-    "SELECT id, username, nickname, department, role, position, avatar_url AS avatarUrl, must_change_password AS mustChangePassword FROM users WHERE role <> 'bot' ORDER BY department IS NULL, department, nickname",
+    "SELECT id, username, nickname, department, role, position, title, avatar_url AS avatarUrl, must_change_password AS mustChangePassword FROM users WHERE role <> 'bot' ORDER BY department IS NULL, department, nickname",
   );
   return c.json({ users: rows.map((u) => ({ ...u, mustChangePassword: Boolean(u.mustChangePassword) })) });
 });
@@ -76,29 +76,33 @@ router.put('/users/:userId{[0-9]+}/department', async (c) => {
 
 // 사람 한 명 (봇 · 없는 사람이면 null) — 아래 직책 · 권한 바꾸기에서
 async function findPerson(userId) {
-  const [rows] = await pool.query("SELECT id, role, position FROM users WHERE id = ? AND role <> 'bot'", [userId]);
+  const [rows] = await pool.query("SELECT id, role, position, title FROM users WHERE id = ? AND role <> 'bot'", [userId]);
   return rows[0] ?? null;
 }
 const announce = async (userId) => {
-  const [rows] = await pool.query('SELECT id, nickname, department, role, position, avatar_url AS avatarUrl FROM users WHERE id = ?', [userId]);
+  const [rows] = await pool.query('SELECT id, nickname, department, role, position, title, avatar_url AS avatarUrl FROM users WHERE id = ?', [userId]);
   const user = publicProfile(rows[0]);
   getIo().emit('user:updated', user); // 조직도 · 프로필 카드 · 그 사람 화면(메뉴에 관리자 페이지 보이기 등)이 바로 바뀜
   return user;
 };
 
-// PUT /api/admin/users/:userId/position  { position: '사원' | '팀장' | null } → { user }
-// 직책은 결재선 자동 채움 · 전결 · 주간보고 확인(팀장)에 쓰임. 비우면 사원처럼
-const POSITIONS = ['사원', '팀장'];
-const ROLE_KO = { user: '일반', admin: '관리자', owner: '최종 관리자' };
+// PUT /api/admin/users/:userId/position  { title: '대리' | null } → { user }   (관리자 이상)
+// 직책 목록(positions)에 있는 이름만. 직책을 주면 그 직책의 팀원 · 팀장급(level)으로 users.position 도 맞춤
+//   → 결재선 자동 채움 · 전결 · 주간보고 확인은 예전처럼 position 으로. 비우면 직책 없음 · 팀원
 router.put('/users/:userId{[0-9]+}/position', async (c) => {
   const userId = Number(c.req.param('userId'));
   const b = (await c.req.json().catch(() => ({}))) ?? {};
-  const position = b.position || null;
-  if (position !== null && !POSITIONS.includes(position)) return c.json({ message: '직책은 사원 · 팀장 중에서 골라 주세요.' }, 400);
+  const title = b.title ? String(b.title) : null;
+  let level = '사원';
+  if (title) {
+    const [[pos]] = await pool.query('SELECT level FROM positions WHERE name = ?', [title]);
+    if (!pos) return c.json({ message: '직책 목록에 없는 직책이에요.' }, 400);
+    level = pos.level;
+  }
   const person = await findPerson(userId);
   if (!person) return c.json({ message: '없는 사용자예요.' }, 404);
-  await pool.query('UPDATE users SET position = ? WHERE id = ?', [position, userId]);
-  if ((person.position ?? '사원') !== (position ?? '사원')) await audit(c.get('user'), 'position', await personLabel(userId), `${person.position ?? '사원'} → ${position ?? '사원'}`);
+  await pool.query('UPDATE users SET title = ?, position = ? WHERE id = ?', [title, level, userId]);
+  if ((person.title ?? '') !== (title ?? '')) await audit(c.get('user'), 'position', await personLabel(userId), `${person.title ?? '직책 없음'} → ${title ?? '직책 없음'}`);
   return c.json({ user: await announce(userId) });
 });
 
@@ -184,7 +188,7 @@ router.put('/departments/:id{[0-9]+}', async (c) => {
   }
   await pool.query("UPDATE rooms SET name = ? WHERE type = 'department' AND department = ?", [name, name]);
   // 그 부서 사람들: 이름 옆 부서 · 부서방 이름이 바로 바뀌게 (user:updated 를 받으면 방 목록도 다시 받음)
-  const [people] = await pool.query("SELECT id, nickname, department, role, position, avatar_url AS avatarUrl FROM users WHERE department = ? AND role <> 'bot'", [name]);
+  const [people] = await pool.query("SELECT id, nickname, department, role, position, title, avatar_url AS avatarUrl FROM users WHERE department = ? AND role <> 'bot'", [name]);
   for (const p of people) getIo().emit('user:updated', publicProfile(p));
   departmentsChanged();
   await audit(c.get('user'), 'dept_rename', name, `${old.name} → ${name} (${people.length}명)`);
@@ -200,6 +204,99 @@ router.delete('/departments/:id{[0-9]+}', async (c) => {
   await pool.query('DELETE FROM departments WHERE id = ?', [id]);
   departmentsChanged();
   await audit(c.get('user'), 'dept_delete', dept.name);
+  return c.json({ ok: true });
+});
+
+// ── 직책 목록 (관리자 페이지 '조직' 탭, 2026-12-11) ──
+// 보기는 관리자 이상(사람에게 직책을 줄 때 고름), 만들기 · 바꾸기 · 지우기는 최종 관리자만 (회사마다 직책이 달라서)
+//   level: '사원' 팀원 / '팀장' 팀장급 — 결재선 자동 채움 · 전결 · 주간보고 확인에서 팀장처럼 볼지
+//   이름을 바꾸면 users.title 은 CASCADE, 팀원 · 팀장급을 바꾸면 그 직책인 사람들의 users.position 도 맞춤
+const LEVELS = ['사원', '팀장'];
+const LEVEL_KO = { 사원: '팀원', 팀장: '팀장급' };
+const ownerGate = (c) => (isOwner(c.get('user')) ? null : c.json({ message: '직책 목록은 최종 관리자만 바꿀 수 있어요.' }, 403));
+const checkPosName = (name) => (!name ? '직책 이름을 적어 주세요.' : name.length > 20 ? '직책 이름은 20자까지예요.' : null);
+const positionsChanged = () => getIo().emit('positions:changed');
+
+// GET /api/admin/positions → { positions: [{ id, name, level, sortOrder, people }] }
+router.get('/positions', async (c) => {
+  const [rows] = await pool.query(
+    "SELECT p.id, p.name, p.level, p.sort_order AS sortOrder, (SELECT COUNT(*) FROM users u WHERE u.title = p.name AND u.role <> 'bot') AS people FROM positions p ORDER BY p.sort_order, p.name",
+  );
+  return c.json({ positions: rows.map((p) => ({ ...p, people: Number(p.people) })) });
+});
+
+// POST /api/admin/positions { name, level } → 201 { position } — 맨 뒤에
+router.post('/positions', async (c) => {
+  const denied = ownerGate(c);
+  if (denied) return denied;
+  const b = (await c.req.json().catch(() => ({}))) ?? {};
+  const name = deptName(b.name);
+  const error = checkPosName(name);
+  if (error) return c.json({ message: error }, 400);
+  const level = LEVELS.includes(b.level) ? b.level : '사원';
+  try {
+    const [res] = await pool.query('INSERT INTO positions (name, level, sort_order) VALUES (?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM positions))', [name, level]);
+    positionsChanged();
+    await audit(c.get('user'), 'pos_create', name, LEVEL_KO[level]);
+    return c.json({ position: { id: res.insertId, name, level, people: 0 } }, 201);
+  } catch (err) {
+    if (isUniqueError(err)) return c.json({ message: '이미 있는 직책이에요.' }, 409);
+    throw err;
+  }
+});
+
+// PUT /api/admin/positions/order { ids } → { ok }
+router.put('/positions/order', async (c) => {
+  const denied = ownerGate(c);
+  if (denied) return denied;
+  const ids = (await c.req.json().catch(() => ({})))?.ids;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 100 || !ids.every((n) => Number.isSafeInteger(n) && n > 0)) return c.json({ message: '직책 순서를 다시 보내 주세요.' }, 400);
+  for (const [i, id] of ids.entries()) await pool.query('UPDATE positions SET sort_order = ? WHERE id = ?', [i + 1, id]);
+  positionsChanged();
+  const [order] = await pool.query('SELECT name FROM positions ORDER BY sort_order, name');
+  await audit(c.get('user'), 'pos_order', '직책 순서', order.map((p) => p.name).join(' · '));
+  return c.json({ ok: true });
+});
+
+// PUT /api/admin/positions/:id { name?, level? } → { position }
+router.put('/positions/:id{[0-9]+}', async (c) => {
+  const denied = ownerGate(c);
+  if (denied) return denied;
+  const id = Number(c.req.param('id'));
+  const b = (await c.req.json().catch(() => ({}))) ?? {};
+  const [[old]] = await pool.query('SELECT name, level FROM positions WHERE id = ?', [id]);
+  if (!old) return c.json({ message: '없는 직책이에요.' }, 404);
+  const name = b.name === undefined ? old.name : deptName(b.name);
+  const error = checkPosName(name);
+  if (error) return c.json({ message: error }, 400);
+  const level = b.level === undefined ? old.level : b.level;
+  if (!LEVELS.includes(level)) return c.json({ message: '팀원 · 팀장급 중에서 골라 주세요.' }, 400);
+  try {
+    await pool.query('UPDATE positions SET name = ?, level = ? WHERE id = ?', [name, level, id]); // users.title 은 CASCADE
+  } catch (err) {
+    if (isUniqueError(err)) return c.json({ message: '이미 있는 직책 이름이에요.' }, 409);
+    throw err;
+  }
+  if (level !== old.level) await pool.query('UPDATE users SET position = ? WHERE title = ?', [level, name]);
+  const [people] = await pool.query("SELECT id, nickname, department, role, position, title, avatar_url AS avatarUrl FROM users WHERE title = ? AND role <> 'bot'", [name]);
+  for (const p of people) getIo().emit('user:updated', publicProfile(p));
+  positionsChanged();
+  if (name !== old.name) await audit(c.get('user'), 'pos_rename', name, `${old.name} → ${name} (${people.length}명)`);
+  if (level !== old.level) await audit(c.get('user'), 'pos_level', name, `${LEVEL_KO[old.level]} → ${LEVEL_KO[level]} (${people.length}명)`);
+  return c.json({ position: { id, name, level } });
+});
+
+// DELETE /api/admin/positions/:id → { ok } — 그 직책인 사람이 없을 때만
+router.delete('/positions/:id{[0-9]+}', async (c) => {
+  const denied = ownerGate(c);
+  if (denied) return denied;
+  const id = Number(c.req.param('id'));
+  const [[pos]] = await pool.query("SELECT p.name, (SELECT COUNT(*) FROM users u WHERE u.title = p.name AND u.role <> 'bot') AS people FROM positions p WHERE p.id = ?", [id]);
+  if (!pos) return c.json({ message: '없는 직책이에요.' }, 404);
+  if (Number(pos.people) > 0) return c.json({ message: `${pos.name} 직책인 사람이 ${pos.people}명 있어요. 먼저 다른 직책으로 바꿔 주세요.` }, 409);
+  await pool.query('DELETE FROM positions WHERE id = ?', [id]);
+  positionsChanged();
+  await audit(c.get('user'), 'pos_delete', pos.name);
   return c.json({ ok: true });
 });
 

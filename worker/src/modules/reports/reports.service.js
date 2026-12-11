@@ -40,7 +40,7 @@ const isLead = (u) => u.position === '팀장';
 
 const SELECT = `SELECT r.id, r.user_id AS userId, r.week, r.department, r.done, r.next, r.issue, r.status, r.submitted_at AS submittedAt,
   r.checked_by AS checkedBy, r.checked_at AS checkedAt, r.feedback, r.auto_submitted AS auto, r.updated_at AS updatedAt,
-  u.nickname, u.department AS userDept, u.position, c.nickname AS checkerName
+  u.nickname, u.department AS userDept, u.position, u.title, c.nickname AS checkerName
   FROM weekly_reports r JOIN users u ON u.id = r.user_id LEFT JOIN users c ON c.id = r.checked_by`;
 
 const canSee = (user, r) => r.userId === user.id || (r.status === 'submitted' && (isAdmin(user) || (Boolean(user.department) && user.department === r.department)));
@@ -60,7 +60,7 @@ function shape(user, r) {
     late: r.status === 'submitted' && isLate(r.week, r.submittedAt),
     posthoc: r.status === 'submitted' && isPosthoc(r.week, r.submittedAt),
     auto: r.status === 'submitted' && Boolean(r.auto),
-    author: { id: r.userId, nickname: r.nickname, department: r.userDept, position: r.position ?? null },
+    author: { id: r.userId, nickname: r.nickname, department: r.userDept, position: r.position ?? null, title: r.title ?? r.position ?? null },
     checked: r.checkedAt ? { by: r.checkerName ?? '(알 수 없음)', at: r.checkedAt } : null,
     feedback: r.feedback,
     mine: r.userId === user.id,
@@ -100,7 +100,7 @@ export async function overview(user, { week: rawWeek } = {}) {
     pool.query(`${SELECT} WHERE r.user_id = ? AND r.week = ?`, [user.id, week]),
     pool.query('SELECT next FROM weekly_reports WHERE user_id = ? AND week = ?', [user.id, addDays(week, -7)]),
     pool.query('SELECT name FROM departments ORDER BY sort_order, name'),
-    pool.query(`SELECT id, nickname, position, department FROM users WHERE role != 'bot' ORDER BY position = '팀장' DESC, nickname`),
+    pool.query(`SELECT id, nickname, position, title, department FROM users WHERE role != 'bot' ORDER BY position = '팀장' DESC, nickname`),
     pool.query(`${SELECT} WHERE r.week = ?`, [week]),
     pool.query('SELECT department, reminded_at AS at FROM report_reminders WHERE week = ?', [week]),
     // 빠진 보고 (사후 작성 바로가기)용: 들어온 날 · 지난 4주 중 낸 주
@@ -122,6 +122,7 @@ export async function overview(user, { week: rawWeek } = {}) {
             id: p.id,
             nickname: p.nickname,
             position: p.position ?? null,
+            title: p.title ?? p.position ?? null,
             me,
             status,
             reportId: r && canSee(user, r) ? r.id : null,

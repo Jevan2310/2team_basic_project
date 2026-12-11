@@ -125,20 +125,23 @@ export default function DataPanel() {
           <span className="muted">누르면 내용을 볼 수 있어요 (읽기 전용)</span>
         </header>
         {!overview && !error && <p className="muted adm-pad">불러오는 중…</p>}
+        {/* 묶음별 세로 목록: 이름 ……… 줄 수 (누르면 아래에 표 보기) */}
         <div className="adm-areas">
           {areas.map((area) => (
             <div key={area} className="adm-area">
               <h3>{area}</h3>
-              <div className="adm-tables">
+              <ul className="adm-tables">
                 {overview.tables
                   .filter((t) => t.area === area)
                   .map((t) => (
-                    <button key={t.name} type="button" className={`adm-table-chip ${open === t.name ? 'on' : ''}`} onClick={() => setOpen(open === t.name ? null : t.name)} title={t.name}>
-                      <span>{t.label}</span>
-                      <small>{num(t.rows)}</small>
-                    </button>
+                    <li key={t.name}>
+                      <button type="button" className={`adm-table-row ${open === t.name ? 'on' : ''}`} onClick={() => setOpen(open === t.name ? null : t.name)} title={t.name} aria-pressed={open === t.name}>
+                        <span>{t.label}</span>
+                        <small>{num(t.rows)}</small>
+                      </button>
+                    </li>
                   ))}
-              </div>
+              </ul>
             </div>
           ))}
         </div>

@@ -7,6 +7,7 @@ import Avatar from '../components/users/Avatar.jsx';
 import { Glyph } from '../components/drive/DriveIcon.jsx';
 import { useProfileCard } from '../components/users/useProfileCard.js';
 import { isAdmin, roleLabel } from '../lib/roles.js';
+import { isLead, titleOf } from '../lib/positions.js';
 
 // 조직도 (/w/org): 왼쪽 부서 목록(인원 수) + 오른쪽 고른 부서의 사람 표 (이름 · 직책 · 내선 · 회사 메일) — 2026-12-11 포너 (사내 주소록처럼)
 //   실제 가입한 사람(/api/users) · 실제 부서(/api/departments, 사람이 없는 부서도 보임)로 그린다
@@ -15,8 +16,8 @@ import { isAdmin, roleLabel } from '../lib/roles.js';
 //   보기 전용 (모두가 보는 주소록). 부서 · 직책 · 권한 바꾸기는 관리자 페이지 '조직' 탭 한 곳에서 (2026-12-11 — 12/09 엔 여기 ⋯ 에 있었음)
 const ALL = '__all';
 const NONE = '__none'; // 부서 없음
-const POSITION_ORDER = { 팀장: 0, 사원: 1 };
-const byPerson = (a, b) => (POSITION_ORDER[a.position] ?? 2) - (POSITION_ORDER[b.position] ?? 2) || a.nickname.localeCompare(b.nickname);
+// 팀장급 먼저 → 이름 순
+const byPerson = (a, b) => Number(isLead(b)) - Number(isLead(a)) || a.nickname.localeCompare(b.nickname);
 
 export default function OrgPage() {
   const { user, token } = useAuth();
@@ -46,7 +47,7 @@ export default function OrgPage() {
 
   const word = keyword.trim().toLowerCase();
   const all = people ?? [];
-  const found = word ? all.filter((p) => [p.nickname, p.department, p.position, p.officePhone, p.workEmail].filter(Boolean).join(' ').toLowerCase().includes(word)) : all;
+  const found = word ? all.filter((p) => [p.nickname, p.department, titleOf(p), p.officePhone, p.workEmail].filter(Boolean).join(' ').toLowerCase().includes(word)) : all;
   const deptOf = (p) => p.department ?? NONE;
   const countOf = (key) => (key === ALL ? found.length : found.filter((p) => deptOf(p) === key).length);
   // 왼쪽 목록: 전체 → 내 부서 → 나머지 부서(정해진 순서) → 부서 없음(있을 때만)
@@ -122,7 +123,7 @@ export default function OrgPage() {
                     {p.id === user.id && <small className="og-tag me">나</small>}
                     {isAdmin(p) && <small className="og-tag">{roleLabel(p.role)}</small>}
                   </button>
-                  <span role="cell">{p.position ? <span className={`og-pos ${p.position === '팀장' ? 'lead' : ''}`}>{p.position}</span> : <span className="muted">-</span>}</span>
+                  <span role="cell">{titleOf(p) ? <span className={`og-pos ${isLead(p) ? 'lead' : ''}`}>{titleOf(p)}</span> : <span className="muted">-</span>}</span>
                   {current === ALL && (
                     <span role="cell" className="og-c-dept">
                       {p.department ?? <span className="muted">부서 없음</span>}

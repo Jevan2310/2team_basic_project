@@ -9,6 +9,7 @@ import { limits } from '../../lib/r2Guard.js';
 const TABLES = {
   users: ['사람', '계정'],
   departments: ['부서', '계정'],
+  positions: ['직책', '계정'],
   password_reset_requests: ['비밀번호 찾기 요청', '계정'],
   admin_audit: ['관리자 작업 기록', '계정'],
   user_signatures: ['결재 서명', '계정'],
