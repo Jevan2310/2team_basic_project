@@ -233,9 +233,6 @@ a.tt-todo-link:focus-visible { outline: 2px solid var(--primary); outline-offset
 .tt-list li.tt-now { justify-content: flex-start; gap: 8px; padding: 2px 4px; border-bottom: none; }
 .tt-now-label { flex-shrink: 0; font-size: 12px; font-weight: 700; color: var(--primary); }
 .tt-now-bar { flex: 1; height: 2px; border-radius: 2px; background: var(--primary); }
-/* 처음이라면: 접어 둔 안내 */
-.tt-guide summary { cursor: pointer; font-size: 14px; font-weight: 700; color: var(--text-2); }
-.tt-guide[open] summary { margin-bottom: 10px; }
 .tt-stat.tone-blue strong { color: var(--primary); }
 .tt-stat.tone-rose strong { color: #e11d48; }
 .tt-stat.tone-amber strong { color: #d97706; }
@@ -254,7 +251,6 @@ a.tt-stat:focus-visible { outline: 2px solid var(--stat-bd); outline-offset: 2px
 .tt-stat.tone-green { --stat-bg: #dcfce7; --stat-bd: #4ade80; --stat-fg: #166534; }
 @media (prefers-reduced-motion: reduce) { a.tt-stat, a.tt-stat:hover, a.tt-stat:focus-visible { transform: none; } }
 .tt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-.tt-guide ul { margin: 0; padding-left: 4px; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.5; }
 
 /* 탭 · 목록/상세 */
 .tt-tabs { display: flex; gap: 4px; margin-bottom: 12px; flex-wrap: wrap; }

@@ -245,27 +245,6 @@ export default function Home({ rooms }) {
           </section>
         </div>
       </div>
-
-      <details className="tt-card tt-guide">
-        <summary>처음이라면 — 이 초안에서 해 볼 수 있는 것</summary>
-        <ul>
-          <li>
-            <Tag real /> 왼쪽 <strong>부서방 · 단체 채팅 · 1:1 대화</strong>에서 실시간 대화 · 읽음 숫자 · 반응 · 수정/삭제, <strong>AI 봇</strong> 질문
-          </li>
-          <li>
-            <Tag real /> 대화 중 오른쪽 <strong>물풍선</strong> → 드라이브 패널에서 파일·폴더를 채팅창으로 <strong>끌어다 놓기</strong> (폴더 카드도 보는 사람 권한으로 확인)
-          </li>
-          <li>
-            <Tag real /> 입력칸에 <strong>/</strong> → 휴가 신청 · 회의실 예약 · 주간보고 · 공지를 <strong>카드 메시지</strong>로 보내기
-          </li>
-          <li>
-            <Tag /> 업무 메뉴(주간보고 · 요청)는 예시 데이터 — 새로고침하면 처음으로 (공지 · 캘린더 · 결재 · 회의실은 실제)
-          </li>
-          <li>
-            <Tag real /> 왼쪽 아이콘 줄의 <strong>드라이브 · 편집기</strong>로 가면 폴더 관리·편집, 채팅은 오른쪽 아래 말풍선 버튼
-          </li>
-        </ul>
-      </details>
     </div>
   );
 }
