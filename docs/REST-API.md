@@ -12,7 +12,7 @@
 | GET | `/api/auth/me` | ✅ | — | `{ user }` | 401 토큰 없음·만료 (화면은 401 일 때만 로그아웃, 500·네트워크 오류면 3초 뒤 다시 시도) |
 | POST | `/api/auth/find-id` | — | `{ nickname, workEmail }` | `{ username: "te**1" }` 아이디 일부를 가려서 (앞 2글자 + 끝 1글자) | 400 빈 칸, 404 맞는 계정 없음, 429 같은 곳에서 15분에 10번 넘게 (비밀번호 찾기와 같이 셈) |
 | POST | `/api/auth/password-reset` | — | `{ username, workEmail }` | `{ ok: true }` 관리자에게 요청 남김 (한 사람당 처리 안 한 요청 하나) + 관리자에게 소켓 `admin:resets`. 그 사람이 발급 전에 원래 비밀번호로 **로그인에 성공하면 요청은 자동 취소** (`resolved_by` = 본인 번호) | 400 빈 칸, 404 맞는 계정 없음, 429 |
-| GET | `/api/users` | ✅ | — | `{ users: [{ id, nickname, department, role, avatarUrl }] }` (권한 줄 사람 고르기용, 공개 정보만) | — |
+| GET | `/api/users` | ✅ | — | `{ users: [{ id, nickname, department, role, position, avatarUrl, officePhone, workEmail }] }` (권한 줄 사람 고르기 · 조직도 표용. 공개 정보 + 업무 연락처(내선 · 회사 메일), 아래 `/:userId` 와 같은 기준) | — |
 | GET | `/api/users/:userId` | ✅ | — | `{ user: { id, nickname, department, role, avatarUrl, officePhone, workEmail } }` 프로필 카드용. 공개 정보 + **사내 전화번호(내선)·회사 메일** (로그인 아이디는 안 보냄) (구글 메일·핸드폰은 안 보냄). 없으면 `null` | 404 없는 사용자·봇 |
 | PATCH | `/api/users/me` | ✅ | `{ nickname?, workEmail?, googleEmail?, officePhone?, mobilePhone? }` 보낸 칸만 바뀜. **부서는 본인이 못 바꿈** (2026-12-09 — 관리자가 `PUT /api/admin/users/:userId/department`). `department` 를 지금 부서와 같게 보내면 무시, 다르면 403. 회사 메일·사내 전화번호는 비울 수 없고, 구글 메일·핸드폰은 빈 글자 = 지움. 연락처는 본인 `user` 에만 (사람 목록·`user:updated` 에는 없음). 구글 메일은 구글 문서 공유에 쓰여서 공유 창에서 문서 만든 사람에게 보임 | `{ user }` + 소켓 `user:updated` | 400 입력 규칙·바꿀 내용 없음, 403 부서 바꾸기, 409 남이 쓰는 회사 메일·구글 메일 |
 | POST | `/api/users/me/password/verify` | ✅ | `{ currentPassword }` | `{ ok: true }` — 비밀번호 바꾸기 1단계: 맞아야 화면이 새 비밀번호 칸을 연다 | 400 지금 비밀번호 틀림, 429 한 사람당 15분에 5번 넘게 틀림 (아래 PUT 과 같이 셈, 맞히면 초기화) |

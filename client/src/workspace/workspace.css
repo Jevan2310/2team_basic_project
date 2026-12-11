@@ -771,17 +771,6 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
 .tt-kf-pop input:focus-visible + .tt-kf-box { outline: 2px solid color-mix(in srgb, var(--c) 40%, white); outline-offset: 2px; }
 
 /* 조직도 (/w/org) */
-.tt-org { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-items: start; }
-.tt-org-dept h2 .muted { font-weight: 500; font-size: 13px; }
-.tt-org-dept ul { list-style: none; margin: 0; padding: 0; }
-.tt-page .tt-org-dept button.tt-org-person { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: none; border-radius: 8px; background: none; text-align: left; }
-.tt-page .tt-org-dept button.tt-org-person:hover { background: #f1f5f9; }
-.tt-org-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
-.tt-org-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.tt-org-name small { flex-shrink: 0; padding: 0 6px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-size: 11px; line-height: 18px; }
-.tt-org-go { font-size: 12px; color: var(--muted); opacity: 0; }
-.tt-org-dept button:hover .tt-org-go { opacity: 1; }
-.tt-org-search { width: 220px; padding: 7px 12px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 14px; background: var(--surface); }
 
 /* mo1 묶음 접고 펼치기: 높이 0fr ↔ 1fr */
 .tt-collapse { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--motion) var(--ease), opacity var(--motion) var(--ease); }
@@ -851,10 +840,67 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
 .tt-cal-titleacts { margin-left: 0; }
 
 /* 조직도: 관리자에게만 보이는 "부서 변경" 버튼 (사람 줄 오른쪽) + 부서 고르기 창 (2026-12-09) */
-.tt-org-dept li { display: flex; align-items: center; gap: 4px; }
-.tt-org-dept li > .tt-org-person { flex: 1; min-width: 0; }
-.tt-page .tt-org-dept button.tt-org-move { flex-shrink: 0; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
-.tt-page .tt-org-dept button.tt-org-move:hover { border-color: var(--primary); color: var(--primary); }
+/* ── 조직도 (OrgPage.jsx, 2026-12-11): 왼쪽 부서 목록 + 오른쪽 사람 표 ──
+   게시판 모양은 결재 · 공문(.ap-list · .dc-list)과 같은 결: 둥근 테두리, 최소 높이 396px */
+.og-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-bottom: 14px; }
+.og-head h1 { margin: 0; font-size: 22px; }
+.og-count { font-size: 13px; color: var(--muted); }
+.og-search { display: flex; align-items: center; gap: 6px; width: 260px; height: 38px; margin-left: auto; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); transition: border-color 0.15s, box-shadow 0.15s; }
+.og-search:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); }
+.og-search input { flex: 1; min-width: 0; border: none; outline: none; background: none; font: inherit; font-size: 14px; color: var(--text); }
+.og-board { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 396px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); overflow: hidden; }
+/* 부서 목록 */
+.og-depts { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-right: 1px solid var(--border); background: #fafbfc; }
+body .tt-page.og-page button.og-dept { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 38px; padding: 0 12px; border: none; border-radius: 10px; background: none; font-size: 14px; color: var(--text-2, var(--text)); text-align: left; transition: background 0.12s; }
+body .tt-page.og-page button.og-dept:hover { background: #f0f2f5; }
+body .tt-page.og-page button.og-dept.on { background: var(--surface); color: var(--primary); font-weight: 600; box-shadow: 0 0 0 1px var(--border), 0 1px 3px rgb(16 24 40 / 0.06); }
+body .tt-page.og-page button.og-dept.all { margin-bottom: 6px; }
+.og-dept-name { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.og-mine { flex: none; padding: 0 6px; border-radius: 999px; background: #e7f6ee; color: #18794e; font-size: 11px; font-weight: 600; line-height: 18px; }
+.og-dept-count { flex: none; min-width: 20px; font-size: 12.5px; font-weight: 500; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+/* 사람 표 */
+.og-people { display: flex; flex-direction: column; min-width: 0; padding: 4px 10px 10px; container-type: inline-size; }
+.og-people-head { display: flex; align-items: baseline; gap: 8px; padding: 14px 8px 10px; font-size: 15px; }
+.og-people-head .muted { font-size: 13px; }
+.og-searching { margin-left: auto; font-size: 12.5px; color: var(--primary); }
+.og-note { padding: 8px; }
+.og-table { --og-cols: minmax(200px, 1.4fr) 60px 72px minmax(0, 1.6fr); display: flex; flex-direction: column; }
+.og-table.with-dept { --og-cols: minmax(200px, 1.4fr) 60px minmax(84px, 0.8fr) 64px minmax(0, 1.4fr); }
+.og-table.with-menu { --og-menu: 36px; }
+.og-tr { display: grid; grid-template-columns: var(--og-cols) var(--og-menu,); align-items: center; gap: 0 12px; min-height: 50px; padding: 0 8px; border-radius: 10px; font-size: 13.5px; color: var(--text-2, var(--text)); min-width: 0; }
+.og-tr > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.og-tr:not(.og-th) + .og-tr { box-shadow: 0 -1px 0 color-mix(in srgb, var(--border) 60%, transparent); }
+.og-tr:not(.og-th):hover { background: #f6f7f9; box-shadow: none; }
+.og-tr:not(.og-th):hover + .og-tr { box-shadow: none; }
+.og-th { min-height: 36px; background: #f8fafc; font-size: 12px; font-weight: 700; color: var(--muted); }
+body .tt-page.og-page button.og-person { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 0; border: none; background: none; font-size: 14px; color: var(--text); text-align: left; }
+.og-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+body .tt-page.og-page button.og-person:hover .og-name { color: var(--primary); }
+.og-tag { flex: none; padding: 0 6px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-size: 11px; line-height: 18px; }
+.og-tag.me { background: #eef0f3; color: var(--muted); }
+.og-pos { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #f1f3f5; color: var(--text-2, var(--text)); font-size: 12px; font-weight: 600; }
+.og-pos.lead { background: #e7f6ee; color: #18794e; }
+.og-c-phone { font-variant-numeric: tabular-nums; }
+.og-c-mail a { color: inherit; text-decoration: none; }
+.og-c-mail a:hover { color: var(--primary); text-decoration: underline; }
+.og-c-menu { display: flex; justify-content: flex-end; overflow: visible; }
+body .tt-page.og-page button.og-more { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: none; border-radius: 8px; background: none; font-size: 18px; line-height: 1; color: var(--muted); }
+body .tt-page.og-page button.og-more:hover { background: #eceff3; color: var(--text); }
+/* 사람이 없을 때 */
+.og-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 32px 20px; text-align: center; }
+.og-empty-icon { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 6px; border-radius: 16px; background: var(--primary-soft); color: var(--primary); }
+.og-empty strong { font-size: 14.5px; font-weight: 600; color: var(--text-2, var(--text)); }
+/* 표가 좁으면 메일 → 내선 순으로 숨김 (프로필 카드에서 볼 수 있음) */
+@container (max-width: 640px) { .og-table { --og-cols: minmax(0, 1.4fr) 60px 72px; } .og-table.with-dept { --og-cols: minmax(0, 1.4fr) 60px minmax(80px, 1fr) 64px; } .og-c-mail { display: none; } }
+@container (max-width: 440px) { .og-table, .og-table.with-dept { --og-cols: minmax(0, 1fr) 60px; } .og-c-phone, .og-c-dept { display: none; } }
+/* 휴대폰: 부서 목록이 위에서 가로로 */
+@media (max-width: 720px) {
+  .og-board { grid-template-columns: minmax(0, 1fr); }
+  .og-depts { flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--border); scrollbar-width: none; }
+  body .tt-page.og-page button.og-dept { flex: none; width: auto; gap: 6px; }
+  body .tt-page.og-page button.og-dept.all { margin-bottom: 0; }
+  .og-search { width: 100%; margin-left: 0; }
+}
 .tt-org-move-field { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 12px; font-size: 14px; font-weight: 600; }
 .tt-org-move-field select { height: 40px; padding: 0 10px; border: 1px solid var(--border-strong, var(--border)); border-radius: 8px; font: inherit; font-weight: 400; }
 .tt-org-move-field select:focus { outline: 2px solid var(--primary); outline-offset: -1px; }

@@ -559,12 +559,12 @@ button.widget-room-title:hover { background: #f5f3ef; }
 
 /* ── 모션 (2026-12-07 3차 점검에서 고른 것) ── */
 /* mo13 마우스 올렸을 때 색이 부드럽게 */
-.tt-nav, .rail-btn, .tt-room-tools button, .tt-circle-btn, .tt-icon-btn, .tt-group-toggle, .msg-send, .msg-attach, .btn, .tt-org-person {
+.tt-nav, .rail-btn, .tt-room-tools button, .tt-circle-btn, .tt-icon-btn, .tt-group-toggle, .msg-send, .msg-attach, .btn, .og-person {
   transition: background-color var(--motion) var(--ease), color var(--motion) var(--ease), box-shadow var(--motion) var(--ease), transform 0.12s var(--ease);
 }
 /* mo5 버튼 누르는 순간 살짝 작아짐 (목록 줄은 제외) */
 /* 누르면 살짝 작아지는 효과. 프로필 카드를 여는 사람 줄·사진·이름은 글자·그림처럼 보이는 버튼이라 빼고 배경색만 바뀜 */
-button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.tt-org-person):not(.person-button):not(.msg-avatar-btn):not(.msg-author-btn):not(.pw-toggle):active, .rail-btn:active { transform: scale(0.96); }
+button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.og-person):not(.person-button):not(.msg-avatar-btn):not(.msg-author-btn):not(.pw-toggle):active, .rail-btn:active { transform: scale(0.96); }
 
 /* ── TAVO 공통 로고 (components/common/Logo.jsx) — 아이콘 크기(--logo-size)에 글자 크기 · 간격을 맞춘다 ── */
 .tavo-logo { display: inline-flex; align-items: center; gap: calc(var(--logo-size) * 0.3); line-height: 1; }
