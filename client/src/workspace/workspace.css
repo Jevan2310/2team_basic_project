@@ -191,6 +191,7 @@
 .tt-pos.staff { background: #e2e8f0; color: #1e293b; }   /* 사원: 연한 검정(회색) */
 .tt-pos.lead { background: #dcfce7; color: #166534; }    /* 팀장: 연한 초록 */
 .tt-pos.admin { background: #fef9c3; color: #854d0e; }   /* 관리자: 연한 노랑 */
+.tt-pos.admin.owner { background: #ffedd5; color: #9a3412; } /* 최종 관리자: 연한 주황 (관리자 페이지 권한 칸과 같은 색 계열) */
 .tt-pos.exec { background: #fee2e2; color: #991b1b; }    /* 임원: 연한 빨강 (데이터는 나중에) */
 .tt-hello p { margin: 0 0 18px; }
 /* 지금 할 일: 흰 띠 · 줄마다 테두리 칸 · 칸 사이 점선 보조선 (d3 예시 ② → 바탕 흰색으로) */

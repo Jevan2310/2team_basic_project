@@ -12,6 +12,8 @@ import { useMyEvents } from '../calendar/useCalendar.js';
 import { FORMS } from './approval.js';
 import { useApprovalList } from './approvalApi.js';
 import { useNotices } from '../notices/noticeStore.js';
+import { isAdmin, isOwner, roleLabel } from '../lib/roles.js';
+import { isLead, titleOf } from '../lib/positions.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -25,8 +27,9 @@ const MY_FLOW_MAX = 5; // 내 기안 진행 상황 카드는 5개까지 (나머�
 
 // 인사 줄 (2026-12-11): "TechUP 이상협님 [직책] [관리자]". 회사 칸이 DB에 없어서 이름은 고정 글자
 const COMPANY = 'TechUP';
-// 직책 배지: 비어 있으면 사원 (결재와 같음). 임원은 색만 준비 (DB 직책 칸은 아직 사원 · 팀장만)
-const POSITION_CLASS = { 사원: 'staff', 팀장: 'lead', 임원: 'exec' };
+// 직책 배지 (2026-12-11 직책 목록과 합침): 글자는 직책 이름(title — 대리 · 과장 …, 최종 관리자가 관리), 비어 있으면 사원
+//   색: '임원' 빨강, 팀장급 초록, 나머지 회색
+const positionClass = (u) => (titleOf(u) === '임원' ? 'exec' : isLead(u) ? 'lead' : 'staff');
 
 // 실제 / 시연 표시: 개발 서버에서만 (발표 · 배포 화면에서는 숨김)
 function Tag({ real }) {
@@ -134,8 +137,8 @@ export default function Home({ rooms }) {
       <header className="tt-hello">
         <h1>
           <span className="tt-hello-co">{COMPANY}</span> {user.nickname}님
-          <span className={`tt-pos ${POSITION_CLASS[user.position] ?? 'staff'}`}>{POSITION_CLASS[user.position] ? user.position : '사원'}</span>
-          {user.role === 'admin' && <span className="tt-pos admin">관리자</span>}
+          <span className={`tt-pos ${positionClass(user)}`}>{titleOf(user) || '사원'}</span>
+          {isAdmin(user) && <span className={`tt-pos admin ${isOwner(user) ? 'owner' : ''}`}>{roleLabel(user.role)}</span>}
         </h1>
         <p className="muted">
           {dateLabel(t)}
