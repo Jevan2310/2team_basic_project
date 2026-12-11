@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { docIdOf, statusLabel } from '../../workspace/approval.js';
+import { docIdOf, slimApprovalFields, statusLabel } from '../../workspace/approval.js';
 import { useApprovalDoc } from '../../workspace/approvalApi.js';
 
 // 공지 카드: fields 의 "공지번호"로 공지 화면에 (못 보는 공지면 공지 화면이 "볼 수 없는 공지"로 안내)
@@ -35,7 +35,10 @@ export default function WorkCard({ card }) {
   const bookingId = card.kind === 'meeting' ? fields.find(([k]) => k === BOOKING_FIELD)?.[1] : null;
   const reportId = card.kind === 'report' ? fields.find(([k]) => k === REPORT_FIELD)?.[1] : null;
   const officialId = card.kind === 'request' ? fields.find(([k]) => k === DOC_REF_FIELD)?.[1] : null;
-  const shown = fields.filter(([k]) => !(noticeId && k === NOTICE_FIELD) && !(bookingId && k === BOOKING_FIELD) && !(reportId && k === REPORT_FIELD) && !(officialId && k === DOC_REF_FIELD));
+  const isApproval = card.kind === 'approval';
+  const shown = isApproval
+    ? slimApprovalFields(fields)
+    : fields.filter(([k]) => !(noticeId && k === NOTICE_FIELD) && !(bookingId && k === BOOKING_FIELD) && !(reportId && k === REPORT_FIELD) && !(officialId && k === DOC_REF_FIELD));
   return (
     <span className={`work-card tone-${style.tone}`}>
       <span className="work-card-head">
@@ -60,7 +63,7 @@ export default function WorkCard({ card }) {
           )}
         </span>
       )}
-      {card.note && <span className="work-card-note">{card.note}</span>}
+      {card.note && !isApproval && <span className="work-card-note">{card.note}</span>}
       {noticeId && (
         <Link className="work-card-link" to={`/w/notice?id=${encodeURIComponent(noticeId)}`}>
           공지 열기 →
@@ -82,7 +85,7 @@ export default function WorkCard({ card }) {
         </Link>
       )}
       {docId && (
-        <Link className="work-card-link" to={`/w/approval?doc=${encodeURIComponent(docId)}`}>
+        <Link className={`work-card-link ${isApproval ? 'work-card-pill' : ''}`} to={`/w/approval?doc=${encodeURIComponent(docId)}`}>
           결재 문서 열기 →
         </Link>
       )}

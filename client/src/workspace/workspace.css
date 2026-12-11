@@ -663,6 +663,10 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
 .ap-req { color: #c81e1e !important; font-weight: 700 !important; }
 .work-card-link { align-self: flex-start; font-size: 12.5px; font-weight: 600; color: var(--tone, var(--primary)); text-decoration: none; }
 .work-card-link:hover { text-decoration: underline; }
+/* 결재 카드의 "결재 문서 열기": 회색 알약 버튼, 마우스 올리면 검은 바탕 · 흰 글자 (2026-12-11) */
+.work-card-link.work-card-pill { margin-top: 4px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: #f1f5f9; color: #475569; transition: background var(--motion) var(--ease), color var(--motion) var(--ease), border-color var(--motion) var(--ease); }
+.work-card-link.work-card-pill:hover { background: #1e293b; border-color: #1e293b; color: #fff; text-decoration: none; }
+.work-card-link.work-card-pill:focus-visible { outline: 2px solid #1e293b; outline-offset: 2px; }
 /* 전결 · 서명 · PDF (시연) */
 .tt-line li.skipped { background: repeating-linear-gradient(-45deg, #f9fafb, #f9fafb 6px, #f3f4f6 6px, #f3f4f6 12px); color: var(--muted); }
 .tt-line li .sig-img.small { margin: 2px 0; }
