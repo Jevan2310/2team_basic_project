@@ -75,13 +75,14 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
   };
 
   // 칸 안으로 입력 위치를 옮김: 보이는 탭의 글 쓰는 곳 → 없으면 그 칸의 지금 탭 (다시 그린 뒤에)
+  //   구글 문서 같은 틀(iframe)에는 넣지 않음: 틀 안의 키는 브라우저가 우리 앱에 주지 않아 단축키로 다시 빠져나올 수 없음
   const focusPane = useCallback((groupId, { flash: showFlash = true } = {}) => {
     requestAnimationFrame(() => {
       const section = areaRef.current?.querySelector(`[data-group="${groupId}"]`);
       if (!section) return;
       const panel = section.querySelector('.tab-panel:not([hidden])');
       const target =
-        panel?.querySelector('textarea:not([disabled]), [contenteditable="true"], input:not([type="hidden"]):not([disabled]), iframe') ??
+        panel?.querySelector('textarea:not([disabled]), [contenteditable="true"], input:not([type="hidden"]):not([disabled])') ??
         section.querySelector('[role="tab"][aria-selected="true"]') ??
         section;
       target.focus({ preventScroll: true });
@@ -150,6 +151,14 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
   useEffect(() => {
     const id = requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
     return () => cancelAnimationFrame(id);
+  }, [visibleKey]);
+  // 커서가 숨겨진 탭의 구글 화면(틀) 안에 남아 있으면 지금 탭으로 꺼냄
+  //   (틀 안의 키는 우리 앱에 오지 않아, 그대로 두면 탭을 바꿔도 단축키가 안 먹음)
+  useEffect(() => {
+    const el = document.activeElement;
+    if (el?.tagName === 'IFRAME' && el.closest('.tab-panel[hidden]')) {
+      areaRef.current?.querySelector('.editor-group.focused [role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+    }
   }, [visibleKey]);
 
   // ── 끌어다 놓기 ──

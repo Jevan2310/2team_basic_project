@@ -38,7 +38,11 @@ export default function ShortcutsDialog({ onClose }) {
           </section>
         ))}
       </div>
-      <p className="shortcuts-tip">Alt(맥은 Option)를 누르고 있으면 칸마다 번호가 보여요.</p>
+      <p className="shortcuts-tip">
+        Alt(맥은 Option)를 누르고 있으면 탭마다 번호가 보여요.
+        <br />
+        구글 문서 · 시트 화면 안을 누른 뒤에는 단축키가 구글로 가서 안 먹어요. 탭 줄을 한 번 누르면 다시 돼요.
+      </p>
     </Dialog>
   );
 }

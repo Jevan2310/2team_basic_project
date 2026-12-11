@@ -293,3 +293,5 @@
 .shortcuts-alt { display: inline-flex; align-items: center; gap: 4px; }
 .shortcuts-or { color: var(--muted); font-size: 12px; }
 .shortcuts-tip { margin: 14px 0 0; font-size: 12px; color: var(--muted); }
+/* 구글 화면(틀) 안에 커서가 있을 때: 단축키가 안 먹는다는 안내 */
+.viewer-status.gdoc-keys-off { color: #b45309; font-weight: 600; }
