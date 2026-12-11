@@ -90,10 +90,12 @@ const toGoogleItem = (e) => ({
   ...(e.spanKey ? { spanKey: `g${e.spanKey}`, spanStart: e.spanStart, spanEnd: e.spanEnd } : {}),
 });
 // 캘린더 일정: 내 것(mine, 누르면 수정) / 남이 부서·전체에 공개한 것(shared, 보기만, 이름 표시)
+// 여러 날 시각 일정(12/15 09:00 ~ 12/17 18:00)은 시작하는 날만 시작 시각, 이어지는 날은 종일처럼. 끝 시각은 같은 날일 때만 옆에 보여 줌
 const toMineItem = (e) => ({
   id: `m${e.id}:${e.day}`,
   date: e.day,
-  time: e.allDay ? '종일' : e.start,
+  time: e.allDay || e.day !== e.date ? '종일' : e.start,
+  ...(e.endDate && e.endDate > e.date && !e.allDay ? { end: '' } : {}),
   title: e.mine ? e.title : `${e.owner.nickname} · ${e.title}`,
   kind: e.mine ? 'mine' : 'shared',
   color: colorHex(e.color),

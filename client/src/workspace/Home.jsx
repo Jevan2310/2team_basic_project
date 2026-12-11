@@ -66,7 +66,14 @@ export default function Home({ rooms }) {
   const today = [
     ...meetings.bookings.map((b) => ({ key: `r${b.id}`, time: b.start, title: b.title, where: b.room.name, sub: `${b.room.name} · ${b.start}~${b.end} · ${b.mine ? '내 예약' : `${b.owner.nickname} 초대`}`, past: b.end <= nowHm, to: `/w/meeting?id=${b.id}` })),
     ...state.events.filter((e) => (e.endDate ? e.date <= t && t <= e.endDate : e.date === t)).map((e) => ({ key: `e${e.id}`, time: e.time, title: e.title, where: '', sub: '' })),
-    ...mine.events.map((e) => ({ key: `m${e.id}`, time: e.allDay ? '종일' : e.start, title: e.title, where: e.mine ? '내 일정' : `${e.owner.nickname} 공유`, sub: `${e.mine ? '내 일정' : `${e.owner.nickname} 공유`}${e.allDay ? '' : ` · ~${e.end}`}`, past: !e.allDay && e.end <= nowHm })),
+    // 여러 날 시각 일정: 시작하는 날만 시작 시각, 이어지는 날은 종일처럼 / 끝은 끝나는 날이 오늘이 아니면 날짜까지 / 지난 일정은 끝나는 날에만
+    ...mine.events.map((e) => {
+      const who = e.mine ? '내 일정' : `${e.owner.nickname} 공유`;
+      const timed = !e.allDay;
+      const endsToday = !e.endDate || e.endDate === t;
+      const until = timed ? ` · ~${endsToday ? '' : `${Number(e.endDate.slice(5, 7))}/${Number(e.endDate.slice(8))} `}${e.end}` : '';
+      return { key: `m${e.id}`, time: timed && e.date === t ? e.start : '종일', title: e.title, where: who, sub: `${who}${until}`, past: timed && endsToday && e.end <= nowHm };
+    }),
     ...google.events.map((e) => ({ key: `g${e.id}`, time: e.time, title: e.title, where: e.location || 'Google', sub: `Google${e.end ? ` · ~${e.end}` : ''}${e.location ? ` · ${e.location}` : ''}`, past: !e.allDay && Boolean(e.end) && e.end <= nowHm })),
   ].sort((a, b) => a.time.localeCompare(b.time));
 

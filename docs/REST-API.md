@@ -202,7 +202,7 @@
 | `PATCH /api/calendar/events/:id` | 일정 수정 (전체를 다시 보냄) | `{ event }` |
 | `DELETE /api/calendar/events/:id` | 일정 삭제 | `{ ok: true }` |
 
-- 일정 보내는 값: `{ title(1~100자), date, allDay, endDate(종일, 포함·최대 1년) | start·end('HH:MM', 하루 안), color, memo(500자), visibility, shareUsers?, shareTeams? }`
+- 일정 보내는 값: `{ title(1~100자), date, allDay, endDate(포함·최대 1년, 비우면 date) + 종일이 아니면 start·end('HH:MM', 같은 날이면 end > start, 여러 날이면 시작 날 start ~ 끝 날 end), color, memo(500자), visibility, shareUsers?, shareTeams? }`
 - 공개 범위 `visibility`: `private`(나만, 기본) / `people`(고른 직원, `shareUsers: [id]` 1~50명, 나 자신·봇 제외) / `teams`(고른 팀에 **지금** 속한 사람, `shareTeams: [부서 이름]` 1~20개) / `all`(전체). 표: `calendar_event_users`·`calendar_event_departments`
 - 남의 일정은 `mine: false` 로 오고 화면에서 보기만 돼요. 누구에게 공개했는지(`shareUsers`·`shareTeams`)는 만든 사람에게만 보내요
 - 색: `red orange yellow green teal sky blue purple pink brown gray` 중 하나 (기본 blue). 목록은 서버 `modules/calendar/calendar.rules.js` 와 화면 `calendar/calendarOptions.js` 에 같이 있음 (바꿀 때 둘 다)

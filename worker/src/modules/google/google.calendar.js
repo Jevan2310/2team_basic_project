@@ -116,7 +116,7 @@ export async function listEvents(userId, from, to) {
 
 const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
-// 일정 추가. { title, date, allDay, endDate(종일, 포함), start·end('HH:MM'), location, description }
+// 일정 추가. { title, date, allDay, endDate(포함, 시각 일정도 여러 날 가능), start·end('HH:MM'), location, description }
 export async function createEvent(userId, input) {
   const title = text(input?.title, 100);
   if (!title) throw badRequest('일정 제목을 적어 주세요.');
@@ -133,9 +133,12 @@ export async function createEvent(userId, input) {
     end = { date: shiftDay(last, 1) };
   } else {
     if (!TIME_RE.test(input.start ?? '') || !TIME_RE.test(input.end ?? '')) throw badRequest('시각은 HH:MM 으로 보내 주세요.');
-    if (input.end <= input.start) throw badRequest('끝나는 시각이 시작보다 늦어야 해요.');
+    const last = input.endDate ?? input.date;
+    if (!isDate(last) || last < input.date) throw badRequest('끝나는 날이 시작하는 날보다 앞이에요.');
+    if (daysBetween(input.date, last) > 31) throw badRequest('일정은 31일까지만 넣을 수 있어요.');
+    if (last === input.date && input.end <= input.start) throw badRequest('끝나는 시각이 시작보다 늦어야 해요.');
     start = { dateTime: `${input.date}T${input.start}:00`, timeZone: tz };
-    end = { dateTime: `${input.date}T${input.end}:00`, timeZone: tz };
+    end = { dateTime: `${last}T${input.end}:00`, timeZone: tz };
   }
 
   const description = [text(input.description, 500), '— TAVO 에서 추가한 일정'].filter(Boolean).join('\n\n');

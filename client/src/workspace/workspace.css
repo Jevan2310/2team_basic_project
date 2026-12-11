@@ -611,6 +611,12 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
 .composer select, .composer textarea, .composer input[type='date'] { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-weight: 400; background: var(--surface); }
 .composer textarea { resize: vertical; }
 .composer-row { display: flex; gap: 10px; }
+/* 일정 추가 · 수정: 두 줄 — 시작 [날짜][시각] / 끝 [날짜][시각] (종일이면 날짜만) */
+.composer-row.ev-when-row { flex-direction: column; gap: 8px; }
+.ev-when-row > label { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; }
+.ev-when { display: flex; gap: 6px; min-width: 0; }
+.ev-when > * { flex: 1.4 1 0; min-width: 0; }
+.ev-when > :nth-child(2) { flex: 1 1 0; }
 .composer-check { flex-direction: row !important; align-items: center; font-weight: 400 !important; }
 .composer-hint { font-size: 13px; margin: 0; }
 .dialog.dialog-wide { width: min(480px, 100%); max-height: 86vh; }
