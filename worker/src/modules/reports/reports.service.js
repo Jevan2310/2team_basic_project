@@ -2,6 +2,7 @@ import { pool } from '../../lib/db.js';
 import { getIo } from '../../realtime/io.js';
 import { addDays, nowKst } from '../meetings/meetings.rules.js';
 import { listMine as listMyMeetings } from '../meetings/meetings.service.js';
+import { isAdmin, ADMIN_ROLES_SQL } from '../../lib/roles.js';
 import {
   weekOf,
   mondayOf,
@@ -35,7 +36,6 @@ import {
 // 보이는 범위: 임시 저장은 나만. 제출한 보고 내용은 같은 부서(보고를 쓸 때의 부서) 사람과 관리자. 누가 냈는지(현황)는 모두
 // 실시간: 바뀌면 그 부서 사람 + 관리자에게 report:changed (화면이 다시 받음), 확인 → report:checked, 다시 알리기 → report:remind
 
-const isAdmin = (u) => u.role === 'admin';
 const isLead = (u) => u.position === '팀장';
 
 const SELECT = `SELECT r.id, r.user_id AS userId, r.week, r.department, r.done, r.next, r.issue, r.status, r.submitted_at AS submittedAt,
@@ -82,7 +82,7 @@ async function visibleRow(user, id) {
 
 // ── 실시간 ──
 async function announce(department, extraIds = []) {
-  const [rows] = await pool.query(`SELECT id FROM users WHERE role != 'bot' AND (role = 'admin' OR (department IS NOT NULL AND department = ?))`, [department ?? '']);
+  const [rows] = await pool.query(`SELECT id FROM users WHERE role != 'bot' AND (role IN ${ADMIN_ROLES_SQL} OR (department IS NOT NULL AND department = ?))`, [department ?? '']);
   const rooms = [...new Set([...rows.map((r) => r.id), ...extraIds])].map((id) => `user:${id}`);
   if (rooms.length) getIo().to(rooms).emit('report:changed', {});
 }

@@ -6,14 +6,15 @@ import Icon from '../components/common/Icon.jsx';
 import Logo from '../components/common/Logo.jsx';
 import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
+import { isAdmin } from '../lib/roles.js';
 
 // 관리자: 처리 안 한 비밀번호 찾기 요청 수 (아이콘 줄 🔒 위 빨간 숫자, 2026-12-09).
 // 처음에 한 번 묻고, 그 뒤로는 서버가 요청이 생기거나 처리될 때 보내는 'admin:resets' { count } 로 맞춘다. 관리자가 아니면 늘 0
 function useResetRequestCount(user, token) {
-  const isAdmin = user?.role === 'admin';
+  const admin = isAdmin(user);
   const [count, setCount] = useState(0);
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!admin) return;
     let cancelled = false;
     api('/admin/password-resets/count', { token })
       .then((d) => !cancelled && setCount(d.count))
@@ -24,8 +25,8 @@ function useResetRequestCount(user, token) {
       cancelled = true;
       socket.off('admin:resets', onCount);
     };
-  }, [isAdmin, token]);
-  return isAdmin ? count : 0;
+  }, [admin, token]);
+  return admin ? count : 0;
 }
 
 // 맨 왼쪽 아이콘 줄 (피그마 시안의 Slim App Sidebar): 오늘 · 채팅(팀 채팅방) · 업무 · 캘린더 · 조직도 · 드라이브 / 상태 · 로그아웃 · 프로필. 예전 위쪽 메뉴(메신저 · 드라이브 · 상태 · 프로필 · 로그아웃)를 옮겨 왔다.
@@ -66,7 +67,7 @@ export default function AppRail({ onClickCapture }) {
       </div>
       <div className="rail-group rail-bottom">
         {/* 계정 관리: 관리자에게만 (비밀번호 찾기 요청 처리) */}
-        {user.role === 'admin' && (
+        {isAdmin(user) && (
           <NavLink to="/admin/accounts" className={item} title={resetCount ? `계정 관리 — 비밀번호 찾기 요청 ${resetCount}건` : '계정 관리'} aria-label={resetCount ? `계정 관리, 요청 ${resetCount}건` : '계정 관리'}>
             <Icon name="lock" className="rail-drawn" />
             {resetCount > 0 && <span className="rail-badge" aria-hidden="true">{resetCount > 9 ? '9+' : resetCount}</span>}

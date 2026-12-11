@@ -866,8 +866,7 @@ body .tt-page.og-page button.og-dept.all { margin-bottom: 6px; }
 .og-note { padding: 8px; }
 .og-table { --og-cols: minmax(200px, 1.4fr) 60px 72px minmax(0, 1.6fr); display: flex; flex-direction: column; }
 .og-table.with-dept { --og-cols: minmax(200px, 1.4fr) 60px minmax(84px, 0.8fr) 64px minmax(0, 1.4fr); }
-.og-table.with-menu { --og-menu: 36px; }
-.og-tr { display: grid; grid-template-columns: var(--og-cols) var(--og-menu,); align-items: center; gap: 0 12px; min-height: 50px; padding: 0 8px; border-radius: 10px; font-size: 13.5px; color: var(--text-2, var(--text)); min-width: 0; }
+.og-tr { display: grid; grid-template-columns: var(--og-cols); align-items: center; gap: 0 12px; min-height: 50px; padding: 0 8px; border-radius: 10px; font-size: 13.5px; color: var(--text-2, var(--text)); min-width: 0; }
 .og-tr > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .og-tr:not(.og-th) + .og-tr { box-shadow: 0 -1px 0 color-mix(in srgb, var(--border) 60%, transparent); }
 .og-tr:not(.og-th):hover { background: #f6f7f9; box-shadow: none; }
@@ -883,9 +882,6 @@ body .tt-page.og-page button.og-person:hover .og-name { color: var(--primary); }
 .og-c-phone { font-variant-numeric: tabular-nums; }
 .og-c-mail a { color: inherit; text-decoration: none; }
 .og-c-mail a:hover { color: var(--primary); text-decoration: underline; }
-.og-c-menu { display: flex; justify-content: flex-end; overflow: visible; }
-body .tt-page.og-page button.og-more { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: none; border-radius: 8px; background: none; font-size: 18px; line-height: 1; color: var(--muted); }
-body .tt-page.og-page button.og-more:hover { background: #eceff3; color: var(--text); }
 /* 사람이 없을 때 */
 .og-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 32px 20px; text-align: center; }
 .og-empty-icon { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 6px; border-radius: 16px; background: var(--primary-soft); color: var(--primary); }

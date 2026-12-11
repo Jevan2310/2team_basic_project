@@ -3,17 +3,16 @@ import { useAuth } from '../auth/useAuth.js';
 import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
 import { useDepartments } from '../lib/useDepartments.js';
-import Dialog from '../components/common/Dialog.jsx';
-import ContextMenu from '../components/common/ContextMenu.jsx';
 import Avatar from '../components/users/Avatar.jsx';
 import { Glyph } from '../components/drive/DriveIcon.jsx';
 import { useProfileCard } from '../components/users/useProfileCard.js';
+import { isAdmin, roleLabel } from '../lib/roles.js';
 
 // 조직도 (/w/org): 왼쪽 부서 목록(인원 수) + 오른쪽 고른 부서의 사람 표 (이름 · 직책 · 내선 · 회사 메일) — 2026-12-11 포너 (사내 주소록처럼)
 //   실제 가입한 사람(/api/users) · 실제 부서(/api/departments, 사람이 없는 부서도 보임)로 그린다
 //   사람을 누르면 (나 포함) 채팅방과 같은 프로필 카드 — 대화는 카드의 "1:1 대화" 버튼으로 (잘못 눌러 방이 생기지 않게, 2026-12-08)
 //   검색: 이름 · 부서 · 직책 · 내선 · 메일. 글자를 넣으면 '전체'에서 찾음
-//   관리자: 줄 끝 ⋯ → 부서 변경 (서버 PUT /api/admin/users/:id/department). 본인은 내 프로필에서 부서를 못 바꾼다
+//   보기 전용 (모두가 보는 주소록). 부서 · 직책 · 권한 바꾸기는 관리자 페이지 '조직' 탭 한 곳에서 (2026-12-11 — 12/09 엔 여기 ⋯ 에 있었음)
 const ALL = '__all';
 const NONE = '__none'; // 부서 없음
 const POSITION_ORDER = { 팀장: 0, 사원: 1 };
@@ -27,9 +26,6 @@ export default function OrgPage() {
   const [keyword, setKeyword] = useState('');
   const [sel, setSel] = useState(user.department ?? ALL); // 처음엔 내 부서
   const [error, setError] = useState('');
-  const [menu, setMenu] = useState(null); // { anchor, person } 관리자 ⋯ 메뉴
-  const [moving, setMoving] = useState(null); // 부서 변경 창을 연 사람 (관리자만)
-  const isAdmin = user.role === 'admin';
 
   // 누가 이름·사진·부서를 바꾸면 (관리자가 부서를 바꾼 것 포함) 목록에도 바로 반영 → 다른 부서로 옮겨짐
   useEffect(() => {
@@ -107,18 +103,16 @@ export default function OrgPage() {
                 <Glyph name="groups" size={24} />
               </span>
               <strong>{word ? '찾는 사람이 없어요' : '아직 이 부서에 사람이 없어요'}</strong>
-              {!word && isAdmin && current !== ALL && <small className="muted">다른 부서 사람의 ⋯ → 부서 변경으로 옮길 수 있어요</small>}
             </div>
           )}
           {rows.length > 0 && (
-            <div className={`og-table ${current === ALL ? 'with-dept' : ''} ${isAdmin ? 'with-menu' : ''}`} role="table" aria-label={`${label(current)} 사람 목록`}>
+            <div className={`og-table ${current === ALL ? 'with-dept' : ''}`} role="table" aria-label={`${label(current)} 사람 목록`}>
               <div className="og-tr og-th" role="row">
                 <span role="columnheader">이름</span>
                 <span role="columnheader">직책</span>
                 {current === ALL && <span role="columnheader" className="og-c-dept">부서</span>}
                 <span role="columnheader" className="og-c-phone">내선</span>
                 <span role="columnheader" className="og-c-mail">회사 메일</span>
-                {isAdmin && <span role="columnheader" aria-label="관리" />}
               </div>
               {rows.map((p) => (
                 <div key={p.id} className="og-tr" role="row">
@@ -126,7 +120,7 @@ export default function OrgPage() {
                     <Avatar user={p} size={32} />
                     <span className="og-name">{p.nickname}</span>
                     {p.id === user.id && <small className="og-tag me">나</small>}
-                    {p.role === 'admin' && <small className="og-tag">관리자</small>}
+                    {isAdmin(p) && <small className="og-tag">{roleLabel(p.role)}</small>}
                   </button>
                   <span role="cell">{p.position ? <span className={`og-pos ${p.position === '팀장' ? 'lead' : ''}`}>{p.position}</span> : <span className="muted">-</span>}</span>
                   {current === ALL && (
@@ -144,22 +138,6 @@ export default function OrgPage() {
                       <span className="muted">-</span>
                     )}
                   </span>
-                  {isAdmin && (
-                    <span role="cell" className="og-c-menu">
-                      <button
-                        type="button"
-                        className="og-more"
-                        aria-label={`${p.nickname} 관리`}
-                        aria-haspopup="menu"
-                        onClick={(e) => {
-                          const r = e.currentTarget.getBoundingClientRect();
-                          setMenu({ anchor: { x: r.right, y: r.bottom + 4 }, person: p });
-                        }}
-                      >
-                        ⋯
-                      </button>
-                    </span>
-                  )}
                 </div>
               ))}
             </div>
@@ -167,76 +145,6 @@ export default function OrgPage() {
         </section>
       </div>
 
-      {menu && (
-        <ContextMenu anchor={menu.anchor} onClose={() => setMenu(null)} label={`${menu.person.nickname} 관리`}>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setMoving(menu.person);
-              setMenu(null);
-            }}
-          >
-            <Glyph name="dept" size={18} /> 부서 변경
-          </button>
-        </ContextMenu>
-      )}
-      {moving && (
-        <MoveDepartmentDialog
-          person={moving}
-          token={token}
-          onClose={() => setMoving(null)}
-          onMoved={(changed) => setPeople((prev) => prev.map((p) => (p.id === changed.id ? { ...p, ...changed } : p)))}
-        />
-      )}
     </div>
-  );
-}
-
-// 부서 변경 창 (관리자): 지금 부서가 미리 골라져 있고, 같은 부서면 변경 버튼이 꺼져 있음
-function MoveDepartmentDialog({ person, token, onClose, onMoved }) {
-  const departments = useDepartments();
-  const [department, setDepartment] = useState(person.department ?? '');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const same = department === (person.department ?? '');
-
-  const save = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      const data = await api(`/admin/users/${person.id}/department`, { method: 'PUT', token, body: { department: department || null } });
-      onMoved(data.user);
-      onClose();
-    } catch (e) {
-      setError(e.message);
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Dialog title="부서 변경" className="admin-dialog" onClose={() => !busy && onClose()}>
-      <p>
-        <strong>{person.nickname}</strong>님의 부서를 바꿔요.
-        <br />
-        <small className="muted">지금: {person.department ?? '부서 없음'} · 바꾸면 부서방도 새 부서로 옮겨져요.</small>
-      </p>
-      <label className="tt-org-move-field">
-        새 부서
-        <select value={department} onChange={(e) => setDepartment(e.target.value)} autoFocus>
-          <option value="">부서 없음</option>
-          {departments.map((d) => (
-            <option key={d.id} value={d.name}>{d.name}</option>
-          ))}
-        </select>
-      </label>
-      {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="dialog-buttons">
-        <button type="button" onClick={onClose} disabled={busy}>취소</button>
-        <button type="button" className="primary" onClick={save} disabled={busy || same}>
-          {busy ? '바꾸는 중…' : '변경'}
-        </button>
-      </div>
-    </Dialog>
   );
 }

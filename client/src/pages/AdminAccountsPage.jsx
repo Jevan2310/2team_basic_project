@@ -5,6 +5,7 @@ import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
 import Avatar from '../components/users/Avatar.jsx';
 import Dialog from '../components/common/Dialog.jsx';
+import { isAdmin, roleLabel } from '../lib/roles.js';
 
 // 계정 관리 (/admin/accounts, 관리자만) — 2026-12-09 포너 (비밀번호 찾기 A안)
 //   위: 비밀번호 찾기 요청 (사용자가 "비밀번호 찾기"에서 보낸 것, 오래된 것부터)
@@ -29,14 +30,14 @@ export default function AdminAccountsPage() {
   }, [token]);
 
   useEffect(() => {
-    if (user.role !== 'admin') return;
+    if (!isAdmin(user)) return;
     load();
     // 다른 사람이 요청을 보내거나 다른 관리자가 처리하면 서버가 'admin:resets' → 다시 불러옴
     socket.on('admin:resets', load);
     return () => socket.off('admin:resets', load);
-  }, [load, user.role]);
+  }, [load, user]);
 
-  if (user.role !== 'admin') return <Navigate to="/" replace />;
+  if (!isAdmin(user)) return <Navigate to="/" replace />;
 
   const word = keyword.trim().toLowerCase();
   const shown = (people ?? []).filter((p) => !word || `${p.nickname} ${p.username} ${p.department ?? ''}`.toLowerCase().includes(word));
@@ -109,7 +110,7 @@ function Person({ p }) {
         <small className="muted">
           @{p.username}
           {p.department ? ` · ${p.department}` : ''}
-          {p.role === 'admin' ? ' · 관리자' : ''}
+          {isAdmin(p) ? ` · ${roleLabel(p.role)}` : ''}
         </small>
       </span>
     </span>

@@ -42,16 +42,20 @@
 ```
 - `mustChangePassword: true` = 관리자가 만든 임시 비밀번호로 들어온 사람. 새 비밀번호를 정하기 전에는 `GET /api/auth/me`·`PUT /api/users/me/password` ·`POST /api/users/me/password/verify` 말고 모든 API 가 `403 { code: 'MUST_CHANGE_PASSWORD' }` (화면은 `/password` 로만 보냄)
 
-## 계정 관리 API (`/api/admin`, 관리자 `role = 'admin'` 만 — 아니면 403) — 비밀번호 찾기 (DB `0011_auth_recovery.sql`)
+## 관리자 API (`/api/admin`, 관리자 이상 `role IN ('admin', 'owner')` — 아니면 403) — 비밀번호 찾기 (DB `0011_auth_recovery.sql`) · 권한 3단계 (DB `0012_owner_role.sql`)
+
+권한 단계 (2026-12-11): `owner` 최종 관리자 (관리자가 하는 일 전부 + 관리자 지정 · 해제) · `admin` 관리자(운영자) · `user` 일반 (+ `bot`). 팀장 · 사원은 권한이 아니라 직책(`position`). 서버는 `worker/src/lib/roles.js` 의 `isAdmin` · `ADMIN_ROLES_SQL` 로만 판단
 메일을 보낼 수단이 없어서 **관리자가 임시 비밀번호를 만들어 직접 전해 주는** 방식. 흐름: 사용자 `POST /api/auth/password-reset` → 관리자 화면 `/admin/accounts` 에서 확인 → 임시 비밀번호 발급(응답에서 한 번만 보임) → 사용자가 임시 비밀번호로 로그인 → `/password` 에서 새 비밀번호 (발급 전에 원래 비밀번호로 로그인하면 요청은 자동 취소)
 
 | 메서드 | 주소 | 보내는 것 | 받는 것 | 실패 |
 |---|---|---|---|---|
 | GET | `/api/admin/password-resets` | — | `{ requests: [{ id, userId, createdAt, username, nickname, department, avatarUrl, role }] }` 처리 안 한 요청, 오래된 것부터 | 403 |
 | GET | `/api/admin/password-resets/count` | — | `{ count }` (아이콘 줄 🔒 빨간 숫자) | 403 |
-| GET | `/api/admin/users` | — | `{ users: [{ id, username, nickname, department, role, avatarUrl, mustChangePassword }] }` (관리자에게는 아이디도 보임) | 403 |
+| GET | `/api/admin/users` | — | `{ users: [{ id, username, nickname, department, role, position, avatarUrl, mustChangePassword }] }` (관리자에게는 아이디도 보임) | 403 |
 | POST | `/api/admin/users/:userId/temp-password` | — | `{ tempPassword }` 10글자 (헷갈리는 0·O·1·l·I 뺌). 그 사람 `mustChangePassword = true`, 요청은 처리됨 + 관리자들에게 `admin:resets`, 본인에게 `account:must-change-password` | 400 나 자신 (내 비밀번호는 `/password` 에서), 403, 404 없는 사람·봇 |
-| PUT | `/api/admin/users/:userId/department` | — | `{ department }` (부서 이름, `null`·빈 글자 = 부서 없음) → `{ user }` 공개 정보. 조직도의 "부서 변경" 버튼. 모두에게 `user:updated` → 그 사람 부서방도 방 목록을 다시 받을 때 새 부서로 | 400 없는 부서·빈 값, 403, 404 없는 사람·봇 |
+| PUT | `/api/admin/users/:userId/department` | — | `{ department }` (부서 이름, `null`·빈 글자 = 부서 없음) → `{ user }` 공개 정보. 관리자 페이지 '조직' 탭 (12/11 부터, 조직도는 보기 전용). 모두에게 `user:updated` → 그 사람 부서방도 방 목록을 다시 받을 때 새 부서로 | 400 없는 부서·빈 값, 403, 404 없는 사람·봇 |
+| PUT | `/api/admin/users/:userId/position` | — | `{ position: '사원' \| '팀장' \| null }` → `{ user }` 직책 (결재선 자동 채움 · 전결 · 주간보고 확인). 모두에게 `user:updated` | 400 / 404 |
+| PUT | `/api/admin/users/:userId/role` | — | `{ role: 'user' \| 'admin' \| 'owner' }` → `{ user }` **최종 관리자만**. 모두에게 `user:updated` | 403 최종 관리자 아님 / 400 / 404 / 409 마지막 최종 관리자는 못 내림 |
 
 ## 입력 규칙
 - `username`: 영어 소문자·숫자·`_` 4~20자, 중복 불가
