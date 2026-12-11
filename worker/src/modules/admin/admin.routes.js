@@ -7,10 +7,14 @@ import { publicProfile } from '../auth/auth.service.js';
 import { updateProfile } from '../users/users.service.js';
 import { checkProfile, isUnknownDepartment, UNKNOWN_DEPARTMENT } from '../users/users.rules.js';
 import { isAdmin, isOwner, ROLES } from '../../lib/roles.js';
+import { audit, personLabel } from '../../lib/audit.js';
+import { dataOverview, tableRows, cleanupList, runCleanup } from './admin.data.js';
+import { listLogs, LOG_KINDS } from './admin.logs.js';
 
 // 관리자 페이지 API (2026-12-09 계정 관리 · 2026-12-11 권한 3단계 — lib/roles.js)
 // 비밀번호 찾기 요청 · 임시 비밀번호 · 부서 · 직책: 관리자 이상(admin · owner)
-// 권한 바꾸기(관리자 지정 · 해제): 최종 관리자(owner)만
+// 권한 바꾸기(관리자 지정 · 해제) · 데이터 탭: 최종 관리자(owner)만
+// 바꾸는 작업은 모두 관리자 작업 기록(admin_audit)에 남김 → '로그' 탭
 const router = new Hono();
 router.use(requireAuth);
 router.use(async (c, next) => {
@@ -42,6 +46,7 @@ router.post('/users/:userId{[0-9]+}/temp-password', async (c) => {
   if (userId === c.get('user').id) return c.json({ message: '내 비밀번호는 내 프로필에서 변경해요.' }, 400);
   const temp = await issueTempPassword(userId, c.get('user').id);
   if (!temp) return c.json({ message: '없는 사용자예요.' }, 404);
+  await audit(c.get('user'), 'temp_password', await personLabel(userId));
   return c.json({ tempPassword: temp });
 });
 
@@ -56,11 +61,12 @@ router.put('/users/:userId{[0-9]+}/department', async (c) => {
   const department = b.department || null; // 빈 글자 = 부서 없음
   const error = checkProfile({ department }, { partial: true });
   if (error) return c.json({ message: error }, 400);
-  const [rows] = await pool.query("SELECT id FROM users WHERE id = ? AND role <> 'bot'", [userId]);
+  const [rows] = await pool.query("SELECT id, department FROM users WHERE id = ? AND role <> 'bot'", [userId]);
   if (!rows[0]) return c.json({ message: '없는 사용자예요.' }, 404);
   try {
     const user = await updateProfile(userId, { department });
     getIo().emit('user:updated', publicProfile(user));
+    if ((rows[0].department ?? null) !== department) await audit(c.get('user'), 'department', await personLabel(userId), `${rows[0].department ?? '부서 없음'} → ${department ?? '부서 없음'}`);
     return c.json({ user: publicProfile(user) });
   } catch (err) {
     if (isUnknownDepartment(err)) return c.json({ message: UNKNOWN_DEPARTMENT }, 400);
@@ -70,7 +76,7 @@ router.put('/users/:userId{[0-9]+}/department', async (c) => {
 
 // 사람 한 명 (봇 · 없는 사람이면 null) — 아래 직책 · 권한 바꾸기에서
 async function findPerson(userId) {
-  const [rows] = await pool.query("SELECT id, role FROM users WHERE id = ? AND role <> 'bot'", [userId]);
+  const [rows] = await pool.query("SELECT id, role, position FROM users WHERE id = ? AND role <> 'bot'", [userId]);
   return rows[0] ?? null;
 }
 const announce = async (userId) => {
@@ -83,13 +89,16 @@ const announce = async (userId) => {
 // PUT /api/admin/users/:userId/position  { position: '사원' | '팀장' | null } → { user }
 // 직책은 결재선 자동 채움 · 전결 · 주간보고 확인(팀장)에 쓰임. 비우면 사원처럼
 const POSITIONS = ['사원', '팀장'];
+const ROLE_KO = { user: '일반', admin: '관리자', owner: '최종 관리자' };
 router.put('/users/:userId{[0-9]+}/position', async (c) => {
   const userId = Number(c.req.param('userId'));
   const b = (await c.req.json().catch(() => ({}))) ?? {};
   const position = b.position || null;
   if (position !== null && !POSITIONS.includes(position)) return c.json({ message: '직책은 사원 · 팀장 중에서 골라 주세요.' }, 400);
-  if (!(await findPerson(userId))) return c.json({ message: '없는 사용자예요.' }, 404);
+  const person = await findPerson(userId);
+  if (!person) return c.json({ message: '없는 사용자예요.' }, 404);
   await pool.query('UPDATE users SET position = ? WHERE id = ?', [position, userId]);
+  if ((person.position ?? '사원') !== (position ?? '사원')) await audit(c.get('user'), 'position', await personLabel(userId), `${person.position ?? '사원'} → ${position ?? '사원'}`);
   return c.json({ user: await announce(userId) });
 });
 
@@ -110,6 +119,7 @@ router.put('/users/:userId{[0-9]+}/role', async (c) => {
   } else {
     await pool.query('UPDATE users SET role = ? WHERE id = ?', [b.role, userId]);
   }
+  await audit(c.get('user'), 'role', await personLabel(userId), `${ROLE_KO[person.role] ?? person.role} → ${ROLE_KO[b.role]}`);
   return c.json({ user: await announce(userId) });
 });
 
@@ -138,6 +148,7 @@ router.post('/departments', async (c) => {
   try {
     const [res] = await pool.query('INSERT INTO departments (name, sort_order) VALUES (?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM departments))', [name]);
     departmentsChanged();
+    await audit(c.get('user'), 'dept_create', name);
     return c.json({ department: { id: res.insertId, name, people: 0 } }, 201);
   } catch (err) {
     if (isUniqueError(err)) return c.json({ message: '이미 있는 부서예요.' }, 409);
@@ -151,6 +162,8 @@ router.put('/departments/order', async (c) => {
   if (!Array.isArray(ids) || !ids.length || ids.length > 200 || !ids.every((n) => Number.isSafeInteger(n) && n > 0)) return c.json({ message: '부서 순서를 다시 보내 주세요.' }, 400);
   for (const [i, id] of ids.entries()) await pool.query('UPDATE departments SET sort_order = ? WHERE id = ?', [i + 1, id]);
   departmentsChanged();
+  const [order] = await pool.query('SELECT name FROM departments ORDER BY sort_order, name');
+  await audit(c.get('user'), 'dept_order', '부서 순서', order.map((d) => d.name).join(' · '));
   return c.json({ ok: true });
 });
 
@@ -174,6 +187,7 @@ router.put('/departments/:id{[0-9]+}', async (c) => {
   const [people] = await pool.query("SELECT id, nickname, department, role, position, avatar_url AS avatarUrl FROM users WHERE department = ? AND role <> 'bot'", [name]);
   for (const p of people) getIo().emit('user:updated', publicProfile(p));
   departmentsChanged();
+  await audit(c.get('user'), 'dept_rename', name, `${old.name} → ${name} (${people.length}명)`);
   return c.json({ department: { id, name } });
 });
 
@@ -185,7 +199,48 @@ router.delete('/departments/:id{[0-9]+}', async (c) => {
   if (Number(dept.people) > 0) return c.json({ message: `${dept.name}에 ${dept.people}명이 있어요. 먼저 다른 부서로 옮겨 주세요.` }, 409);
   await pool.query('DELETE FROM departments WHERE id = ?', [id]);
   departmentsChanged();
+  await audit(c.get('user'), 'dept_delete', dept.name);
   return c.json({ ok: true });
+});
+
+// ── 로그 (관리자 이상) ──
+// GET /api/admin/logs/:kind?offset&limit&q → { logs: [{ id, at, who, action, target, detail }], more, soon? }
+//   kind: admin(관리자 작업) · drive(드라이브 활동) · work(결재 · 공문 처리) · login(준비 중)
+const pageArgs = (c) => ({
+  offset: Math.max(0, Math.min(100000, Number(c.req.query('offset')) || 0)),
+  limit: Math.max(1, Math.min(100, Number(c.req.query('limit')) || 50)),
+  q: c.req.query('q') ?? '',
+});
+router.get('/logs/:kind', async (c) => {
+  const kind = c.req.param('kind');
+  if (!LOG_KINDS.includes(kind)) return c.json({ message: '없는 기록 종류예요.' }, 404);
+  return c.json(await listLogs(kind, pageArgs(c)));
+});
+
+// ── 데이터 (최종 관리자만) — 현황 · 보기(읽기 전용, 비밀 칸 가림) · 정해 둔 정리 ──
+const ownerOnly = (c) => (isOwner(c.get('user')) ? null : c.json({ message: '데이터 관리는 최종 관리자만 볼 수 있어요.' }, 403));
+// GET /api/admin/data → { db, storage, tables }
+router.get('/data', async (c) => ownerOnly(c) ?? c.json(await dataOverview()));
+// GET /api/admin/data/tables/:name?offset&limit&q → { table, label, columns, rows, total, offset, limit }
+router.get('/data/tables/:name{[a-z_0-9]+}', async (c) => {
+  const denied = ownerOnly(c);
+  if (denied) return denied;
+  const { offset, q } = pageArgs(c);
+  const data = await tableRows(c.req.param('name'), { offset, limit: Math.max(1, Math.min(100, Number(c.req.query('limit')) || 30)), q });
+  if (!data) return c.json({ message: '없는 표예요.' }, 404);
+  if (data.error) return c.json({ message: data.error }, 400);
+  return c.json(data);
+});
+// GET /api/admin/data/cleanups → { cleanups: [{ key, label, desc, count }] }
+router.get('/data/cleanups', async (c) => ownerOnly(c) ?? c.json({ cleanups: await cleanupList() }));
+// POST /api/admin/data/cleanups/:key → { label, deleted }
+router.post('/data/cleanups/:key{[a-z0-9-]+}', async (c) => {
+  const denied = ownerOnly(c);
+  if (denied) return denied;
+  const done = await runCleanup(c.req.param('key'));
+  if (!done) return c.json({ message: '없는 정리 작업이에요.' }, 404);
+  await audit(c.get('user'), 'cleanup', done.label, `${done.deleted}줄 지움`);
+  return c.json(done);
 });
 
 export default router;

@@ -61,6 +61,11 @@
 | PUT | `/api/admin/departments/order` | `{ ids: [부서 id …] }` | `{ ok }` 보이는 순서. `departments:changed` | 400 |
 | PUT | `/api/admin/departments/:id` | `{ name }` | `{ department }` 이름 바꾸기 — 사람 · 부서방 · 드라이브 권한 · 공지 … 는 DB CASCADE, 부서방 이름도 바꿈. 그 부서 사람마다 `user:updated` + `departments:changed` | 400 / 404 / 409 이미 있는 이름 |
 | DELETE | `/api/admin/departments/:id` | — | `{ ok }` **사람이 없는 부서만** (그 부서 공지 · 결재 규칙 · 드라이브 부서 권한 · 일정 공유도 CASCADE 로 지워짐). `departments:changed` | 404 / 409 사람이 있음 |
+| GET | `/api/admin/logs/:kind?offset&limit&q` | — | `{ logs: [{ id, at, who, action, target, detail }], more }` 최근부터. kind: `admin` 관리자 작업(`admin_audit`, 0013) · `drive` 드라이브 활동(`file_activity`) · `work` 결재 처리 이력 + 공문 자동 기록 · `login` 준비 중(`{ logs: [], soon: true }`). 관리자 작업(권한 · 직책 · 부서 · 임시 비밀번호 · 부서 관리 · 데이터 정리)은 모두 `admin_audit` 에 남음 | 404 없는 종류 |
+| GET | `/api/admin/data` | — | **최종 관리자만** `{ db: { bytes }, storage: { bytes, files, trashed, maxBytes, writesToday, maxWritesPerDay }, tables: [{ name, label, area, rows }] }` (DB 크기는 D1 응답의 `size_after`) | 403 |
+| GET | `/api/admin/data/tables/:name?offset&limit&q` | — | **최종 관리자만**, 읽기 전용 `{ table, label, columns: [{ name, type, hidden }], rows, total }` 최근 줄부터. 비밀 칸(해시 · 토큰 · 비밀 주소)은 `•••`, 본인만 보는 연락처(핸드폰 · 구글 메일)는 `(본인만)`, 서명 이미지는 `(이미지)` | 403 / 404 없는 표 |
+| GET | `/api/admin/data/cleanups` | — | **최종 관리자만** `{ cleanups: [{ key, label, desc, count }] }` 정해 둔 정리 작업 (`admin.data.js` CLEANUPS) | 403 |
+| POST | `/api/admin/data/cleanups/:key` | — | **최종 관리자만** `{ label, deleted }` 실행 + 관리자 작업 기록 | 403 / 404 |
 
 ## 입력 규칙
 - `username`: 영어 소문자·숫자·`_` 4~20자, 중복 불가
