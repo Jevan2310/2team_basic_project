@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Glyph } from '../components/drive/DriveIcon.jsx';
 import ContextMenu from '../components/common/ContextMenu.jsx';
 import Dialog from '../components/common/Dialog.jsx';
-import { SPLIT_DOWN, SPLIT_RIGHT, isSaveKey, isSplitKey } from './shortcuts.js';
+import { SPLIT_DOWN, SPLIT_RIGHT, isHelpKey, isSaveKey, isSplitKey, paneNumberKey, paneStepKey, tabStepKey } from './shortcuts.js';
 import { setUnsavedCount } from './unsaved.js';
 import { MAX_GROUPS, computeRects, leaves, sizesAt } from './useEditorLayout.js';
 
@@ -11,6 +11,8 @@ import { MAX_GROUPS, computeRects, leaves, sizesAt } from './useEditorLayout.js'
 // - 나누기: 탭 바의 ▥(오른쪽)·▤(아래) 버튼, Ctrl+\ (오른쪽), Ctrl+Shift+\ (아래),
 //   탭이나 왼쪽 트리의 파일을 칸의 위·아래·왼쪽·오른쪽 끝으로 끌어다 놓기
 // - 칸 사이 경계선을 끌어 너비·높이 조절
+// - 칸 · 탭 옮기기: Alt+1~6 (그 번호 칸), Alt+` · Alt+Shift+` (다음 · 이전 칸), Alt+[ ] (같은 칸의 이전 · 다음 탭)
+//   Alt 를 누르고 있으면 칸 번호가 보이고, ? 는 단축키 보기 창 (목록은 shortcuts.js SHORTCUT_GROUPS)
 // - 칸은 모두 한 부모 안에 절대 위치로 그린다 → 나누거나 합쳐도 칸이 새로 만들어지지 않아 고치던 내용이 그대로
 // - 탭 내용은 닫을 때까지 살려 둔다(숨김) → 다른 탭을 봤다 와도 고치던 내용이 그대로
 // renderTab(tab, { groupId, focused, visible, onDirtyChange }) 로 탭 내용을, tabInfo(tab) → { label, icon, title } 로 탭 이름을 받는다
@@ -22,12 +24,21 @@ export { DRAG_FILE }; // 드라이브 파일 끌기 (가운데 칸에 놓으면 
 const SIDES = { right: '오른쪽에 나누기', left: '왼쪽에 나누기', down: '아래에 나누기', up: '위에 나누기' };
 
 // onDirtyKeysChange(Set<탭 key>): 저장 안 한 탭이 바뀔 때 알려 줌 (휴지통·옮기기 전에 확인하는 데 씀)
-export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNotice, emptyHint, leftSlot, onDirtyKeysChange }) {
+// onShowShortcuts(): ? 키 → 단축키 보기 창 (창은 부른 쪽이 그림)
+export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNotice, emptyHint, leftSlot, onDirtyKeysChange, onShowShortcuts }) {
   const [dirty, setDirty] = useState({}); // { 'groupId:key': true }
   const [confirm, setConfirm] = useState(null); // { groupId, key } 저장 안 한 탭 닫기 확인
   const [menu, setMenu] = useState(null); // { anchor, groupId, key }
   const [dropHint, setDropHint] = useState(null); // { groupId, zone: 'center' | 'tabs' | 'right' | 'left' | 'down' | 'up' }
+  const [altHeld, setAltHeld] = useState(false); // Alt(Option) 를 누르고 있는 동안 칸 번호를 보여 줌
+  const [flash, setFlash] = useState(null); // 단축키로 옮겨 간 칸 (잠깐 테두리로 알려 줌)
   const areaRef = useRef(null);
+  const layoutRef = useRef(layout);
+  const helpRef = useRef(onShowShortcuts);
+  useEffect(() => {
+    layoutRef.current = layout;
+    helpRef.current = onShowShortcuts;
+  });
   const canSplit = layout.groups.length < MAX_GROUPS;
 
   const dirtyKey = (groupId, key) => `${groupId}:${key}`;
@@ -63,20 +74,69 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
     dispatch({ type: 'close', groupId, key });
   };
 
+  // 칸 안으로 입력 위치를 옮김: 보이는 탭의 글 쓰는 곳 → 없으면 그 칸의 지금 탭 (다시 그린 뒤에)
+  const focusPane = useCallback((groupId) => {
+    requestAnimationFrame(() => {
+      const section = areaRef.current?.querySelector(`[data-group="${groupId}"]`);
+      if (!section) return;
+      const panel = section.querySelector('.tab-panel:not([hidden])');
+      const target =
+        panel?.querySelector('textarea:not([disabled]), [contenteditable="true"], input:not([type="hidden"]):not([disabled]), iframe') ??
+        section.querySelector('[role="tab"][aria-selected="true"]') ??
+        section;
+      target.focus({ preventScroll: true });
+    });
+    setFlash({ groupId, at: Date.now() });
+  }, []);
+  useEffect(() => {
+    if (!flash) return undefined;
+    const id = setTimeout(() => setFlash(null), 700);
+    return () => clearTimeout(id);
+  }, [flash]);
+
   // Ctrl+\ (⌘\) → 지금 탭을 오른쪽에 하나 더, Shift 까지 누르면 아래에
   // ⌘S 는 저장할 탭이 없어도 막는다 (브라우저의 "페이지 저장" 창이 뜨지 않게. 저장은 FileViewer 가 함)
+  // Alt+1~6 → 그 번호 칸, Alt+` → 다음 칸 (Shift 면 이전), Alt+[ ] → 같은 칸의 이전 · 다음 탭, ? → 단축키 보기
   useEffect(() => {
     const onKey = (e) => {
+      if (e.key === 'Alt') setAltHeld(true);
       if (isSaveKey(e)) e.preventDefault();
+      const dialogOpen = Boolean(document.querySelector('[role="dialog"]')); // 대화창이 떠 있으면 뒤 화면은 그대로
       if (isSplitKey(e)) {
         e.preventDefault();
-        if (document.querySelector('[role="dialog"]')) return; // 대화창이 떠 있으면 뒤 화면을 나누지 않음
+        if (dialogOpen) return;
         dispatch({ type: 'split', side: e.shiftKey ? 'down' : 'right' });
+        return;
       }
+      const number = paneNumberKey(e);
+      const step = paneStepKey(e);
+      const tabStep = tabStepKey(e);
+      if (!number && !step && !tabStep && !isHelpKey(e)) return;
+      e.preventDefault(); // 맥 Option+숫자가 ¡ 같은 글자로 써지지 않게
+      if (dialogOpen) return;
+      if (isHelpKey(e)) return helpRef.current?.();
+      const { tree, activeGroup } = layoutRef.current;
+      const order = leaves(tree);
+      if (tabStep) {
+        dispatch({ type: 'stepTab', step: tabStep });
+        return focusPane(activeGroup);
+      }
+      const target = number ? order[number - 1] : order[(order.indexOf(activeGroup) + step + order.length) % order.length];
+      if (!target) return onNotice?.(`${number}번 칸이 없어요. 지금은 칸이 ${order.length}개예요.`);
+      dispatch({ type: 'focusGroup', groupId: target });
+      focusPane(target);
     };
+    const onKeyUp = (e) => e.key === 'Alt' && setAltHeld(false);
+    const onBlur = () => setAltHeld(false); // Alt 를 누른 채 다른 창으로 가면 keyup 이 안 옴
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [dispatch]);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [dispatch, focusPane, onNotice]);
 
   // 숨겨 두었던 탭이 다시 보이면 편집기들이 크기를 다시 재게 (표·사진 편집기는 숨김 상태에서 크기를 0으로 잼)
   const visibleKey = layout.groups.map((g) => `${g.id}:${g.active}`).join('|') + JSON.stringify(layout.tree);
@@ -197,8 +257,16 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
             className={`editor-group-wrap ${focusedGroup ? 'focused' : ''} ${r.x > 0 ? 'has-left' : ''} ${r.y > 0 ? 'has-top' : ''}`}
             style={{ left: pct(r.x), top: pct(r.y), width: pct(r.w), height: pct(r.h) }}
           >
+            {/* Alt 를 누르고 있으면 칸 번호 (Alt+번호로 바로 가기) */}
+            {altHeld && order.length > 1 && (
+              <span className="pane-number" aria-hidden="true">
+                {order.indexOf(g.id) + 1}
+              </span>
+            )}
             <section
-              className={`editor-group ${focusedGroup ? 'focused' : ''}`}
+              className={`editor-group ${focusedGroup ? 'focused' : ''} ${flash?.groupId === g.id ? 'flash' : ''}`}
+              data-group={g.id}
+              tabIndex={-1}
               aria-label={`편집 칸 ${order.indexOf(g.id) + 1}`}
               onPointerDownCapture={() => dispatch({ type: 'focusGroup', groupId: g.id })}
               onFocusCapture={() => dispatch({ type: 'focusGroup', groupId: g.id })}
