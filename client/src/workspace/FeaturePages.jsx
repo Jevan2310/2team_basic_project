@@ -108,6 +108,23 @@ const MAX_CHIPS = 4; // 달력 한 칸에 보이는 일정 줄 수 (넘치면 +N
 const itemColor = (e) => e.color ?? EVENT_KINDS[e.kind].color;
 const toHolidayItem = ([date, name]) => ({ id: `h${date}`, date, time: '종일', title: name, kind: 'holiday' });
 
+// 일정 색: 기본은 파스텔(연한 바탕 + 진한 글씨), '진하게'는 예전처럼 진한 바탕 + 흰 글씨. 이 브라우저에 기억 (보일 일정 말풍선에서 고름)
+const TONE_KEY = 'teamtalk.calTone';
+const readTone = () => {
+  try {
+    return localStorage.getItem(TONE_KEY) === 'vivid' ? 'vivid' : 'pastel';
+  } catch {
+    return 'pastel';
+  }
+};
+const saveTone = (tone) => {
+  try {
+    localStorage.setItem(TONE_KEY, tone);
+  } catch {
+    // 저장 못 해도 이번에는 바뀜
+  }
+};
+
 // 일정 추가(+) 왼쪽 버튼의 말풍선에서 종류별로 보이기·숨기기 (이 브라우저에 기억, 저장소가 막혀 있으면 이번만)
 const HIDDEN_KEY = 'teamtalk.calHidden';
 const readHidden = () => {
@@ -276,6 +293,7 @@ export function CalendarPage({ toast }) {
   const holidayOf = (key) => (hidden.has('holiday') ? null : holidays.get(key));
   const holidayItems = [...holidays].map(toHolidayItem);
 
+  const [tone, setTone] = useState(readTone); // 'pastel' | 'vivid'
   const [dayOpen, setDayOpen] = useState(null); // 'YYYY-MM-DD'
   const [editor, setEditor] = useState(null); // { event } 수정 | { date } 추가
   const [viewing, setViewing] = useState(null); // 남이 공유한 일정 보기
@@ -435,7 +453,7 @@ export function CalendarPage({ toast }) {
         <div className="tt-cal-searchcell">
           <CalendarSearchBox query={query} onChange={setQuery} />
         </div>
-          <div className="tt-cal">
+          <div className={`tt-cal ${tone === 'vivid' ? 'tone-vivid' : ''}`}>
             {/* 달 넘기기: 달력 양옆에 흐릿한 화살표 (마우스를 올리면 진해짐) */}
             <button type="button" className="tt-cal-side prev" onClick={() => move(-1)} aria-label="이전 달" title="이전 달">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -519,6 +537,11 @@ export function CalendarPage({ toast }) {
               const none = new Set();
               saveHidden(none);
               setHidden(none);
+            }}
+            tone={tone}
+            onTone={(next) => {
+              saveTone(next);
+              setTone(next);
             }}
           />
           {/* 일정 추가: 달력 바로 아래 줄 오른쪽 동그란 버튼 (날짜 칸을 가리지 않게) */}
