@@ -184,7 +184,14 @@
 /* 홈 (A안 · 2026-12-08): 바탕만 따뜻한 중립, 주 색은 인디고 그대로. 대시보드(.tt-home) 안에서만 */
 .tt-home { --home-bg: #faf9f7; background: var(--home-bg); }
 .tt-home > * { max-width: 1080px; margin-left: auto; margin-right: auto; }
-.tt-hello h1 { margin: 0 0 4px; font-size: 24px; letter-spacing: -0.4px; }
+.tt-hello h1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin: 0 0 4px; font-size: 24px; letter-spacing: -0.4px; }
+/* 회사 이름은 보라, 이름과는 띄어쓰기로만 구분. 직책 배지는 작은 글자 · 연한 바탕, 글자 아래쪽(기준선)에 맞춤 (2026-12-11) */
+.tt-hello-co { font-family: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; font-size: 30px; color: var(--primary); } /* 이름 · 배지는 h1 의 align-items: baseline 으로 회사 이름 글자 아래쪽에 맞춰짐 */
+.tt-pos { padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; line-height: 16px; letter-spacing: 0; white-space: nowrap; }
+.tt-pos.staff { background: #e2e8f0; color: #1e293b; }   /* 사원: 연한 검정(회색) */
+.tt-pos.lead { background: #dcfce7; color: #166534; }    /* 팀장: 연한 초록 */
+.tt-pos.admin { background: #fef9c3; color: #854d0e; }   /* 관리자: 연한 노랑 */
+.tt-pos.exec { background: #fee2e2; color: #991b1b; }    /* 임원: 연한 빨강 (데이터는 나중에) */
 .tt-hello p { margin: 0 0 18px; }
 /* 지금 할 일: 흰 띠 · 줄마다 테두리 칸 · 칸 사이 점선 보조선 (d3 예시 ② → 바탕 흰색으로) */
 .tt-todo { margin-bottom: 14px; padding: 12px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); }
@@ -200,12 +207,11 @@
 .tt-page .tt-todo-group button.tt-todo-more { position: relative; z-index: 1; width: auto; margin: -8px auto 0; padding: 1px 10px; border: 1px solid #c7d2fe; border-radius: 999px; font-size: 10px; line-height: 14px; background: var(--surface); color: var(--primary); font-weight: 700; box-shadow: 0 1px 2px rgb(15 23 42 / 6%); }
 .tt-page .tt-todo-group button.tt-todo-more:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
 .tt-todo-group.has-more .tt-todo-list li:last-child .tt-todo-row { padding-bottom: 6px; } /* 겹친 버튼이 마지막 줄 글자를 가리지 않게 */
-.tt-todo-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 140px 130px; align-items: center; min-height: 46px; box-sizing: border-box; border: 1px solid #e0e7ff; border-radius: 10px; background: var(--surface); font-size: 14px; }
+.tt-todo-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 140px 130px; align-items: center; min-height: 46px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 14px; } /* 2026-12-11 C안: 연회색 테두리, 칸 사이 점선 없음 */
 a.tt-todo-link { color: var(--text); text-decoration: none; transition: background var(--motion) var(--ease), border-color var(--motion) var(--ease); }
 a.tt-todo-link:hover { background: var(--primary-soft); border-color: #c7d2fe; }
 a.tt-todo-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .tt-todo-cell { min-width: 0; padding: 0 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tt-todo-cell + .tt-todo-cell { border-left: 1px dashed #c7d2fe; }
 .tt-todo-title { font-weight: 500; }
 .tt-todo-soon { color: #b45309; font-weight: 700; }
 .tt-todo-over { color: #be123c; font-weight: 700; } /* 공문 회신 기한 지남 */
@@ -215,12 +221,15 @@ a.tt-todo-link:focus-visible { outline: 2px solid var(--primary); outline-offset
 .tt-todo-more { display: block; width: 100%; margin-top: 6px; padding: 9px; border: 1px dashed #c7d2fe; border-radius: 10px; background: var(--surface); color: var(--primary); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .tt-todo-more:hover { background: var(--primary-soft); }
 .tt-todo-more:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.tt-todo-kind { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
-.tt-todo-kind.approval { background: var(--primary-soft); color: var(--primary); }
-.tt-todo-kind.report { background: #f3e8ff; color: #7e22ce; }
-.tt-todo-kind.document { background: #f1f5f9; color: #334155; }
-.tt-todo-kind.notice { background: #fef3c7; color: #b45309; }
-.tt-todo-kind.notice.must { background: #ffe4e6; color: #be123c; }.tt-todo-kind.event { background: #dcfce7; color: #15803d; }
+/* 종류 표시 (2026-12-11 C안): 배지 바탕 없이 색 점 + 글자. 필독만 글자도 빨강 */
+.tt-todo-kind { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.tt-todo-kind::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--dot, #94a3b8); }
+.tt-todo-kind.approval { --dot: #6366f1; }
+.tt-todo-kind.report { --dot: #a855f7; }
+.tt-todo-kind.document { --dot: #64748b; }
+.tt-todo-kind.notice { --dot: #f59e0b; }
+.tt-todo-kind.notice.must { --dot: #e11d48; color: #be123c; }
+.tt-todo-kind.event { --dot: #22c55e; }
 /* 숫자 줄: 높이 48px (색은 팀원과 상의 후 — 그전까지 지금 색) */
 .tt-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
 .tt-stat { display: flex; flex-direction: row; align-items: baseline; gap: 8px; box-sizing: border-box; height: 48px; padding: 12px 16px; border-radius: 12px; color: var(--text); border: 1px solid var(--border); background: var(--surface); }
@@ -235,9 +244,6 @@ a.tt-todo-link:focus-visible { outline: 2px solid var(--primary); outline-offset
 .tt-list li.tt-now { justify-content: flex-start; gap: 8px; padding: 2px 4px; border-bottom: none; }
 .tt-now-label { flex-shrink: 0; font-size: 12px; font-weight: 700; color: var(--primary); }
 .tt-now-bar { flex: 1; height: 2px; border-radius: 2px; background: var(--primary); }
-/* 처음이라면: 접어 둔 안내 */
-.tt-guide summary { cursor: pointer; font-size: 14px; font-weight: 700; color: var(--text-2); }
-.tt-guide[open] summary { margin-bottom: 10px; }
 .tt-stat.tone-blue strong { color: var(--primary); }
 .tt-stat.tone-rose strong { color: #e11d48; }
 .tt-stat.tone-amber strong { color: #d97706; }
@@ -256,7 +262,6 @@ a.tt-stat:focus-visible { outline: 2px solid var(--stat-bd); outline-offset: 2px
 .tt-stat.tone-green { --stat-bg: #dcfce7; --stat-bd: #4ade80; --stat-fg: #166534; }
 @media (prefers-reduced-motion: reduce) { a.tt-stat, a.tt-stat:hover, a.tt-stat:focus-visible { transform: none; } }
 .tt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-.tt-guide ul { margin: 0; padding-left: 4px; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.5; }
 
 /* 탭 · 목록/상세 */
 .tt-tabs { display: flex; gap: 4px; margin-bottom: 12px; flex-wrap: wrap; }
@@ -687,6 +692,10 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
 .ap-req { color: #c81e1e !important; font-weight: 700 !important; }
 .work-card-link { align-self: flex-start; font-size: 12.5px; font-weight: 600; color: var(--tone, var(--primary)); text-decoration: none; }
 .work-card-link:hover { text-decoration: underline; }
+/* 결재 카드의 "결재 문서 열기": 회색 알약 버튼, 마우스 올리면 검은 바탕 · 흰 글자 (2026-12-11) */
+.work-card-link.work-card-pill { margin-top: 4px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: #f1f5f9; color: #475569; transition: background var(--motion) var(--ease), color var(--motion) var(--ease), border-color var(--motion) var(--ease); }
+.work-card-link.work-card-pill:hover { background: #1e293b; border-color: #1e293b; color: #fff; text-decoration: none; }
+.work-card-link.work-card-pill:focus-visible { outline: 2px solid #1e293b; outline-offset: 2px; }
 /* 전결 · 서명 · PDF (시연) */
 .tt-line li.skipped { background: repeating-linear-gradient(-45deg, #f9fafb, #f9fafb 6px, #f3f4f6 6px, #f3f4f6 12px); color: var(--muted); }
 .tt-line li .sig-img.small { margin: 2px 0; }

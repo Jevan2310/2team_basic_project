@@ -469,8 +469,8 @@ button.widget-room-title:hover { background: #f5f3ef; }
 .file-card-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .file-card-text small { color: var(--muted); font-size: 12px; }
 .file-card-open { flex-shrink: 0; padding: 5px 12px; border: none; border-radius: 8px; background: var(--primary); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.msg-input button.msg-attach { display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; padding: 0; border: none; border-radius: 999px; background: none; cursor: pointer; }
-.msg-input button.msg-attach:hover { background: #f1f5f9; }
+.msg-input button.msg-attach { display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; padding: 0; border: none; border-radius: 999px; background: none; color: #94a3b8; cursor: pointer; } /* 선으로 그린 아이콘(봇에게 파일 주기)도 클립과 같은 회색 */
+.msg-input button.msg-attach:hover { background: #f1f5f9; color: #475569; }
 .msg-input button.msg-attach:disabled { opacity: 0.4; cursor: default; }
 .row-flash td { animation: row-flash 2.4s ease-out; }
 @keyframes row-flash { 0%, 40% { background: #fff4c2; } 100% { background: transparent; } }
