@@ -180,7 +180,14 @@
 /* 홈 (A안 · 2026-12-08): 바탕만 따뜻한 중립, 주 색은 인디고 그대로. 대시보드(.tt-home) 안에서만 */
 .tt-home { --home-bg: #faf9f7; background: var(--home-bg); }
 .tt-home > * { max-width: 1080px; margin-left: auto; margin-right: auto; }
-.tt-hello h1 { margin: 0 0 4px; font-size: 24px; letter-spacing: -0.4px; }
+.tt-hello h1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin: 0 0 4px; font-size: 24px; letter-spacing: -0.4px; }
+/* 회사 이름은 보라, 이름과는 띄어쓰기로만 구분. 직책 배지는 작은 글자 · 연한 바탕, 글자 아래쪽(기준선)에 맞춤 (2026-12-11) */
+.tt-hello-co { font-family: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; font-size: 30px; color: var(--primary); } /* 이름 · 배지는 h1 의 align-items: baseline 으로 회사 이름 글자 아래쪽에 맞춰짐 */
+.tt-pos { padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; line-height: 16px; letter-spacing: 0; white-space: nowrap; }
+.tt-pos.staff { background: #e2e8f0; color: #1e293b; }   /* 사원: 연한 검정(회색) */
+.tt-pos.lead { background: #dcfce7; color: #166534; }    /* 팀장: 연한 초록 */
+.tt-pos.admin { background: #fef9c3; color: #854d0e; }   /* 관리자: 연한 노랑 */
+.tt-pos.exec { background: #fee2e2; color: #991b1b; }    /* 임원: 연한 빨강 (데이터는 나중에) */
 .tt-hello p { margin: 0 0 18px; }
 /* 지금 할 일: 흰 띠 · 줄마다 테두리 칸 · 칸 사이 점선 보조선 (d3 예시 ② → 바탕 흰색으로) */
 .tt-todo { margin-bottom: 14px; padding: 12px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); }

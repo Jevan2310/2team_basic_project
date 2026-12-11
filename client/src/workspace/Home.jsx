@@ -23,6 +23,11 @@ const GROUP_MAX = 3; // 지금 할 일은 공지 · 결재 · 공문 · 일정 �
 const UNREAD_MAX = 5; // 안 읽은 대화 카드도 5개까지, 넘으면 "더 보기"
 const MY_FLOW_MAX = 5; // 내 기안 진행 상황 카드는 5개까지 (나머지는 결재 > 내 기안에서)
 
+// 인사 줄 (2026-12-11): "TechUP 이상협님 [직책] [관리자]". 회사 칸이 DB에 없어서 이름은 고정 글자
+const COMPANY = 'TechUP';
+// 직책 배지: 비어 있으면 사원 (결재와 같음). 임원은 색만 준비 (DB 직책 칸은 아직 사원 · 팀장만)
+const POSITION_CLASS = { 사원: 'staff', 팀장: 'lead', 임원: 'exec' };
+
 // 실제 / 시연 표시: 개발 서버에서만 (발표 · 배포 화면에서는 숨김)
 function Tag({ real }) {
   if (!import.meta.env.DEV) return null;
@@ -120,7 +125,11 @@ export default function Home({ rooms }) {
   return (
     <div className="tt-page tt-home">
       <header className="tt-hello">
-        <h1>좋은 하루예요, {user.nickname}님</h1>
+        <h1>
+          <span className="tt-hello-co">{COMPANY}</span> {user.nickname}님
+          <span className={`tt-pos ${POSITION_CLASS[user.position] ?? 'staff'}`}>{POSITION_CLASS[user.position] ? user.position : '사원'}</span>
+          {user.role === 'admin' && <span className="tt-pos admin">관리자</span>}
+        </h1>
         <p className="muted">
           {dateLabel(t)}
         </p>
