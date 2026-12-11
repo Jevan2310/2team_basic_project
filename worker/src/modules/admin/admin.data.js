@@ -67,12 +67,14 @@ export async function dataOverview() {
   const names = await tableNames();
   const tables = [];
   let dbBytes = null;
-  for (const name of names) {
-    const [[row], meta] = await pool.query(`SELECT COUNT(*) AS n FROM "${name}"`);
-    dbBytes = meta?.size_after ?? dbBytes; // D1 이 쿼리마다 DB 크기를 알려 줌 (PRAGMA page_count 는 막혀 있음)
+  // 표마다 COUNT 를 한 번에: 한 줄에 표마다 칸 하나 (표가 40개쯤이라 하나씩 물으면 40번 왕복,
+  //   UNION ALL 로 이으면 D1 의 'too many terms in compound SELECT' 제한에 걸림)
+  const [[row], meta] = await pool.query(`SELECT ${names.map((name, i) => `(SELECT COUNT(*) FROM "${name}") AS c${i}`).join(', ')}`);
+  dbBytes = meta?.size_after ?? null; // D1 이 쿼리마다 DB 크기를 알려 줌 (PRAGMA page_count 는 막혀 있음)
+  names.forEach((name, i) => {
     const [label, area] = TABLES[name] ?? [name, '기타'];
-    tables.push({ name, label, area, rows: Number(row.n) });
-  }
+    tables.push({ name, label, area, rows: Number(row[`c${i}`]) });
+  });
   tables.sort((a, b) => AREAS.indexOf(a.area) - AREAS.indexOf(b.area) || a.label.localeCompare(b.label));
   const [[used]] = await pool.query(
     "SELECT (SELECT COALESCE(SUM(size_bytes), 0) FROM files) AS fileBytes, (SELECT COUNT(*) FROM files) AS files, (SELECT COUNT(*) FROM files WHERE deleted_at IS NOT NULL) AS trashed, (SELECT COALESCE(writes, 0) FROM r2_usage WHERE day = ?) AS writes",

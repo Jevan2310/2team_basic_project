@@ -67,9 +67,19 @@ export function parseFeed(ICAL, text, from, to) {
       return;
     }
     const s = split(start.toJSDate());
-    if (s.date < from || s.date > to) return;
     const e = end ? split(end.toJSDate()) : null;
-    items.push({ ...base, id: `${uid}:${start.toJSDate().toISOString()}`, date: s.date, time: s.time, end: e && e.date === s.date ? e.time : null, allDay: false });
+    const id = `${uid}:${start.toJSDate().toISOString()}`;
+    // 끝나는 날 (다음 날 00:00 에 끝나면 그 전날까지)
+    const lastDay = e ? (e.time === '00:00' ? shiftDay(e.date, -1) : e.date) : s.date;
+    if (lastDay <= s.date) {
+      if (s.date >= from && s.date <= to) items.push({ ...base, id, date: s.date, time: s.time, end: e && e.date === s.date ? e.time : null, allDay: false });
+      return;
+    }
+    // 여러 날 시각 일정: 날마다 하나씩, 첫날만 시작 시각 · 나머지는 종일처럼 (서버 google.calendar.js 와 같은 모양)
+    const span = { spanKey: id, spanStart: s.date, spanEnd: lastDay };
+    for (let d = s.date, n = 0; d <= lastDay && n < 62; d = shiftDay(d, 1), n += 1) {
+      if (d >= from && d <= to) items.push({ ...base, ...span, id: `${id}:${d}`, date: d, time: d === s.date ? s.time : '종일', end: null, allDay: false });
+    }
   };
 
   // 반복 일정의 "바뀐 회차"(RECURRENCE-ID)는 원래 일정에 붙인다

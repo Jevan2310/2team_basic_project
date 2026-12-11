@@ -1,8 +1,6 @@
-import { useEffect, useState } from 'react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth.js';
-import { api } from '../../lib/api.js';
-import { socket } from '../../lib/socket.js';
+import { useResetCount } from '../../lib/useResetCount.js';
 import { isAdmin, isOwner, roleLabel } from '../../lib/roles.js';
 import OrgPanel from './OrgPanel.jsx';
 import AccountsPanel from './AccountsPanel.jsx';
@@ -79,23 +77,4 @@ function ComingSoon({ what }) {
       <p className="muted">{what}</p>
     </section>
   );
-}
-
-// 처리 안 한 비밀번호 찾기 요청 수 ('계정' 탭 빨간 숫자) — 아이콘 줄과 같은 'admin:resets'
-function useResetCount(token, admin) {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    if (!admin) return undefined;
-    let cancelled = false;
-    api('/admin/password-resets/count', { token })
-      .then((d) => !cancelled && setCount(d.count))
-      .catch(() => {});
-    const onCount = (d) => setCount(Number(d?.count ?? 0));
-    socket.on('admin:resets', onCount);
-    return () => {
-      cancelled = true;
-      socket.off('admin:resets', onCount);
-    };
-  }, [token, admin]);
-  return count;
 }

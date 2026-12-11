@@ -45,14 +45,20 @@ export default function OrgPanel() {
   }, [token]);
   useEffect(() => {
     load();
-    // 다른 관리자가 바꿔도 바로 반영
-    socket.on('departments:changed', load);
-    socket.on('positions:changed', load);
-    socket.on('user:updated', load);
+    // 다른 관리자가 바꿔도 반영. 부서 · 직책 이름을 바꾸면 사람마다 user:updated 가 와서, 잠깐 모았다가 한 번만 다시 받음
+    let timer = 0;
+    const soon = () => {
+      clearTimeout(timer);
+      timer = setTimeout(load, 300);
+    };
+    socket.on('departments:changed', soon);
+    socket.on('positions:changed', soon);
+    socket.on('user:updated', soon);
     return () => {
-      socket.off('departments:changed', load);
-      socket.off('positions:changed', load);
-      socket.off('user:updated', load);
+      clearTimeout(timer);
+      socket.off('departments:changed', soon);
+      socket.off('positions:changed', soon);
+      socket.off('user:updated', soon);
     };
   }, [load]);
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { requireAuth } from '../../middleware/requireAuth.js';
-import { pool } from '../../lib/db.js';
+import { pool, batch } from '../../lib/db.js';
 import { issueTempPassword, listResetRequests, openResetCount } from '../auth/recovery.service.js';
 import { getIo } from '../../realtime/io.js';
 import { publicProfile } from '../auth/auth.service.js';
@@ -16,6 +16,7 @@ import { listLogs, LOG_KINDS } from './admin.logs.js';
 // 권한 바꾸기(관리자 지정 · 해제) · 데이터 탭: 최종 관리자(owner)만
 // 바꾸는 작업은 모두 관리자 작업 기록(admin_audit)에 남김 → '로그' 탭
 const router = new Hono();
+const ROLE_KO = { user: '일반', admin: '관리자', owner: '최종 관리자' }; // 기록 글용
 router.use(requireAuth);
 router.use(async (c, next) => {
   if (!isAdmin(c.get('user'))) return c.json({ message: '관리자만 할 수 있어요.' }, 403);
@@ -44,6 +45,9 @@ router.post('/users/:userId{[0-9]+}/temp-password', async (c) => {
   // 나 자신에게는 발급 안 됨 (2026-12-09): 발급하는 순간 내 계정이 "새 비밀번호부터" 상태가 돼서
   // 이 화면의 다음 요청부터 전부 403 이 됨 → 내 비밀번호는 내 프로필 → 비밀번호 변경에서
   if (userId === c.get('user').id) return c.json({ message: '내 비밀번호는 내 프로필에서 변경해요.' }, 400);
+  // 관리자 · 최종 관리자의 임시 비밀번호는 최종 관리자만 (관리자가 최종 관리자 계정을 가로채지 못하게)
+  const [[target]] = await pool.query('SELECT role FROM users WHERE id = ?', [userId]);
+  if (isAdmin(target) && !isOwner(c.get('user'))) return c.json({ message: '관리자 계정의 임시 비밀번호는 최종 관리자만 만들 수 있어요.' }, 403);
   const temp = await issueTempPassword(userId, c.get('user').id);
   if (!temp) return c.json({ message: '없는 사용자예요.' }, 404);
   await audit(c.get('user'), 'temp_password', await personLabel(userId));
@@ -164,7 +168,7 @@ router.post('/departments', async (c) => {
 router.put('/departments/order', async (c) => {
   const ids = (await c.req.json().catch(() => ({})))?.ids;
   if (!Array.isArray(ids) || !ids.length || ids.length > 200 || !ids.every((n) => Number.isSafeInteger(n) && n > 0)) return c.json({ message: '부서 순서를 다시 보내 주세요.' }, 400);
-  for (const [i, id] of ids.entries()) await pool.query('UPDATE departments SET sort_order = ? WHERE id = ?', [i + 1, id]);
+  await batch(ids.map((id, i) => ['UPDATE departments SET sort_order = ? WHERE id = ?', [i + 1, id]])); // 한 번에 (중간에 실패하면 모두 그대로)
   departmentsChanged();
   const [order] = await pool.query('SELECT name FROM departments ORDER BY sort_order, name');
   await audit(c.get('user'), 'dept_order', '부서 순서', order.map((d) => d.name).join(' · '));
@@ -251,7 +255,7 @@ router.put('/positions/order', async (c) => {
   if (denied) return denied;
   const ids = (await c.req.json().catch(() => ({})))?.ids;
   if (!Array.isArray(ids) || !ids.length || ids.length > 100 || !ids.every((n) => Number.isSafeInteger(n) && n > 0)) return c.json({ message: '직책 순서를 다시 보내 주세요.' }, 400);
-  for (const [i, id] of ids.entries()) await pool.query('UPDATE positions SET sort_order = ? WHERE id = ?', [i + 1, id]);
+  await batch(ids.map((id, i) => ['UPDATE positions SET sort_order = ? WHERE id = ?', [i + 1, id]]));
   positionsChanged();
   const [order] = await pool.query('SELECT name FROM positions ORDER BY sort_order, name');
   await audit(c.get('user'), 'pos_order', '직책 순서', order.map((p) => p.name).join(' · '));

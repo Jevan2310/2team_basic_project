@@ -328,7 +328,14 @@ export function CalendarPage({ toast }) {
   ].filter(shown);
   // 같은 날 안에서: 종일 먼저, 그다음 시각 순
   const order = (a, b) => (a.time === '종일' ? -1 : 0) - (b.time === '종일' ? -1 : 0) || a.time.localeCompare(b.time);
-  const byDay = (key) => all.filter((e) => e.date === key).sort(order);
+  // 날짜별로 한 번만 묶어 둠 (칸마다 · 주마다 전체를 다시 훑지 않게)
+  const byDate = new Map();
+  for (const e of all) {
+    const list = byDate.get(e.date);
+    if (list) list.push(e);
+    else byDate.set(e.date, [e]);
+  }
+  const byDay = (key) => [...(byDate.get(key) ?? [])].sort(order);
   // 여러 날 일정 막대의 줄(레인): 주(달력 한 줄)마다 먼저 시작 · 긴 일정부터 위 줄에. 같은 일정은 그 주 안에서 같은 줄
   //   lanes[주 번호] = { of: Map(spanKey → { lane: 줄 번호, end: 그 주에서 끝나는 칸 0~6 }), count: 줄 수 }
   const lanes = (() => {
@@ -340,8 +347,8 @@ export function CalendarPage({ toast }) {
         const d = w * 7 + dow - first + 1;
         if (d < 1 || d > days) continue;
         const key = `${ym}-${String(d).padStart(2, '0')}`;
-        for (const e of all) {
-          if (e.date !== key || !isSpan(e) || e.kind === 'holiday') continue;
+        for (const e of byDate.get(key) ?? []) {
+          if (!isSpan(e) || e.kind === 'holiday') continue;
           const seg = segs.get(e.spanKey);
           if (seg) seg.end = dow;
           else segs.set(e.spanKey, { start: dow, end: dow, item: e });

@@ -112,10 +112,12 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
       const number = tabNumberKey(e);
       const tabStep = tabStepKey(e);
       const paneStep = paneStepKey(e);
-      if (!number && !tabStep && !paneStep && !isHelpKey(e)) return;
+      // ? 는 편집기 안(표 · 그림 편집기처럼 글 칸이 아닌 곳에서 글자를 받는 경우)에서는 그대로 글자로
+      const help = isHelpKey(e) && !(e.target instanceof Element && e.target.closest('.tab-panel'));
+      if (!number && !tabStep && !paneStep && !help) return;
       e.preventDefault(); // 맥 Option+숫자가 ¡ 같은 글자로 써지지 않게
       if (dialogOpen) return;
-      if (isHelpKey(e)) return helpRef.current?.();
+      if (help) return helpRef.current?.();
       const { tree, groups, activeGroup } = layoutRef.current;
       if (tabStep) {
         dispatch({ type: 'stepTab', step: tabStep });

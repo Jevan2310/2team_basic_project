@@ -61,6 +61,7 @@ export default function LogsPanel() {
   const [q, setQ] = useState(''); // 잠시 멈춘 뒤 찾기
   const [result, setResult] = useState(null); // { key, logs, more, soon } 또는 { key, error }
   const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState('');
 
   useEffect(() => {
     const id = setTimeout(() => setQ(keyword.trim()), 300);
@@ -83,11 +84,14 @@ export default function LogsPanel() {
   const data = current && !current.error ? current : null;
   const error = current?.error ?? '';
 
+  // 더 보기: 보낸 때의 종류 · 검색어(key)가 그대로일 때만 붙임 (그사이 탭을 바꿨으면 버림). 실패해도 불러온 줄은 그대로
   const more = () => {
+    const forKey = key;
     setLoadingMore(true);
+    setMoreError('');
     fetchPage(data.logs.length)
-      .then((d) => setResult((prev) => ({ ...prev, ...d, logs: [...prev.logs, ...d.logs] })))
-      .catch((e) => setResult((prev) => ({ ...prev, error: e.message })))
+      .then((d) => setResult((prev) => (prev?.key === forKey && !prev.error ? { ...prev, more: d.more, logs: [...prev.logs, ...d.logs] } : prev)))
+      .catch((e) => setMoreError(e.message))
       .finally(() => setLoadingMore(false));
   };
 
@@ -145,6 +149,7 @@ export default function LogsPanel() {
           })}
         </div>
       )}
+      {moreError && <p className="form-error adm-pad">{moreError}</p>}
       {data?.more && (
         <div className="adm-more">
           <button type="button" className="adm-btn" onClick={more} disabled={loadingMore}>

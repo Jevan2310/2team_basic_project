@@ -85,7 +85,20 @@ function toItems(ev, from, to) {
   const start = ev.start?.dateTime;
   if (!start) return [];
   // timeZone 을 넘겨서 받았으므로 "2026-12-03T10:00:00+09:00" 처럼 우리 시간대 글자로 온다
-  return [{ ...base, id: ev.id, date: start.slice(0, 10), time: start.slice(11, 16), end: ev.end?.dateTime?.slice(11, 16) ?? null, allDay: false }];
+  const day = start.slice(0, 10);
+  const endAt = ev.end?.dateTime ?? '';
+  // 끝나는 날 (다음 날 00:00 에 끝나면 그 전날까지)
+  const lastDay = endAt && endAt.slice(11, 16) === '00:00' ? shiftDay(endAt.slice(0, 10), -1) : endAt.slice(0, 10);
+  if (!lastDay || lastDay <= day) {
+    return day >= from && day <= to ? [{ ...base, id: ev.id, date: day, time: start.slice(11, 16), end: endAt.slice(11, 16) || null, allDay: false }] : [];
+  }
+  // 여러 날 시각 일정 (12/15 09:00 ~ 12/17 18:00): 날마다 하나씩, 첫날만 시작 시각 · 나머지는 종일처럼. 달력은 spanKey 로 한 막대
+  const span = { spanKey: ev.id, spanStart: day, spanEnd: lastDay };
+  const items = [];
+  for (let d = day; d <= lastDay && items.length < 62; d = shiftDay(d, 1)) {
+    if (d >= from && d <= to) items.push({ ...base, ...span, id: `${ev.id}:${d}`, date: d, time: d === day ? start.slice(11, 16) : '종일', end: null, allDay: false });
+  }
+  return items;
 }
 
 // from~to (YYYY-MM-DD, 둘 다 포함) 사이의 내 일정

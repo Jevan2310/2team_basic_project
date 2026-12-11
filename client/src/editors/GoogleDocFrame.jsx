@@ -42,6 +42,8 @@ export default function GoogleDocFrame({ file, token }) {
   //  - 구글 문서는 화면이 뜨면 잠시 뒤 커서를 스스로 자기 안으로 가져감 → 단축키(Alt)로 이 탭에 온 직후 2.5초,
   //    또는 구글 화면이 처음 뜬 직후 6초 안에 가져가면 한 번만 원래 있던 곳(없으면 이 칸의 지금 탭)으로 되돌림
   //    (틀 위의 마우스 움직임은 우리 화면에 오지 않아, 사용자가 눌렀는지 구글이 가져갔는지는 시간으로만 가름)
+  //  - 크롬은 틀에 준 focus-without-user-activation 'none' 이 구글이 가져가는 것 자체를 막으므로 되돌리기를 쓰지 않음
+  //    (되돌리기는 시간으로만 가르므로, 화면이 뜬 직후 사용자가 클릭해도 튕겨 나가는 부작용이 있음 — 설정을 모르는 브라우저에서만)
   //  - 그 밖에 커서가 구글 화면 안에 있으면(사용자가 눌러 들어감) 위쪽에 "단축키가 안 돼요" 안내 (inFrame)
   const [frameEl, setFrameEl] = useState(null);
   const [inFrame, setInFrame] = useState(false);
@@ -51,7 +53,10 @@ export default function GoogleDocFrame({ file, token }) {
     let lastKey = '';
     let prev = null; // 구글 화면으로 가기 전에 커서가 있던 곳
     let timer = 0;
-    const guard = (ms) => (guardUntil = Date.now() + ms);
+    const policyBlocks = Boolean(document.featurePolicy?.features?.().includes('focus-without-user-activation'));
+    const guard = (ms) => {
+      if (!policyBlocks) guardUntil = Date.now() + ms;
+    };
     const onKey = (e) => {
       lastKey = e.key;
       if (e.altKey && e.key !== 'Alt') guard(2500); // 탭 · 칸 옮기기 단축키
