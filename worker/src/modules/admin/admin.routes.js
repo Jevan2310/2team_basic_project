@@ -113,4 +113,79 @@ router.put('/users/:userId{[0-9]+}/role', async (c) => {
   return c.json({ user: await announce(userId) });
 });
 
+// ── 부서 관리 (관리자 페이지 '조직' 탭, 2026-12-11) ──
+// 부서 이름은 사람 · 부서방 · 드라이브 권한 · 공지 · 공문 등에 이름으로 연결돼 있고 모두 ON UPDATE CASCADE
+//   → 이름을 바꾸면 DB 가 같이 바꿔 줌. 부서방의 방 이름(rooms.name)만 따로 바꾼다
+// 지우기는 사람이 없는 부서만 (지우면 그 부서 공지 · 결재 규칙 · 드라이브 부서 권한 · 일정 공유도 같이 지워짐 — ON DELETE CASCADE)
+const deptName = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
+const checkDeptName = (name) => (!name ? '부서 이름을 적어 주세요.' : name.length > 30 ? '부서 이름은 30자까지예요.' : name === '부서 없음' ? '다른 이름으로 적어 주세요.' : null);
+const isUniqueError = (err) => /UNIQUE/i.test(String(err?.message ?? err));
+const departmentsChanged = () => getIo().emit('departments:changed'); // 화면의 부서 목록(useDepartments)이 다시 받음
+
+// GET /api/admin/departments → { departments: [{ id, name, sortOrder, people }] }
+router.get('/departments', async (c) => {
+  const [rows] = await pool.query(
+    "SELECT d.id, d.name, d.sort_order AS sortOrder, (SELECT COUNT(*) FROM users u WHERE u.department = d.name AND u.role <> 'bot') AS people FROM departments d ORDER BY d.sort_order, d.name",
+  );
+  return c.json({ departments: rows.map((d) => ({ ...d, people: Number(d.people) })) });
+});
+
+// POST /api/admin/departments { name } → 201 { department } — 맨 뒤에 붙음
+router.post('/departments', async (c) => {
+  const name = deptName((await c.req.json().catch(() => ({})))?.name);
+  const error = checkDeptName(name);
+  if (error) return c.json({ message: error }, 400);
+  try {
+    const [res] = await pool.query('INSERT INTO departments (name, sort_order) VALUES (?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM departments))', [name]);
+    departmentsChanged();
+    return c.json({ department: { id: res.insertId, name, people: 0 } }, 201);
+  } catch (err) {
+    if (isUniqueError(err)) return c.json({ message: '이미 있는 부서예요.' }, 409);
+    throw err;
+  }
+});
+
+// PUT /api/admin/departments/order { ids: [부서 id …] } → { ok } — 보이는 순서 (조직도 · 고르기 목록)
+router.put('/departments/order', async (c) => {
+  const ids = (await c.req.json().catch(() => ({})))?.ids;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 200 || !ids.every((n) => Number.isSafeInteger(n) && n > 0)) return c.json({ message: '부서 순서를 다시 보내 주세요.' }, 400);
+  for (const [i, id] of ids.entries()) await pool.query('UPDATE departments SET sort_order = ? WHERE id = ?', [i + 1, id]);
+  departmentsChanged();
+  return c.json({ ok: true });
+});
+
+// PUT /api/admin/departments/:id { name } → { department } — 이름 바꾸기
+router.put('/departments/:id{[0-9]+}', async (c) => {
+  const id = Number(c.req.param('id'));
+  const name = deptName((await c.req.json().catch(() => ({})))?.name);
+  const error = checkDeptName(name);
+  if (error) return c.json({ message: error }, 400);
+  const [[old]] = await pool.query('SELECT name FROM departments WHERE id = ?', [id]);
+  if (!old) return c.json({ message: '없는 부서예요.' }, 404);
+  if (old.name === name) return c.json({ department: { id, name } });
+  try {
+    await pool.query('UPDATE departments SET name = ? WHERE id = ?', [name, id]); // 사람 · 부서방 · 권한 … 은 CASCADE 로 같이
+  } catch (err) {
+    if (isUniqueError(err)) return c.json({ message: '이미 있는 부서 이름이에요.' }, 409);
+    throw err;
+  }
+  await pool.query("UPDATE rooms SET name = ? WHERE type = 'department' AND department = ?", [name, name]);
+  // 그 부서 사람들: 이름 옆 부서 · 부서방 이름이 바로 바뀌게 (user:updated 를 받으면 방 목록도 다시 받음)
+  const [people] = await pool.query("SELECT id, nickname, department, role, position, avatar_url AS avatarUrl FROM users WHERE department = ? AND role <> 'bot'", [name]);
+  for (const p of people) getIo().emit('user:updated', publicProfile(p));
+  departmentsChanged();
+  return c.json({ department: { id, name } });
+});
+
+// DELETE /api/admin/departments/:id → { ok } — 사람이 없는 부서만
+router.delete('/departments/:id{[0-9]+}', async (c) => {
+  const id = Number(c.req.param('id'));
+  const [[dept]] = await pool.query("SELECT d.name, (SELECT COUNT(*) FROM users u WHERE u.department = d.name AND u.role <> 'bot') AS people FROM departments d WHERE d.id = ?", [id]);
+  if (!dept) return c.json({ message: '없는 부서예요.' }, 404);
+  if (Number(dept.people) > 0) return c.json({ message: `${dept.name}에 ${dept.people}명이 있어요. 먼저 다른 부서로 옮겨 주세요.` }, 409);
+  await pool.query('DELETE FROM departments WHERE id = ?', [id]);
+  departmentsChanged();
+  return c.json({ ok: true });
+});
+
 export default router;

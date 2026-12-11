@@ -56,6 +56,11 @@
 | PUT | `/api/admin/users/:userId/department` | — | `{ department }` (부서 이름, `null`·빈 글자 = 부서 없음) → `{ user }` 공개 정보. 관리자 페이지 '조직' 탭 (12/11 부터, 조직도는 보기 전용). 모두에게 `user:updated` → 그 사람 부서방도 방 목록을 다시 받을 때 새 부서로 | 400 없는 부서·빈 값, 403, 404 없는 사람·봇 |
 | PUT | `/api/admin/users/:userId/position` | — | `{ position: '사원' \| '팀장' \| null }` → `{ user }` 직책 (결재선 자동 채움 · 전결 · 주간보고 확인). 모두에게 `user:updated` | 400 / 404 |
 | PUT | `/api/admin/users/:userId/role` | — | `{ role: 'user' \| 'admin' \| 'owner' }` → `{ user }` **최종 관리자만**. 모두에게 `user:updated` | 403 최종 관리자 아님 / 400 / 404 / 409 마지막 최종 관리자는 못 내림 |
+| GET | `/api/admin/departments` | — | `{ departments: [{ id, name, sortOrder, people }] }` 부서 + 인원 (관리자 페이지 '조직' 탭) | 403 |
+| POST | `/api/admin/departments` | `{ name }` (1~30자) | 201 `{ department }` 맨 뒤에. 모두에게 `departments:changed` | 400 / 409 이미 있음 |
+| PUT | `/api/admin/departments/order` | `{ ids: [부서 id …] }` | `{ ok }` 보이는 순서. `departments:changed` | 400 |
+| PUT | `/api/admin/departments/:id` | `{ name }` | `{ department }` 이름 바꾸기 — 사람 · 부서방 · 드라이브 권한 · 공지 … 는 DB CASCADE, 부서방 이름도 바꿈. 그 부서 사람마다 `user:updated` + `departments:changed` | 400 / 404 / 409 이미 있는 이름 |
+| DELETE | `/api/admin/departments/:id` | — | `{ ok }` **사람이 없는 부서만** (그 부서 공지 · 결재 규칙 · 드라이브 부서 권한 · 일정 공유도 CASCADE 로 지워짐). `departments:changed` | 404 / 409 사람이 있음 |
 
 ## 입력 규칙
 - `username`: 영어 소문자·숫자·`_` 4~20자, 중복 불가
