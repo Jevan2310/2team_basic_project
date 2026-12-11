@@ -400,7 +400,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         onAttach={() => setSharing({ mode: 'pick', files: [] })}
         placeholder={
           isBotRoom
-            ? embedded ? '봇에게 질문하기 (클립으로 파일을 붙여 "드라이브에 저장해줘")' : '봇에게 질문하기'
+            ? embedded ? '봇에게 질문하기 (올리기 버튼으로 파일을 붙여 "드라이브에 저장해줘")' : '봇에게 질문하기'
             : botMode
               ? '봇에게 묻기 — 답은 나만 보여요'
               : embedded ? '메시지 입력 ( /기안명 · @봇 질문 · 나만 보는 질문)' : '메시지 입력 ( / 명령)' // 위젯은 칸이 좁아 짧게

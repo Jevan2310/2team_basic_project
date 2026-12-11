@@ -136,7 +136,7 @@ export default function MessageInput({ onSend, onTyping, disabled, onAttach, pla
         {allowFiles && (
           <>
             <button type="button" className="msg-attach" onClick={() => fileInput.current?.click()} disabled={disabled} title="봇에게 파일 주기 (드라이브에 저장할 때)" aria-label="봇에게 파일 주기">
-              <Icon name="paperclip" />
+              <Icon name="upload" />
             </button>
             <input
               ref={fileInput}

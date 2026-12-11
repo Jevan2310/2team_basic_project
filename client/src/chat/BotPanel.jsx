@@ -20,7 +20,7 @@ export default function BotPanel({ entries, onClear, onClose }) {
           <p className="muted bot-panel-empty">
             이 방에서 봇에게 물어보면 나에게만 답해요. 예) &quot;대화 내용 요약해줘&quot;, &quot;지난주 회의록 찾아줘&quot;, &quot;다음 주 월요일 연차 올려줘&quot;
             <br />
-            파일을 클립 버튼으로 붙이고 &quot;드라이브에 저장해줘&quot; 라고 할 수도 있어요.
+            파일을 올리기 버튼(위 화살표)으로 붙이고 &quot;드라이브에 저장해줘&quot; 라고 할 수도 있어요.
           </p>
         )}
         {entries.map((e) =>

@@ -393,8 +393,13 @@ export function sampleDoc(form, viewer, line = DEFAULT_LINE) {
 // 서버(cleanCard)는 kind·title·fields(8줄)·note 만 저장하므로 문서번호를 fields 에 넣고,
 // 카드(WorkCard)가 그 번호로 결재 화면 이동 + 서버에서 지금 상태를 받아 보여 준다 (볼 수 있는 사람에게만).
 export const DOC_FIELD = '문서번호';
+// 카드는 간단히 (2026-12-11 A안): 요청자 · 상태 + 핵심 한 줄. 결재선 · 나머지 내용은 문서를 열어서
+const KEY_FIELDS = ['기간', '총액', '금액'];
+// 문서 내용 줄들 중 카드에 남길 한 줄: 기간(휴가) · 총액(구매) · 금액(지출), 없으면 첫 줄
+export const cardKeyField = (pairs) => pairs.find(([k]) => KEY_FIELDS.includes(k)) ?? pairs[0] ?? null;
 export function approvalCard(doc, me) {
   const who = (n) => (n === '나' ? me.nickname : n);
+  const key = cardKeyField(docFields(doc.form, doc.values));
   return {
     kind: 'approval',
     title: `[${FORMS[doc.form].label}] ${doc.title}`.slice(0, 60),
@@ -402,10 +407,14 @@ export function approvalCard(doc, me) {
       [DOC_FIELD, doc.id],
       ['요청자', who(doc.drafter)],
       ['상태', statusLabel(doc)],
-      ['결재선', doc.line.slice(1).map(who).join(' → ')],
-      ...docFields(doc.form, doc.values).slice(0, 4),
+      ...(key ? [key] : []),
     ],
-    note: '승인 · 반려 · 전결은 결재 화면에서 해요. 기안자와 결재자만 문서를 열 수 있어요.',
   };
+}
+// 예전에 보낸 결재 카드(결재선 · 내용 4줄 · 안내 문장)도 같은 모양으로 보이게 줄인다
+export function slimApprovalFields(fields) {
+  const head = fields.filter(([k]) => k === '요청자' || k === '상태');
+  const key = cardKeyField(fields.filter(([k]) => ![DOC_FIELD, '요청자', '상태', '결재선'].includes(k)));
+  return key ? [...head, key] : head;
 }
 export const docIdOf = (card) => (Array.isArray(card?.fields) ? card.fields.find((f) => f?.[0] === DOC_FIELD)?.[1] : null) ?? null;
