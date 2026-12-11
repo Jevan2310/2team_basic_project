@@ -149,6 +149,10 @@
 
 /* ── 페이지 공통 ── */
 .tt-page { flex: 1; overflow-y: auto; padding: 24px 28px 40px; }
+/* 업무 화면(공지 · 결재 · 공문 · 회의실 · 캘린더 · 주간보고 …)에 들어올 때: 살짝 아래에서 올라오며 나타남
+   주간보고에 있던 효과(.fade-in)를 모든 메뉴에 — 메뉴를 바꾸면 화면이 새로 그려져 그때마다 한 번 */
+.tt-main > .tt-page { animation: fade-in 0.18s ease both; }
+@media (prefers-reduced-motion: reduce) { .tt-main > .tt-page { animation: none; } }
 .tt-page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
 .tt-page-head h1 { margin: 0 0 4px; font-size: 22px; }
 .tt-page-head p { margin: 0; font-size: 14px; }
