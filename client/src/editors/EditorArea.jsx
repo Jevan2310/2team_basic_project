@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Glyph } from '../components/drive/DriveIcon.jsx';
 import ContextMenu from '../components/common/ContextMenu.jsx';
 import Dialog from '../components/common/Dialog.jsx';
-import { SPLIT_DOWN, SPLIT_RIGHT, isHelpKey, isSaveKey, isSplitKey, paneNumberKey, paneStepKey, tabStepKey } from './shortcuts.js';
+import { SPLIT_DOWN, SPLIT_RIGHT, isHelpKey, isSaveKey, isSplitKey, paneStepKey, tabNumberKey, tabStepKey } from './shortcuts.js';
 import { setUnsavedCount } from './unsaved.js';
 import { MAX_GROUPS, computeRects, leaves, sizesAt } from './useEditorLayout.js';
 
@@ -11,8 +11,8 @@ import { MAX_GROUPS, computeRects, leaves, sizesAt } from './useEditorLayout.js'
 // - 나누기: 탭 바의 ▥(오른쪽)·▤(아래) 버튼, Ctrl+\ (오른쪽), Ctrl+Shift+\ (아래),
 //   탭이나 왼쪽 트리의 파일을 칸의 위·아래·왼쪽·오른쪽 끝으로 끌어다 놓기
 // - 칸 사이 경계선을 끌어 너비·높이 조절
-// - 칸 · 탭 옮기기: Alt+1~6 (그 번호 칸), Alt+` · Alt+Shift+` (다음 · 이전 칸), Alt+[ ] (같은 칸의 이전 · 다음 탭)
-//   Alt 를 누르고 있으면 칸 번호가 보이고, ? 는 단축키 보기 창 (목록은 shortcuts.js SHORTCUT_GROUPS)
+// - 탭 옮기기 (브라우저 탭처럼): Alt+` · Alt+Shift+` (다음 · 이전 탭), Alt+1~8 (그 번호 탭), Alt+9 (마지막 탭)
+//   나눈 칸 사이: Alt+[ ] (이전 · 다음 칸). Alt 를 누르고 있으면 탭마다 번호, ? 는 단축키 보기 창 (목록은 shortcuts.js SHORTCUT_GROUPS)
 // - 칸은 모두 한 부모 안에 절대 위치로 그린다 → 나누거나 합쳐도 칸이 새로 만들어지지 않아 고치던 내용이 그대로
 // - 탭 내용은 닫을 때까지 살려 둔다(숨김) → 다른 탭을 봤다 와도 고치던 내용이 그대로
 // renderTab(tab, { groupId, focused, visible, onDirtyChange }) 로 탭 내용을, tabInfo(tab) → { label, icon, title } 로 탭 이름을 받는다
@@ -30,7 +30,7 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
   const [confirm, setConfirm] = useState(null); // { groupId, key } 저장 안 한 탭 닫기 확인
   const [menu, setMenu] = useState(null); // { anchor, groupId, key }
   const [dropHint, setDropHint] = useState(null); // { groupId, zone: 'center' | 'tabs' | 'right' | 'left' | 'down' | 'up' }
-  const [altHeld, setAltHeld] = useState(false); // Alt(Option) 를 누르고 있는 동안 칸 번호를 보여 줌
+  const [altHeld, setAltHeld] = useState(false); // Alt(Option) 를 누르고 있는 동안 지금 칸의 탭 번호를 보여 줌
   const [flash, setFlash] = useState(null); // 단축키로 옮겨 간 칸 (잠깐 테두리로 알려 줌)
   const areaRef = useRef(null);
   const layoutRef = useRef(layout);
@@ -75,7 +75,7 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
   };
 
   // 칸 안으로 입력 위치를 옮김: 보이는 탭의 글 쓰는 곳 → 없으면 그 칸의 지금 탭 (다시 그린 뒤에)
-  const focusPane = useCallback((groupId) => {
+  const focusPane = useCallback((groupId, { flash: showFlash = true } = {}) => {
     requestAnimationFrame(() => {
       const section = areaRef.current?.querySelector(`[data-group="${groupId}"]`);
       if (!section) return;
@@ -86,7 +86,7 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
         section;
       target.focus({ preventScroll: true });
     });
-    setFlash({ groupId, at: Date.now() });
+    if (showFlash) setFlash({ groupId, at: Date.now() });
   }, []);
   useEffect(() => {
     if (!flash) return undefined;
@@ -96,7 +96,7 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
 
   // Ctrl+\ (⌘\) → 지금 탭을 오른쪽에 하나 더, Shift 까지 누르면 아래에
   // ⌘S 는 저장할 탭이 없어도 막는다 (브라우저의 "페이지 저장" 창이 뜨지 않게. 저장은 FileViewer 가 함)
-  // Alt+1~6 → 그 번호 칸, Alt+` → 다음 칸 (Shift 면 이전), Alt+[ ] → 같은 칸의 이전 · 다음 탭, ? → 단축키 보기
+  // Alt+` → 다음 탭 (Shift 면 이전), Alt+1~8 → 그 번호 탭, Alt+9 → 마지막 탭, Alt+[ ] → 이전 · 다음 칸, ? → 단축키 보기
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Alt') setAltHeld(true);
@@ -108,21 +108,28 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
         dispatch({ type: 'split', side: e.shiftKey ? 'down' : 'right' });
         return;
       }
-      const number = paneNumberKey(e);
-      const step = paneStepKey(e);
+      const number = tabNumberKey(e);
       const tabStep = tabStepKey(e);
-      if (!number && !step && !tabStep && !isHelpKey(e)) return;
+      const paneStep = paneStepKey(e);
+      if (!number && !tabStep && !paneStep && !isHelpKey(e)) return;
       e.preventDefault(); // 맥 Option+숫자가 ¡ 같은 글자로 써지지 않게
       if (dialogOpen) return;
       if (isHelpKey(e)) return helpRef.current?.();
-      const { tree, activeGroup } = layoutRef.current;
-      const order = leaves(tree);
+      const { tree, groups, activeGroup } = layoutRef.current;
       if (tabStep) {
         dispatch({ type: 'stepTab', step: tabStep });
-        return focusPane(activeGroup);
+        return focusPane(activeGroup, { flash: false });
       }
-      const target = number ? order[number - 1] : order[(order.indexOf(activeGroup) + step + order.length) % order.length];
-      if (!target) return onNotice?.(`${number}번 칸이 없어요. 지금은 칸이 ${order.length}개예요.`);
+      if (number) {
+        const tabs = groups.find((g) => g.id === activeGroup)?.tabs ?? [];
+        const tab = number === 9 ? tabs[tabs.length - 1] : tabs[number - 1];
+        if (!tab) return onNotice?.(`${number}번 탭이 없어요. 지금 열린 탭은 ${tabs.length}개예요.`);
+        dispatch({ type: 'activate', groupId: activeGroup, key: tab.key });
+        return focusPane(activeGroup, { flash: false });
+      }
+      const order = leaves(tree);
+      if (order.length < 2) return onNotice?.('나눈 칸이 없어요. 탭은 Alt+` 로 옮겨요.');
+      const target = order[(order.indexOf(activeGroup) + paneStep + order.length) % order.length];
       dispatch({ type: 'focusGroup', groupId: target });
       focusPane(target);
     };
@@ -257,12 +264,6 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
             className={`editor-group-wrap ${focusedGroup ? 'focused' : ''} ${r.x > 0 ? 'has-left' : ''} ${r.y > 0 ? 'has-top' : ''}`}
             style={{ left: pct(r.x), top: pct(r.y), width: pct(r.w), height: pct(r.h) }}
           >
-            {/* Alt 를 누르고 있으면 칸 번호 (Alt+번호로 바로 가기) */}
-            {altHeld && order.length > 1 && (
-              <span className="pane-number" aria-hidden="true">
-                {order.indexOf(g.id) + 1}
-              </span>
-            )}
             <section
               className={`editor-group ${focusedGroup ? 'focused' : ''} ${flash?.groupId === g.id ? 'flash' : ''}`}
               data-group={g.id}
@@ -319,6 +320,12 @@ export default function EditorArea({ layout, dispatch, renderTab, tabInfo, onNot
                         setMenu({ anchor: { x: e.clientX, y: e.clientY }, groupId: g.id, key: t.key });
                       }}
                     >
+                      {/* Alt 를 누르고 있으면 지금 칸의 탭 번호 (Alt+번호로 바로 가기, 9 = 마지막) */}
+                      {altHeld && focusedGroup && (ti < 8 || ti === g.tabs.length - 1) && (
+                        <span className="tab-number" aria-hidden="true">
+                          {ti < 8 ? ti + 1 : 9}
+                        </span>
+                      )}
                       <span className="tab-icon" aria-hidden="true">{info.icon}</span>
                       <span className="tab-label">{info.label}</span>
                       <button

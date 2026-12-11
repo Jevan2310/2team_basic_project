@@ -21,7 +21,7 @@ import { FileIcon, Glyph } from '../components/drive/DriveIcon.jsx';
 import { displayName } from '../lib/fileKind.js';
 import FileViewer from '../editors/FileViewer.jsx';
 import { TRASH_TAB, fileTab, useEditorLayout } from '../editors/useEditorLayout.js';
-import { MOD, PANE_JUMP, PANE_NEXT, SAVE, SPLIT_RIGHT } from '../editors/shortcuts.js';
+import { MOD, SAVE, SPLIT_RIGHT, TAB_JUMP, TAB_NEXT } from '../editors/shortcuts.js';
 import ShortcutsDialog, { Keys } from '../editors/ShortcutsDialog.jsx';
 
 // 공유 드라이브 (VS Code 처럼): 왼쪽 = 폴더·파일 탐색기, 가운데 = 연 파일 (탭, 나란히 나누기)
@@ -429,9 +429,9 @@ export default function DrivePage({ trash = false }) {
         <dd>
           <Keys k={SPLIT_RIGHT} />
         </dd>
-        <dt>칸 바로 가기 · 다음 칸</dt>
+        <dt>다음 탭 · 그 번호 탭</dt>
         <dd>
-          <Keys k={PANE_JUMP} /> <Keys k={PANE_NEXT} />
+          <Keys k={TAB_NEXT} /> <Keys k={TAB_JUMP} />
         </dd>
         <dt>저장</dt>
         <dd>
