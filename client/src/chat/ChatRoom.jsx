@@ -113,6 +113,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
       setShowBotPanel(true);
       return assistant.ask(content, files);
     }
+    if (/^\s*@봇(?=$|[\s,:])/u.test(content)) setShowBotPanel(true); // "@봇 …" 답은 나에게만 봇 패널로 옴 (서버 handleQuestion)
     return sendMessage(content);
   };
 
