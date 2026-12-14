@@ -101,11 +101,12 @@ function toGemmaMessages(system, messages, { plain = false } = {}) {
   return out;
 }
 
-async function runGemma(input) {
+// thinking: false → 생각 과정 없이 바로 답 (Gemma 4 는 기본으로 먼저 '생각'을 길게 써서, 한도가 작으면 답 칸이 빈 채로 끝남 — 2026-12-14)
+async function runGemma(input, { thinking = true } = {}) {
   await assertBudget();
   let out;
   try {
-    out = await getEnv().AI.run(config.bot.gemmaModel, input);
+    out = await getEnv().AI.run(config.bot.gemmaModel, thinking ? input : { ...input, chat_template_kwargs: { enable_thinking: false } });
   } catch (err) {
     // 4006: 오늘 무료 한도(뉴런)를 다 씀 → 그날은 끔
     if (/4006|daily free allocation|neurons/i.test(String(err?.message ?? err))) {
@@ -123,8 +124,8 @@ async function runGemma(input) {
   };
 }
 
-async function gemmaChat({ system, messages, tools, maxTokens }) {
-  if (!tools?.length) return runGemma({ messages: toGemmaMessages(system, messages), max_tokens: maxTokens });
+async function gemmaChat({ system, messages, tools, maxTokens, thinking }) {
+  if (!tools?.length) return runGemma({ messages: toGemmaMessages(system, messages), max_tokens: maxTokens }, { thinking });
   try {
     const res = await runGemma({
       messages: toGemmaMessages(system, messages),
@@ -155,14 +156,15 @@ async function gemmaChat({ system, messages, tools, maxTokens }) {
 }
 
 // ── 공통 ──
-export async function chat({ system, messages, tools = [], maxTokens = 2048 }) {
-  if (provider() === 'gemma') return gemmaChat({ system, messages, tools, maxTokens });
+export async function chat({ system, messages, tools = [], maxTokens = 2048, thinking = true }) {
+  if (provider() === 'gemma') return gemmaChat({ system, messages, tools, maxTokens, thinking });
   if (provider() === 'claude') return claudeChat({ system, messages, tools, maxTokens });
   throw new Error('AI 가 설정되지 않았어요.');
 }
 
 export async function complete({ system, prompt, maxTokens = 2048 }) {
-  return (await chat({ system, messages: [{ role: 'user', content: prompt }], maxTokens })).text;
+  // 글 한 번 쓰기(문서 답 · 요약 · 주간보고 초안 · 공문 읽기)는 생각 없이: 빈 답 막기 + AI 사용량 약 1/8
+  return (await chat({ system, messages: [{ role: 'user', content: prompt }], maxTokens, thinking: false })).text;
 }
 
 export function errorText(err) {
