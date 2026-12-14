@@ -55,7 +55,7 @@ const DRAWN = {
 
 export default function Icon({ name, size = 24, className = '' }) {
   if (FIGMA[name]) {
-    return <img src={FIGMA[name]} width={size} height={size} alt="" aria-hidden="true" className={`icon ${className}`} draggable={false} />;
+    return <img src={FIGMA[name]} width={size} height={size} alt="" aria-hidden="true" className={`icon ${className}`} data-icon={name} draggable={false} />;
   }
   return (
     <svg

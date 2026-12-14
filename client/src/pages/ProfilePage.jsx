@@ -7,6 +7,7 @@ import Avatar from '../components/users/Avatar.jsx';
 import ContactFields from '../components/users/ContactFields.jsx';
 import { contactOf, trimContact } from '../lib/contact.js';
 import { FormError } from '../components/auth/AuthFields.jsx';
+import { THEMES, getTheme, setTheme } from '../lib/theme.js';
 
 // 내 프로필: 사진 바꾸기·지우기, 이름·연락처 수정 (부서는 보기만 — 관리자가 조직도에서). 바꾸면 서버가 user:updated 로 모두에게 알린다 (연락처는 빼고)
 export default function ProfilePage() {
@@ -52,6 +53,12 @@ export default function ProfilePage() {
   };
   const [busy, setBusy] = useState(false);
   const fileRef = useRef(null);
+  // 화면 테마 (다크 모드, 2026-12-14): 누르면 바로 바뀌고 이 브라우저에 저장 — 아래 저장 버튼과는 따로
+  const [theme, setThemeState] = useState(getTheme);
+  const pickTheme = (value) => {
+    setTheme(value);
+    setThemeState(value);
+  };
 
   const unchanged =
     form.nickname.trim() === user.nickname &&
@@ -161,6 +168,19 @@ export default function ProfilePage() {
         <FormError>{error}</FormError>
         <button type="submit" disabled={busy || unchanged || !form.nickname.trim()}>저장</button>
       </form>
+
+      {/* 화면 테마: 폼 밖 (저장 버튼 없이 바로 적용) */}
+      <section className="profile-group profile-theme" aria-labelledby="pg-theme">
+        <h2 id="pg-theme" className="profile-group-title">화면</h2>
+        <div className="theme-seg" role="group" aria-label="화면 테마">
+          {THEMES.map((t) => (
+            <button key={t.value} type="button" aria-pressed={theme === t.value} onClick={() => pickTheme(t.value)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <small className="muted">이 브라우저에만 저장돼요. '시스템 따라가기'는 컴퓨터의 밝게 · 어둡게 설정을 따라가요.</small>
+      </section>
 
       {/* 성공 팝업: 화면에 고정, 프로필 칸 가운데·저장 버튼 위, 2.4초 뒤 아래로 내려가며 사라짐. role="status" → 화면 읽기 프로그램도 읽어 줌 */}
       {toast && (

@@ -69,14 +69,14 @@
 .group-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .tab-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .tab-panel[hidden] { display: none; }
-.editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; background: #f4f5f7; }
+.editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; background: var(--d-fill, #f4f5f7); }
 .drop-zone { position: absolute; inset: 6px; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--primary); border-radius: 10px; background: rgb(79 70 229 / 0.1); color: var(--primary); font-weight: 700; pointer-events: none; animation: fade-in 0.12s ease-out; z-index: 5; }
 .drop-zone.right { left: 50%; }
 .drop-zone.left { right: 50%; }
 .drop-zone.down { top: 50%; }
 .drop-zone.up { bottom: 50%; }
 
-.viewer-banner { margin: 0; padding: 6px 12px; font-size: 13px; background: #fff6e0; border-bottom: 1px solid #f1dfae; }
+.viewer-banner { margin: 0; padding: 6px 12px; font-size: 13px; background: #fff6e0; border-bottom: 1px solid var(--d-amber-line, #f1dfae); }
 .primary-button { margin-top: 8px; padding: 8px 16px; border: none; border-radius: 8px; background: var(--primary); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .trash-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .trash-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 20px 24px 14px; }
@@ -86,30 +86,30 @@
 /* 목록: 표 대신 줄 단위 grid — 이름 | 원래 위치 | 지운 사람 | 지운 날짜 | 동작 */
 .trash-list { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 16px; }
 .trash-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 90px 110px 132px; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: 13.5px; }
-.trash-row:not(.trash-head):hover { background: #f4f6f9; }
+.trash-row:not(.trash-head):hover { background: var(--d-fill, #f4f6f9); }
 .trash-head { position: sticky; top: 0; z-index: 1; min-height: 34px; border-radius: 0; border-bottom: 1px solid var(--border); background: var(--surface); font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .trash-name { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--text); }
-.trash-name .drive-icon, .trash-name .drive-glyph { flex: none; color: #8a919c; }
+.trash-name .drive-icon, .trash-name .drive-glyph { flex: none; color: var(--d-text-3, #8a919c); }
 .trash-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trash-tag { flex: none; font-size: 11px; color: var(--muted); }
 .trash-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .trash-actions { display: flex; justify-content: flex-end; gap: 2px; }
 /* 줄 동작: 글자 버튼 — 평소엔 흐리게, 줄에 마우스를 올리면 또렷하게 */
-.trash-act { height: 30px; padding: 0 10px; border: none; border-radius: 8px; background: none; font: inherit; font-size: 13px; font-weight: 600; color: #9aa1ad; cursor: pointer; white-space: nowrap; transition: background 0.15s, color 0.15s; }
+.trash-act { height: 30px; padding: 0 10px; border: none; border-radius: 8px; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--d-text-3, #9aa1ad); cursor: pointer; white-space: nowrap; transition: background 0.15s, color 0.15s; }
 .trash-row:hover .trash-act { color: var(--primary); }
-.trash-row:hover .trash-act.danger { color: #8a919c; }
-.trash-act:hover { background: color-mix(in srgb, var(--primary) 10%, white); }
-.trash-row:hover .trash-act.danger:hover { background: #fdecea; color: #d93025; }
+.trash-row:hover .trash-act.danger { color: var(--d-text-3, #8a919c); }
+.trash-act:hover { background: color-mix(in srgb, var(--primary) 10%, var(--d-surface, white)); }
+.trash-row:hover .trash-act.danger:hover { background: var(--d-red-soft, #fdecea); color: var(--d-red-text, #d93025); }
 .trash-act:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; color: var(--primary); }
-@media (hover: none) { .trash-act { color: var(--primary); } .trash-act.danger { color: #8a919c; } }
+@media (hover: none) { .trash-act { color: var(--primary); } .trash-act.danger { color: var(--d-text-3, #8a919c); } }
 /* 위쪽 오른쪽 전체 동작 */
 .trash-tools { display: flex; align-items: center; gap: 6px; }
 .trash-tools .trash-count { margin-right: 6px; }
 .trash-tool { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s; }
 .trash-tool .drive-glyph { color: var(--muted); }
-.trash-tool:hover { background: #f3f5f8; }
-.trash-tool.danger:hover { border-color: #f3c2bd; background: #fdecea; color: #d93025; }
-.trash-tool.danger:hover .drive-glyph { color: #d93025; }
+.trash-tool:hover { background: var(--d-fill, #f3f5f8); }
+.trash-tool.danger:hover { border-color: var(--d-red-line, #f3c2bd); background: var(--d-red-soft, #fdecea); color: var(--d-red-text, #d93025); }
+.trash-tool.danger:hover .drive-glyph { color: var(--d-red-text, #d93025); }
 @media (max-width: 720px) { .trash-row { grid-template-columns: minmax(0, 1fr) 96px 120px; } .trash-header { flex-wrap: wrap; align-items: flex-start; } .trash-header { padding: 16px 16px 12px; } .trash-list { padding: 0 4px 12px; } }
 
 /* 휴대폰: 칸은 지금 보는 것 하나만 (나누기 없음) */
@@ -123,8 +123,8 @@
 /* 새 파일 만들기 창 */
 .newfile-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .newfile-kinds button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font: inherit; color: var(--text); cursor: pointer; transition: border-color 0.15s ease, background-color 0.15s ease; }
-.newfile-kinds button:hover { background: #f7f8fa; }
-.newfile-kinds button.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, white); box-shadow: 0 0 0 1px var(--primary) inset; }
+.newfile-kinds button:hover { background: var(--d-fill, #f7f8fa); }
+.newfile-kinds button.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, var(--d-surface, white)); box-shadow: 0 0 0 1px var(--primary) inset; }
 .newfile-kinds strong { font-size: 14px; }
 .newfile-kinds small { font-size: 12px; color: var(--muted); }
 .newfile-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; font-size: 18px; font-weight: 700; color: #fff; }
@@ -141,7 +141,7 @@
 @media (prefers-reduced-motion: reduce) { .newfile-kinds button { transition: none; } }
 
 /* 구글 문서·시트·슬라이드 탭 (GoogleDocFrame) */
-.gdoc-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }
+.gdoc-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--d-surface, #fff); }
 
 
 /* ── 탭 줄 (깔끔하게: 칸 나눔선 없이, 고른 탭은 아래 밑줄) ── */
@@ -162,7 +162,7 @@
 .tab-close.dirty:hover .dot { display: none; }
 .tab-close.dirty:hover .x { display: inline-grid; visibility: visible; }
 .tab-bar-button { flex-shrink: 0; display: inline-grid; place-items: center; width: 32px; margin: 4px 0; border: none; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; opacity: 0.7; }
-.tab-bar-button:hover { opacity: 1; color: var(--text); background: #f1f3f5; }
+.tab-bar-button:hover { opacity: 1; color: var(--text); background: var(--d-fill-2, #f1f3f5); }
 
 /* ── 문서 위 정보 줄 (꾸밈 없이 글자 + 아이콘 버튼) ── */
 .viewer-header { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px 4px 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
@@ -176,8 +176,8 @@
 .viewer-actions button.primary { padding: 6px 14px; border: none; border-radius: 999px; background: var(--primary); color: #fff; font-weight: 600; }
 .viewer-actions button:not(.primary):not(.icon-btn):not(.share-btn) { padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
 .icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; text-decoration: none; }
-.icon-btn:hover, .icon-btn:focus-visible { background: #f1f3f5; color: var(--text); outline: none; }
-.share-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px 0 10px; margin-right: 4px; border: none; border-radius: 999px; background: #e8f0fe; color: #1a56c4; font-weight: 600; }
+.icon-btn:hover, .icon-btn:focus-visible { background: var(--d-fill-2, #f1f3f5); color: var(--text); outline: none; }
+.share-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px 0 10px; margin-right: 4px; border: none; border-radius: 999px; background: #e8f0fe; color: var(--d-blue-text, #1a56c4); font-weight: 600; }
 .share-btn:hover { background: #dbe7fd; }
 .share-btn .drive-glyph { color: currentColor; }
 
@@ -195,18 +195,18 @@
 .gshare-search input { flex: 1; min-width: 0; border: none; outline: none; background: none; font: inherit; font-size: 14px; color: var(--text); padding: 0; }
 .gshare-results { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 5; list-style: none; margin: 0; padding: 6px; max-height: 260px; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 28px rgb(0 0 0 / 0.14); }
 .gshare-results button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: none; border-radius: 8px; background: none; font: inherit; text-align: left; cursor: pointer; color: var(--text); }
-.gshare-results button:hover:not(:disabled) { background: #f3f5f8; }
+.gshare-results button:hover:not(:disabled) { background: var(--d-fill, #f3f5f8); }
 .gshare-results button:disabled { opacity: 0.45; cursor: default; }
 .gshare-empty { padding: 10px; font-size: 13px; color: var(--muted); }
 .gshare-picked { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 44px; }
-.gshare-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 4px; border-radius: 999px; background: #f1f3f5; font-size: 14px; font-weight: 600; }
+.gshare-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 4px; border-radius: 999px; background: var(--d-fill-2, #f1f3f5); font-size: 14px; font-weight: 600; }
 .gshare-chip button { display: inline-grid; place-items: center; width: 24px; height: 24px; border: none; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 .gshare-chip button:hover { background: #e3e6ea; color: var(--text); }
 .gshare-notify { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); white-space: nowrap; margin-left: auto; }
 .gshare-h { margin: 20px 0 6px !important; font-size: 13px !important; font-weight: 600; color: var(--muted); }
 .gshare-people { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow: auto; }
 .gshare-people li, .gshare-link { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
-.gshare-avatar { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: #eef0f3; color: #4b5563; font-size: 14px; font-weight: 600; }
+.gshare-avatar { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--d-fill-2, #eef0f3); color: var(--d-text-2, #4b5563); font-size: 14px; font-weight: 600; }
 .gshare-avatar.sm { width: 24px; height: 24px; font-size: 12px; }
 .gshare-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .gshare-who strong { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -214,14 +214,14 @@
 .gshare-who small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gshare-fixed { font-size: 13px; color: var(--muted); padding-right: 6px; }
 .gshare-select { appearance: none; -webkit-appearance: none; padding: 6px 28px 6px 10px; border: none; border-radius: 8px; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960' fill='%236b7280'%3E%3Cpath d='M480-361q-8 0-15-2.5t-13-8.5L268-556q-11-11-11-28t11-28q11-11 28-11t28 11l156 156 156-156q11-11 28-11t28 11q11 11 11 28t-11 28L508-372q-6 6-13 8.5t-15 2.5Z'/%3E%3C/svg%3E") no-repeat right 4px center / 20px; font: inherit; font-size: 13px; color: var(--text); cursor: pointer; }
-.gshare-select:hover:not(:disabled) { background-color: #f1f3f5; }
+.gshare-select:hover:not(:disabled) { background-color: var(--d-fill-2, #f1f3f5); }
 .gshare-select:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--primary); }
 .gshare-select:disabled { opacity: 0.5; cursor: default; }
 .gshare-select.strong { align-self: flex-start; margin-left: -10px; font-size: 14px; font-weight: 600; }
-.gshare-access-icon { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: #eef0f3; color: #4b5563; }
-.gshare-access-icon.open { background: #e6f4ea; color: #1e7c43; }
-.gshare-msg { margin: 10px 0 0 !important; font-size: 13px; color: #1e7c43; }
-.gshare-msg.error { color: #c62828; }
+.gshare-access-icon { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--d-fill-2, #eef0f3); color: var(--d-text-2, #4b5563); }
+.gshare-access-icon.open { background: #e6f4ea; color: var(--d-green-text, #1e7c43); }
+.gshare-msg { margin: 10px 0 0 !important; font-size: 13px; color: var(--d-green-text, #1e7c43); }
+.gshare-msg.error { color: var(--d-red-text, #c62828); }
 .gshare-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; }
 .gshare-copy { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 600; color: var(--primary); cursor: pointer; }
 .gshare-copy:hover { background: #f3f6fd; }
@@ -230,7 +230,7 @@
 .gshare-primary:disabled { opacity: 0.5; cursor: default; }
 
 /* 구글 문서 처음 열 때 안내 카드 (구글 로그인 화면 대신 TeamTalk 디자인으로) */
-.gdoc-intro { flex: 1; display: grid; place-items: center; padding: 24px; background: #f7f8fa; }
+.gdoc-intro { flex: 1; display: grid; place-items: center; padding: 24px; background: var(--d-fill, #f7f8fa); }
 .gdoc-intro-card { width: min(400px, 100%); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px 28px 24px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); text-align: center; box-shadow: 0 1px 2px rgb(0 0 0 / 0.04); }
 .gdoc-intro-card .drive-icon { color: var(--muted); }
 .gdoc-intro-card h3 { margin: 6px 0 0; font-size: 17px; font-weight: 700; }
@@ -241,7 +241,7 @@
 .gdoc-intro-primary { height: 38px; padding: 0 20px; border: none; border-radius: 999px; background: var(--primary); color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .gdoc-intro-primary:hover { filter: brightness(0.95); }
 .gdoc-intro-secondary { display: inline-flex; align-items: center; gap: 4px; height: 38px; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; }
-.gdoc-intro-secondary:hover { background: #f3f5f8; }
+.gdoc-intro-secondary:hover { background: var(--d-fill, #f3f5f8); }
 .gdoc-intro-secondary .drive-glyph { color: var(--muted); }
 
 /* ── 폴더 권한 창 (PermissionDialog) — 공유 창(gshare)과 같은 모양 + 스위치 ── */
@@ -254,7 +254,7 @@
 }
 .perm-switch input[type='checkbox']::after {
   content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
-  background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); transition: transform 0.15s;
+  background: var(--d-surface, #fff); box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); transition: transform 0.15s;
 }
 .perm-switch input[type='checkbox']:checked { background: var(--primary); }
 .perm-switch input[type='checkbox']:checked::after { transform: translateX(16px); }
@@ -262,30 +262,30 @@
 .perm-switch input[type='checkbox']:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(79 70 229 / 0.25); }
 .perm-footer { justify-content: flex-end; gap: 8px; }
 .perm-cancel { height: 36px; padding: 0 16px; border: none; border-radius: 999px; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; }
-.perm-cancel:hover { background: #f1f3f5; color: var(--text); }
+.perm-cancel:hover { background: var(--d-fill-2, #f1f3f5); color: var(--text); }
 .perm-add-btn { margin-left: auto; }
 .gshare-people .gshare-select, .gshare-link > .gshare-select, .gshare-picked .gshare-select { flex: none; }
 .perm-switch .gshare-who small { white-space: normal; line-height: 1.45; }
 
 /* 연 파일이 없을 때 (회색 바탕 = 비어 있음) */
 .welcome { display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 420px; color: var(--muted); }
-.welcome .drive-icon { color: #c4c9d1; }
-.welcome-title { margin: 0; font-size: 15px; font-weight: 600; color: #8a919c; }
+.welcome .drive-icon { color: var(--d-text-3, #c4c9d1); }
+.welcome-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--d-text-3, #8a919c); }
 .welcome-shortcuts { display: grid; grid-template-columns: auto auto; column-gap: 20px; row-gap: 10px; margin: 6px 0 0; font-size: 13px; text-align: left; }
-.welcome-shortcuts dt { color: #8a919c; }
+.welcome-shortcuts dt { color: var(--d-text-3, #8a919c); }
 .welcome-shortcuts dd { margin: 0; }
 .welcome-keys { display: inline-flex; gap: 4px; }
-.welcome-keys kbd { min-width: 22px; padding: 2px 6px; border: 1px solid #d9dde3; border-bottom-width: 2px; border-radius: 6px; background: #fbfbfc; font: 12px/1.4 ui-sans-serif, system-ui, sans-serif; color: #6b7280; text-align: center; }
+.welcome-keys kbd { min-width: 22px; padding: 2px 6px; border: 1px solid var(--d-line, #d9dde3); border-bottom-width: 2px; border-radius: 6px; background: var(--d-fill, #fbfbfc); font: 12px/1.4 ui-sans-serif, system-ui, sans-serif; color: var(--d-text-2, #6b7280); text-align: center; }
 .welcome-tip { margin: 6px 0 0; font-size: 12px; color: #a3a9b2; }
 /* 빈 칸이면 위 탭 줄도 같은 회색으로 (흰 띠가 남지 않게) */
-.editor-group:has(.editor-empty) .tab-bar { background: #f4f5f7; border-bottom-color: transparent; }
+.editor-group:has(.editor-empty) .tab-bar { background: var(--d-fill, #f4f5f7); border-bottom-color: transparent; }
 
 /* ── 편집 칸 안내 화면 (EmptyState): 빈 편집 칸(.welcome)과 같은 결 — 흐린 동그라미 아이콘 + 굵은 한 줄 + 회색 설명 + 둥근 버튼 ── */
-.empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 32px 24px; text-align: center; background: #f7f8fa; }
-.empty-state-icon { position: relative; display: grid; place-items: center; width: 72px; height: 72px; margin-bottom: 18px; border-radius: 50%; background: #eceef2; color: #9aa1ad; }
-.empty-state-icon .drive-icon { color: #9aa1ad; }
+.empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 32px 24px; text-align: center; background: var(--d-fill, #f7f8fa); }
+.empty-state-icon { position: relative; display: grid; place-items: center; width: 72px; height: 72px; margin-bottom: 18px; border-radius: 50%; background: #eceef2; color: var(--d-text-3, #9aa1ad); }
+.empty-state-icon .drive-icon { color: var(--d-text-3, #9aa1ad); }
 /* 사라진 파일·열 수 없음: 아이콘 오른쪽 아래 작은 주황 점 */
-.empty-state-icon.warn::after { content: '!'; position: absolute; right: 2px; bottom: 2px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #f7f8fa; background: #f59e0b; color: #fff; font-size: 12px; font-weight: 800; line-height: 1; }
+.empty-state-icon.warn::after { content: '!'; position: absolute; right: 2px; bottom: 2px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--d-line, #f7f8fa); background: #f59e0b; color: #fff; font-size: 12px; font-weight: 800; line-height: 1; }
 .empty-state-title { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 700; color: var(--text); }
 .empty-state-desc { max-width: 320px; margin: 8px 0 0; word-break: keep-all; font-size: 13.5px; line-height: 1.6; color: var(--muted); }
 .empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 22px; }
@@ -295,7 +295,7 @@
 .empty-state-btn.primary { border-color: var(--primary); background: var(--primary); color: #fff; }
 .empty-state-btn.primary:hover { filter: brightness(0.95); background: var(--primary); }
 .empty-state-btn.primary .drive-glyph { color: #fff; }
-.empty-state-error { margin: 0; padding: 0 24px 24px; text-align: center; background: #f7f8fa; }
+.empty-state-error { margin: 0; padding: 0 24px 24px; text-align: center; background: var(--d-fill, #f7f8fa); }
 
 /* ── 탭 · 칸 옮기기 단축키 (Alt+` · Alt+1~9 · Alt+[ ]) ── */
 .editor-group:focus { outline: none; }
@@ -322,4 +322,4 @@
 .shortcuts-or { color: var(--muted); font-size: 12px; }
 .shortcuts-tip { margin: 14px 0 0; font-size: 12px; color: var(--muted); }
 /* 구글 화면(틀) 안에 커서가 있을 때: 단축키가 안 먹는다는 안내 */
-.viewer-status.gdoc-keys-off { color: #b45309; font-weight: 600; }
+.viewer-status.gdoc-keys-off { color: var(--d-amber-text, #b45309); font-weight: 600; }

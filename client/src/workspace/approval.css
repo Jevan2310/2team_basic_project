@@ -6,7 +6,7 @@
 .ap-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-bottom: 14px; }
 .ap-head h1 { margin: 0; font-size: 22px; }
 body .tt-page.ap-page button.ap-iconbtn { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muted); opacity: 0.75; }
-body .tt-page.ap-page button.ap-iconbtn:hover { opacity: 1; background: #f1f3f5; color: var(--text); }
+body .tt-page.ap-page button.ap-iconbtn:hover { opacity: 1; background: var(--d-fill-2, #f1f3f5); color: var(--text); }
 .ap-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .ap-search { flex: 1 1 auto; display: flex; align-items: center; gap: 6px; width: auto; min-width: 0; height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); transition: border-color 0.15s, box-shadow 0.15s; }
 .ap-search:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); }
@@ -20,16 +20,16 @@ body .tt-page.ap-page button.ap-iconbtn:hover { opacity: 1; background: #f1f3f5;
 .ap-btn.primary, body .tt-page.ap-page button.ap-btn.primary { border-color: var(--primary); background: var(--primary); color: #fff; }
 .ap-btn.primary:hover:not(:disabled), body .tt-page.ap-page button.ap-btn.primary:hover:not(:disabled) { color: #fff; filter: brightness(0.95); }
 .ap-btn.ghost, body .tt-page.ap-page button.ap-btn.ghost { border-color: transparent; background: none; color: var(--muted); }
-.ap-btn.ghost:hover:not(:disabled), body .tt-page.ap-page button.ap-btn.ghost:hover:not(:disabled) { background: #f1f3f5; color: var(--text); }
-.ap-btn.danger-line, body .tt-page.ap-page button.ap-btn.danger-line { border-color: #fecaca; color: #dc2626; }
-.ap-btn.danger-line:hover:not(:disabled), body .tt-page.ap-page button.ap-btn.danger-line:hover:not(:disabled) { border-color: #dc2626; background: #fef2f2; color: #dc2626; }
-body .tt-page.ap-page button.ap-btn.danger-text:hover:not(:disabled) { background: #fef2f2; color: #dc2626; }
+.ap-btn.ghost:hover:not(:disabled), body .tt-page.ap-page button.ap-btn.ghost:hover:not(:disabled) { background: var(--d-fill-2, #f1f3f5); color: var(--text); }
+.ap-btn.danger-line, body .tt-page.ap-page button.ap-btn.danger-line { border-color: var(--d-red-line, #fecaca); color: var(--d-red-text, #dc2626); }
+.ap-btn.danger-line:hover:not(:disabled), body .tt-page.ap-page button.ap-btn.danger-line:hover:not(:disabled) { border-color: #dc2626; background: var(--d-red-soft, #fef2f2); color: var(--d-red-text, #dc2626); }
+body .tt-page.ap-page button.ap-btn.danger-text:hover:not(:disabled) { background: var(--d-red-soft, #fef2f2); color: var(--d-red-text, #dc2626); }
 .ap-btn.small, body .tt-page.ap-page button.ap-btn.small { height: 32px; padding: 0 12px; font-size: 13px; }
 .ap-btn:disabled, body .tt-page.ap-page button.ap-btn:disabled { opacity: 0.5; cursor: default; }
 
 /* 결재함 탭 · 걸러내기 */
 .ap-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.ap-seg { display: inline-flex; flex-wrap: wrap; padding: 3px; border-radius: 999px; background: #f1f5f9; }
+.ap-seg { display: inline-flex; flex-wrap: wrap; padding: 3px; border-radius: 999px; background: var(--d-fill-2, #f1f5f9); }
 body .tt-page.ap-page .ap-seg button { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 13px; border: none; border-radius: 999px; background: none; font-size: 13px; font-weight: 600; color: var(--muted); }
 body .tt-page.ap-page .ap-seg button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(15 23 42 / 0.12); }
 .ap-seg small { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-size: 11px; font-weight: 700; text-align: center; }
@@ -64,7 +64,7 @@ body .tt-page.ap-page button.ap-fbtn.on { border-color: color-mix(in srgb, var(-
 
 /* 목록 한 줄 (카드): 1줄 [분류 · 양식 ……… ● 상태] / 2줄 [제목] / 3줄 [기안자 · 날짜 · 번호 ……… 차례] */
 body .tt-page.ap-page button.ap-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; padding: 11px 12px; border: none; border-radius: 12px; background: none; text-align: left; color: var(--text); }
-body .tt-page.ap-page button.ap-row:hover { background: #f6f7f9; }
+body .tt-page.ap-page button.ap-row:hover { background: var(--d-fill, #f6f7f9); }
 body .tt-page.ap-page button.ap-row.on { background: var(--primary-soft); }
 .ap-r-kind { order: 1; font-size: 12px; font-weight: 600; color: var(--muted); }
 .ap-r-status { order: 2; margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
@@ -72,7 +72,7 @@ body .tt-page.ap-page button.ap-row.on { background: var(--primary-soft); }
 .ap-r-status.progress::before { background: #f59e0b; }
 .ap-r-status.done { color: var(--muted); }
 .ap-r-status.done::before { background: var(--primary); }
-.ap-r-status.rejected { color: #dc2626; }
+.ap-r-status.rejected { color: var(--d-red-text, #dc2626); }
 .ap-r-status.rejected::before { background: #dc2626; }
 .ap-r-title { order: 3; flex-basis: 100%; min-width: 0; font-size: 14.5px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ap-r-meta { order: 4; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -96,7 +96,7 @@ body .tt-page.ap-page button.ap-row.on { background: var(--primary-soft); }
   .ap-r-no { grid-area: no; font-size: 12.5px; color: var(--muted); }
   .ap-r-turn, .ap-r-turn:empty { grid-area: turn; display: block; margin-left: 0; overflow: hidden; text-overflow: ellipsis; }
   .ap-r-status { grid-area: status; margin-left: 0; }
-  .ap-thead { display: grid; grid-template-columns: var(--ap-cols); gap: 0 12px; margin: 4px 4px 0; padding: 10px 16px; border-radius: 10px; background: #f8fafc; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .ap-thead { display: grid; grid-template-columns: var(--ap-cols); gap: 0 12px; margin: 4px 4px 0; padding: 10px 16px; border-radius: 10px; background: var(--d-fill, #f8fafc); font-size: 12px; font-weight: 700; color: var(--muted); }
   .ap-thead .end { text-align: right; }
 }
 
@@ -112,10 +112,10 @@ body .tt-page.ap-page button.ap-row.on { background: var(--primary-soft); }
 .ap-detail-top { display: flex; align-items: center; gap: 8px; }
 .ap-detail-kind { flex: 1; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 body .tt-page.ap-page button.ap-close { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muted); }
-body .tt-page.ap-page button.ap-close:hover { background: #f1f3f5; color: var(--text); }
+body .tt-page.ap-page button.ap-close:hover { background: var(--d-fill-2, #f1f3f5); color: var(--text); }
 body .tt-page.ap-page button.ap-back { display: none; height: 32px; padding: 0 10px; border: none; border-radius: 8px; background: none; font-size: 13.5px; font-weight: 600; color: var(--muted); }
 .ap-title { margin: 0; font-size: 21px; line-height: 1.4; overflow-wrap: anywhere; }
-.ap-facts { display: grid; grid-template-columns: 90px 1fr; gap: 8px 12px; margin: 0; padding: 14px 16px; border-radius: 12px; background: #f8fafc; font-size: 14px; }
+.ap-facts { display: grid; grid-template-columns: 90px 1fr; gap: 8px 12px; margin: 0; padding: 14px 16px; border-radius: 12px; background: var(--d-fill, #f8fafc); font-size: 14px; }
 .ap-facts dt { color: var(--muted); font-size: 13px; }
 .ap-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .ap-hist h3 { margin: 0 0 8px; font-size: 15px; }
@@ -143,23 +143,23 @@ body .tt-page.ap-page button.ap-back { display: none; height: 32px; padding: 0 1
 .ap-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; }
 .ap-field-l { display: flex; align-items: baseline; gap: 4px; }
 .ap-field-l small { margin-left: auto; font-weight: 400; color: var(--muted); }
-.ap-field-l .ap-req { margin-left: 0; color: #dc2626; font-weight: 700; }
+.ap-field-l .ap-req { margin-left: 0; color: var(--d-red-text, #dc2626); font-weight: 700; }
 .ap-field input, .ap-field select, .ap-field textarea, .ap-line-add select { padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 400; }
 .ap-field textarea { resize: vertical; line-height: 1.6; }
 .ap-field input:focus, .ap-field select:focus, .ap-field textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent); }
 .ap-field .dpick-btn { width: 100%; height: 40px; border-radius: 10px; }
 .ap-sample-link { align-self: end; margin-bottom: 4px; }
-.ap-total { display: flex; align-items: center; height: 40px; padding: 0 12px; border-radius: 10px; background: #f8fafc; font-size: 14px; font-weight: 700; }
+.ap-total { display: flex; align-items: center; height: 40px; padding: 0 12px; border-radius: 10px; background: var(--d-fill, #f8fafc); font-size: 14px; font-weight: 700; }
 .ap-linelist { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .ap-linelist li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 6px 4px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 13.5px; font-weight: 400; }
-.ap-linelist li.me { background: #f8fafc; color: var(--muted); }
+.ap-linelist li.me { background: var(--d-fill, #f8fafc); color: var(--muted); }
 .ap-linelist li.empty { justify-content: center; border-style: dashed; color: var(--muted); }
 .ap-linelist .ap-step { flex: none; min-width: 34px; font-size: 12px; font-weight: 700; color: var(--primary); }
 .ap-line-who { flex: 1; min-width: 0; }
 .ap-line-who small { color: var(--muted); }
 .ap-line-btns { display: inline-flex; gap: 2px; }
 .ap-line-btns button { width: 28px; height: 28px; border: none; border-radius: 8px; background: none; font: inherit; font-size: 14px; color: var(--muted); cursor: pointer; }
-.ap-line-btns button:hover:not(:disabled) { background: #f1f3f5; color: var(--text); }
+.ap-line-btns button:hover:not(:disabled) { background: var(--d-fill-2, #f1f3f5); color: var(--text); }
 .ap-line-btns button:disabled { opacity: 0.3; cursor: default; }
 .ap-line-add { display: flex; gap: 6px; margin-top: 4px; }
 .ap-line-add select { flex: 1; }
@@ -199,7 +199,7 @@ body .tt-page.ap-page.has-sel button.ap-row { box-sizing: border-box; height: 81
 .ap-leave-sub { font-size: 12px; color: var(--muted); }
 .ap-leave-after { margin-top: 6px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); font-size: 12.5px; color: var(--text-2); }
 .ap-leave-after b { color: var(--primary); }
-.ap-leave-after.over b { color: #dc2626; }
+.ap-leave-after.over b { color: var(--d-red-text, #dc2626); }
 .ap-leave-demo { align-self: flex-end; font-size: 11px; color: var(--text-3); }
 
 /* 내 서명 창 (Signature.jsx) — 연한 회색 칸 + 서명 기준선, 둥근 버튼 */
@@ -225,7 +225,7 @@ body .tt-page.ap-page.has-sel button.ap-row { box-sizing: border-box; height: 81
 /* 목록 머리줄 걸러내기 (구분 · 기안자 · 결재 · 상태) — 공문 머리줄과 같은 모양 */
 .ap-thead { align-items: center; white-space: nowrap; }
 body .tt-page.ap-page .ap-thead button.ap-th { display: inline-flex; align-items: center; gap: 4px; width: fit-content; margin: -4px -6px; padding: 4px 6px; border: none; border-radius: 6px; background: none; font: inherit; font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
-body .tt-page.ap-page .ap-thead button.ap-th:hover, body .tt-page.ap-page .ap-thead button.ap-th.open { background: #eef1f5; color: var(--text); }
+body .tt-page.ap-page .ap-thead button.ap-th:hover, body .tt-page.ap-page .ap-thead button.ap-th.open { background: var(--d-fill-2, #eef1f5); color: var(--text); }
 body .tt-page.ap-page .ap-thead button.ap-th.on { color: var(--primary); }
 body .tt-page.ap-page .ap-thead button.ap-th:focus { outline: none; }
 body .tt-page.ap-page .ap-thead button.ap-th:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent); }
