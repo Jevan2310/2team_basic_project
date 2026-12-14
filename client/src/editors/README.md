@@ -7,7 +7,7 @@
 
 | 종류 | 확장자 | 할 수 있는 것 | 라이브러리 (라이선스) |
 |---|---|---|---|
-| 글 | txt md json log xml yml yaml html css | 편집·저장 | 없음 (textarea) |
+| 글 | txt md json log xml yml yaml html css | 편집·저장. **md 는 [보기 · 편집] 두 모드** (내용이 있으면 보기로 열림, ⌘/Ctrl + E 로 바꾸기, 편집 권한 없으면 "원문") | 없음 (textarea, 보기는 공지와 같은 `components/common/Markdown.jsx`) |
 | 사진 | png jpg jpeg webp | 자르기·회전·밝기·필터·글자/도형·크기 → 같은 형식으로 저장 | react-filerobot-image-editor (MIT, 5.0 beta) |
 | 그림 | svg gif bmp | 보기만 (svg 는 PNG 로 바꿔서 보여 줌 → 안의 스크립트가 돌 수 없음) | 없음 (`<img>`) |
 | PDF | pdf | 보기 + 형광펜·글상자·그리기 → 저장하면 PDF 안에 주석으로 | pdfjs-dist (Apache-2.0) |

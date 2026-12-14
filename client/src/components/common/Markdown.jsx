@@ -48,7 +48,7 @@ function Blocks({ blocks }) {
   return blocks.map((b, i) => {
     if (b.type === 'heading') {
       const Tag = b.level <= 2 ? 'h3' : 'h4'; // 공지 제목(h1)보다 작게
-      return <Tag key={i}>{text(b.text)}</Tag>;
+      return <Tag key={i} className={`md-h${b.level}`}>{text(b.text)}</Tag>; // md-h1~6: 드라이브 문서 보기에서 단계별 크기
     }
     if (b.type === 'para') return <p key={i}>{text(b.text)}</p>;
     if (b.type === 'rule') return <hr key={i} />;
