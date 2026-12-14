@@ -60,7 +60,8 @@ export default function RoomInfo({ roomId }) {
   const { members } = useRoomPanelData(roomId);
   return (
     <div className="room-info">
-      <h3>참여자 {members.length}</h3>
+      {/* 패널 제목이 이미 "참여자"라 여기선 인원 수만 (2026-12-14) */}
+      <h3>{members.length}명</h3>
       <div className="person-list ri-people">
         {members.map((m) => (
           <PersonRow key={m.id} user={m} size={28} />
@@ -76,17 +77,20 @@ export function RecentShared({ roomId }) {
   const { shared, loaded } = useRoomPanelData(roomId);
   return (
     <div className="room-info rs-timeline">
-      {loaded && shared.length === 0 && <p className="muted ri-empty">아직 공유된 파일·폴더·카드가 없어요. 드라이브 탭에서 끌어다 놓아 보세요.</p>}
+      {loaded && shared.length === 0 && <p className="muted ri-empty">아직 공유된 파일·폴더·카드가 없어요. 드라이브에서 끌어다 놓아 보세요.</p>}
       <ol className="rs-list">
         {shared.map((m, i) => (
           <li key={m.id} className="rs-item">
             {dateOf(m.createdAt) !== dateOf(shared[i - 1]?.createdAt) && <h3 className="rs-date">{dateOf(m.createdAt)}</h3>}
-            <div className="rs-meta">
-              <time dateTime={m.createdAt}>{timeOf(m.createdAt)}</time>
-              <span>{m.user?.nickname ?? '알 수 없음'}</span>
-            </div>
-            <div className="rs-card">
-              <SharedCard m={m} />
+            {/* 시각·올린 사람·카드 묶음 (2026-12-14): 왼쪽 세로선은 이 묶음에만 그림 → 날짜 제목 위로는 선이 안 지나감 */}
+            <div className="rs-entry">
+              <div className="rs-meta">
+                <time dateTime={m.createdAt}>{timeOf(m.createdAt)}</time>
+                <span>{m.user?.nickname ?? '알 수 없음'}</span>
+              </div>
+              <div className="rs-card">
+                <SharedCard m={m} />
+              </div>
             </div>
           </li>
         ))}
