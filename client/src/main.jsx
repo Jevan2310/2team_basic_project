@@ -5,6 +5,11 @@ import './index.css';
 import App from './App.jsx';
 import { AuthProvider } from './auth/AuthContext.jsx';
 import PerUser from './auth/PerUser.jsx';
+import { applyTheme, watchTheme } from './lib/theme.js';
+
+// 화면 테마(밝게 · 어둡게 · 시스템) 걸기 + 컴퓨터 설정 · 다른 탭 변경 따라가기
+applyTheme();
+watchTheme();
 
 // 새로고침할 때 브라우저가 예전 스크롤 위치를 되살리지 않게 한다.
 // 화면 높이는 창에 딱 맞고 스크롤은 메시지 목록 안에서만 하므로, 되살리면 상단 메뉴가 잠깐 가려진다.
