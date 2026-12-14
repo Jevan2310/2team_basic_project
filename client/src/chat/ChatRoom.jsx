@@ -36,10 +36,14 @@ function typingText(names) {
 
 // onBack: 방 목록으로, onMinimize: 팝업 내리기
 // embedded (초안): 메인(메신저) 화면 가운데에 그릴 때 — ← · — 버튼 대신 headerExtra(정보·드라이브 패널 버튼)와 headerRight(오른쪽)를 둔다
-//   헤더: 왼쪽 "방 이름 ▾"(누르면 참여자, 남는 폭을 다 씀) · 오른쪽에 패널 버튼 + 동그란 버튼.
+//   헤더: 왼쪽 "방 이름 · 참여자 N명"(남는 폭을 다 씀) · 오른쪽에 패널 버튼 + 동그란 버튼.
+//   (2026-12-14 포너: 방 이름을 눌러 참여자 목록을 펼치던 기능은 뺌 — 오른쪽 "참여자" 패널로 충분. 인원 수만 글자로 보여 주고, 1:1 대화에선 인원 수도 안 보임)
 //   (예전 피그마 시안은 패널 버튼을 가운데에 뒀는데, 3등분이라 긴 방 이름이 일찍 잘리고 휴대폰에서 버튼이 겹쳐서 2026-12-08 오른쪽으로 모음)
 // headerLead: 헤더 맨 왼쪽에 둘 것 (휴대폰에서 왼쪽 메뉴를 여는 ☰ — 메인 화면이 넘겨 줌, PC 에서는 CSS 로 숨김)
-export default function ChatRoom({ id, onBack, onMinimize, embedded = false, headerExtra = null, headerRight = null, headerLead = null }) {
+// sidePanel: 헤더 "아래" 오른쪽에 붙일 패널 (메인 화면의 최근 공유 · 참여자 · 드라이브, 2026-12-14).
+//   예전엔 패널이 대화 전체(헤더 포함) 옆 칸이라 패널을 열고 닫을 때마다 헤더가 좁아졌다 넓어지며 버튼이 움직였음
+//   → 헤더는 패널 위까지 가로로 꽉 차게 고정, 패널은 헤더 아래 메시지 칸 옆에만
+export default function ChatRoom({ id, onBack, onMinimize, embedded = false, headerExtra = null, headerRight = null, headerLead = null, sidePanel = null }) {
   const { user, token } = useAuth();
   const {
     room,
@@ -70,7 +74,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
     invite,
   } = useRoomMessages(id, { onGone: onBack });
   const [showMembers, setShowMembers] = useState(false);
-  const [menuAt, setMenuAt] = useState(null); // 위젯 헤더 ⋯ 메뉴 자리
+  const [menuAt, setMenuAt] = useState(null); // 헤더 ⋯ 메뉴 자리 (위젯 · 메인 화면 둘 다, 메인은 2026-12-14 부터)
   const closeMenu = useCallback(() => setMenuAt(null), []);
   const [readersOf, setReadersOf] = useState(null); // 읽음 확인 창을 연 메시지
   const [notice, setNotice] = useState(''); // 수정·삭제·반응 실패 안내
@@ -229,32 +233,15 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
   if (!room) return <div className="no-room chat-loading"><Skeleton variant="chat" count={6} /></div>;
 
   return (
-    <div className="chat-room" {...dropProps}>
-      {dropHint && (
-        <div className="chat-drop-overlay" aria-hidden="true">
-          <span>
-            {dropHint === 'drive'
-              ? '여기에 놓으면 이 방에 공유해요'
-              : dropHint === 'folder'
-                ? '여기에 놓으면 폴더 카드로 공유해요'
-                : '여기에 놓으면 올릴 폴더를 고른 뒤 공유해요'}
-          </span>
-        </div>
-      )}
+    <div className="chat-room">
       <header className={`room-header ${embedded ? 'room-header-main' : ''}`}>
         {!embedded && <button type="button" className="back-link" onClick={onBack} aria-label="채팅방 목록으로">←</button>}
         {embedded && headerLead}
         {embedded ? (
           <div className="room-title">
-            {isBotRoom ? (
-              <h1>{roomTitle(room)}</h1>
-            ) : (
-              <button type="button" className="room-title-btn" onClick={() => setShowMembers((v) => !v)} aria-expanded={showMembers} title="참여자 보기">
-                <h1>{roomTitle(room)}</h1>
-                <span className="room-title-count">참여자 {members.length}명</span>
-                <Icon name="caret-down" className={`tt-caret ${showMembers ? '' : 'closed'}`} />
-              </button>
-            )}
+            <h1>{roomTitle(room)}</h1>
+            {/* 인원 수는 단체·부서 채팅에서만 (1:1 은 둘이라 뻔하고, 봇 방은 나 혼자) — 누를 수 있는 버튼이 아니라 그냥 글자 */}
+            {!isBotRoom && !isDirect && <span className="room-title-count">참여자 {members.length}명</span>}
           </div>
         ) : (
           <>
@@ -293,20 +280,22 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         {headerExtra}
         {embedded && (
           <div className="room-header-right">
-            {canInvite && (
-              <button type="button" className="tt-circle-btn" onClick={() => setInviting(true)} title="단체 채팅 초대" aria-label="단체 채팅 초대">
-                <Icon name="user-plus" className="tt-drawn" />
-              </button>
-            )}
-            {canLeave && (
-              <button type="button" className="tt-circle-btn" onClick={() => setConfirmLeave(true)} title="채팅방 나가기" aria-label="채팅방 나가기">
-                <Icon name="sign-out" className="tt-drawn" />
-              </button>
-            )}
-            {/* 삭제: 단체 채팅을 만든 사람에게만 보임 (누르면 한 번 더 묻는 창) */}
-            {canDelete && (
-              <button type="button" className="tt-circle-btn" onClick={() => setConfirmDelete(true)} title="단체 채팅 삭제" aria-label="단체 채팅 삭제">
-                <Icon name="trash" className="tt-drawn" />
+            {/* 초대 · 나가기 · 삭제는 ⋯ 메뉴 안으로 (2026-12-14 포너: 헤더는 패널 버튼 셋 + ⋯ 로 깔끔하게).
+                메뉴에 넣을 게 하나도 없는 방(봇 방)은 ⋯ 도 안 그림. 초대는 단체 채팅 참여자만, 삭제는 만든 사람만 */}
+            {(canInvite || canLeave || canDelete) && (
+              <button
+                type="button"
+                className={`tt-circle-btn ${menuAt ? 'active' : ''}`}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setMenuAt({ x: r.right, y: r.bottom + 4, aboveY: r.top - 4, alignRight: true });
+                }}
+                aria-label="채팅방 메뉴"
+                aria-haspopup="menu"
+                aria-expanded={Boolean(menuAt)}
+                title="더 보기"
+              >
+                <Icon name="more" className="tt-drawn" />
               </button>
             )}
             {headerRight}
@@ -320,12 +309,15 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
       </header>
       {menuAt && (
         <ContextMenu anchor={menuAt} onClose={closeMenu} label="채팅방 메뉴">
-          <button type="button" role="menuitem" onClick={() => { closeMenu(); setShowMembers((v) => !v); }}>
-            {showMembers ? '참여자 닫기' : `참여자 보기 (${members.length}명)`}
-          </button>
+          {/* 참여자 펼치기는 위젯에서만 (메인 화면은 헤더의 "참여자" 패널 버튼) */}
+          {!embedded && (
+            <button type="button" role="menuitem" onClick={() => { closeMenu(); setShowMembers((v) => !v); }}>
+              {showMembers ? '참여자 닫기' : `참여자 보기 (${members.length}명)`}
+            </button>
+          )}
           {canInvite && (
             <button type="button" role="menuitem" onClick={() => { closeMenu(); setInviting(true); }}>
-              단체 채팅 초대
+              <Icon name="user-plus" size={18} /> 단체 채팅 초대
             </button>
           )}
           {canLeave && (
@@ -341,16 +333,34 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         </ContextMenu>
       )}
 
-      {/* 참여자 목록: 항상 그려 두고 높이만 0 ↔ 내용 높이로 바꿔서 열고 닫을 때 부드럽게 미끄러지게 */}
-      <div className={`members-drawer ${showMembers ? 'open' : ''}`} inert={!showMembers}>
-        <div className="members-drawer-inner">
-          <section className="members person-list" aria-label="참여자">
-            {members.map((m) => (
-              <PersonRow key={m.id} user={m} size={32} />
-            ))}
-          </section>
+      {/* 헤더 아래 = [메시지 칸 | 오른쪽 패널]. 끌어다 놓기(공유)는 메시지 칸에서만 받음 —
+          패널(드라이브)에서 끌기 시작한 파일을 다시 패널 위에 놓았을 때 공유되지 않게 (2026-12-14) */}
+      <div className="chat-body">
+      <div className="chat-col" {...dropProps}>
+      {dropHint && (
+        <div className="chat-drop-overlay" aria-hidden="true">
+          <span>
+            {dropHint === 'drive'
+              ? '여기에 놓으면 이 방에 공유해요'
+              : dropHint === 'folder'
+                ? '여기에 놓으면 폴더 카드로 공유해요'
+                : '여기에 놓으면 올릴 폴더를 고른 뒤 공유해요'}
+          </span>
         </div>
-      </div>
+      )}
+      {/* 참여자 목록: 항상 그려 두고 높이만 0 ↔ 내용 높이로 바꿔서 열고 닫을 때 부드럽게 미끄러지게
+          위젯(작은 채팅 창)에서만 씀 — 메인 화면은 오른쪽 "참여자" 패널이 있어서 펼치는 목록이 없음 (2026-12-14) */}
+      {!embedded && (
+        <div className={`members-drawer ${showMembers ? 'open' : ''}`} inert={!showMembers}>
+          <div className="members-drawer-inner">
+            <section className="members person-list" aria-label="참여자">
+              {members.map((m) => (
+                <PersonRow key={m.id} user={m} size={32} />
+              ))}
+            </section>
+          </div>
+        </div>
+      )}
 
       {!connected && <p className="conn-warning">연결이 끊겼어요. 다시 연결하는 중…</p>}
 
@@ -419,6 +429,9 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         }
         allowFiles={botActive}
       />
+      </div>
+      {sidePanel}
+      </div>
       {/* /공지 · /회의실 · /주간보고 는 실제로 저장하고 이 방에 카드, /휴가 는 결재 상신 + 카드 */}
       {composer === 'notice' && room && <NoticeEditor rooms={[{ id, name: roomTitle(room) }]} defaultRoomId={id} onClose={() => setComposer(null)} />}
       {composer === 'meeting' && <BookingDialog chatRoomId={id} onClose={() => setComposer(null)} />}

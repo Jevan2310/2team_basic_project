@@ -31,6 +31,12 @@ const isNarrow = () => window.matchMedia('(max-width: 860px)').matches;
 const PAGES = { notice: NoticePage, approval: ApprovalPage, meeting: MeetingPage, calendar: CalendarPage, report: ReportPage, request: DocumentPage, org: OrgPage };
 
 const PANEL_LABELS = { shared: '최근 공유', info: '참여자', drive: '드라이브' };
+// 대화 헤더 오른쪽 패널 버튼 순서 · 아이콘 (2026-12-14). 내부 이름 info = 참여자 (2026-12-09 "정보" → "참여자")
+const PANEL_BUTTONS = [
+  { key: 'shared', icon: 'clock' },
+  { key: 'info', icon: 'users' },
+  { key: 'drive', icon: 'folder' },
+];
 
 export default function MainPage() {
   const { roomId: roomParam, menu } = useParams();
@@ -39,11 +45,12 @@ export default function MainPage() {
   const { pathname } = useLocation();
   const roomsApi = useRooms();
   const { setInlineRoomId } = useChatWidget();
-  // 대화 오른쪽 패널: 'shared'(최근 공유) | 'info' | 'drive' | null(닫힘).
+  // 대화 오른쪽 패널: 'shared'(최근 공유) | 'info'(참여자) | 'drive' | null(닫힘).
+  // 2026-12-14: 패널 안의 탭 줄을 없애고 대화 헤더 오른쪽 버튼 셋(최근 공유 · 참여자 · 드라이브)으로만 고름 — 같은 버튼을 다시 누르면 닫힘.
   // 처음엔 최근 공유 탭(공유된 파일·폴더·카드 타임라인) — 2026-12-08 드라이브 → 정보 → 최근 공유로 (공유된 자료가 정보 탭에서 이 탭으로 옮겨 옴).
   // 방을 옮겨도 마지막에 고른 탭이 유지되고, 메인 화면에 새로 들어오면 다시 정보 탭부터.
   // 단, 좁은 화면(휴대폰)에서는 패널이 아래에서 올라와 대화를 60% 가리는 시트라서 처음엔 닫아 두고
-  // 다른 방으로 옮길 때도 닫는다 (필요하면 헤더의 ⓘ·📁 버튼이나 물풍선으로 연다) — 2026-12-08
+  // 다른 방으로 옮길 때도 닫는다 (필요하면 헤더의 패널 버튼으로 연다) — 2026-12-08
   const [panel, setPanel] = useState(() => (isNarrow() ? null : 'shared'));
   // 마지막으로 본 방 번호. effect 대신 그리는 중에 바로 맞춰서, 방을 옮길 때 시트가 한 번 번쩍 보이지 않게
   const [panelRoom, setPanelRoom] = useState(roomId);
@@ -51,6 +58,7 @@ export default function MainPage() {
     setPanelRoom(roomId);
     if (isNarrow()) setPanel(null);
   }
+  const [panelEnter, setPanelEnter] = useState(false); // 패널을 버튼으로 막 열었을 때만 true (등장 효과용)
   const [navOpen, setNavOpen] = useState(false); // 휴대폰: 왼쪽 메뉴 열림
   const [toastText, setToastText] = useState('');
   const timer = useRef(null);
@@ -77,7 +85,6 @@ export default function MainPage() {
     timer.current = setTimeout(() => setToastText(''), 2600);
   }, []);
   useApprovalAlerts(toast); // 결재 차례 · 내 기안 결과 알림 (어느 화면에 있든)
-  const onProto = useCallback((name) => toast(`"${name}" — 화면만 있는 다음 단계 기능이에요`), [toast]);
 
   // 업무 카드를 "알릴 채널" 목록. 봇 방과 1:1 방은 뺀다 (공지 등이 개인 대화로 잘못 가지 않게)
   const joinedChannels = roomsApi.rooms.filter((r) => r.joined && r.type !== 'bot' && r.type !== 'direct');
@@ -88,27 +95,42 @@ export default function MainPage() {
 
   let center;
   if (roomId) {
-    // 정보 / 드라이브 패널 켜고 끄기 (예전엔 헤더 가운데, 2026-12-08 부터 오른쪽 버튼들 앞)
+    // 오른쪽 패널 켜고 끄기 버튼 셋 (2026-12-14 포너: 패널 안 탭 줄 대신 여기서 고름).
+    // 누르면 그 내용으로 패널이 열리고, 이미 그 내용이 열려 있으면 닫힘. 열린 버튼은 색이 칠해짐 (aria-pressed).
+    // 봇 방은 패널이 없어서 버튼도 없음. 초대 · 나가기 · 삭제는 바로 뒤 ⋯ 메뉴 안 (ChatRoom)
+    // (시연용 "알림 센터" 🔔 버튼은 뺌 — 알림은 홈 화면, 채팅 알림은 왼쪽 채팅 목록에서 봄)
+    const toggle = (key) => {
+      if (!panel) setPanelEnter(true); // 닫혀 있다 열 때만 미끄러져 들어오는 효과
+      setPanel(panel === key ? null : key);
+    };
+    // 오른쪽 패널 — 대화 헤더 "아래"에 붙도록 ChatRoom 에 넘김 (2026-12-14: 열고 닫을 때 헤더 버튼이 안 움직이게).
+    // ChatRoom 은 방마다 새로 그려져서(key=roomId) 패널도 새로 생기는데, 방을 옮길 때마다 미끄러지는 효과가 반복되지 않게
+    // 버튼으로 열었을 때만 enter 클래스를 붙이고 효과가 끝나면 뗀다
+    const side = !isBot && panel && (
+      <aside className={`tt-panel ${panelEnter ? 'enter' : ''}`} aria-label={PANEL_LABELS[panel]} onAnimationEnd={() => setPanelEnter(false)}>
+        {/* 탭 줄 대신 지금 보고 있는 패널 이름만 (2026-12-14) — 고르기는 대화 헤더의 버튼 셋으로 */}
+        <header>
+          <h2 className="tt-panel-title">{PANEL_LABELS[panel]}</h2>
+          <button type="button" className="tt-icon-btn" onClick={() => setPanel(null)} aria-label="패널 닫기"><Icon name="close" size={20} /></button>
+        </header>
+        {panel === 'drive' ? (
+          <DrivePanel roomId={roomId} roomName={room ? roomTitle(room) : ''} />
+        ) : panel === 'shared' ? (
+          <RecentShared roomId={roomId} />
+        ) : (
+          <RoomInfo roomId={roomId} />
+        )}
+      </aside>
+    );
     const extra = (
       <div className="tt-room-tools">
-        {!isBot && (
-          <>
-            <button type="button" className={panel === 'info' ? 'active' : ''} onClick={() => setPanel(panel === 'info' ? null : 'info')} aria-pressed={panel === 'info'} title="참여자" aria-label="참여자">
-              <Icon name="info" />
+        {!isBot &&
+          PANEL_BUTTONS.map(({ key, icon }) => (
+            <button key={key} type="button" className={panel === key ? 'active' : ''} onClick={() => toggle(key)} aria-pressed={panel === key} title={PANEL_LABELS[key]} aria-label={PANEL_LABELS[key]}>
+              <Icon name={icon} className="tt-drawn" />
             </button>
-            <button type="button" className={panel === 'drive' ? 'active' : ''} onClick={() => setPanel(panel === 'drive' ? null : 'drive')} aria-pressed={panel === 'drive'} title="드라이브" aria-label="드라이브">
-              <Icon name="folder" className="tt-drawn" />
-            </button>
-          </>
-        )}
+          ))}
       </div>
-    );
-    // 오른쪽: 알림 센터(시연). 내 프로필 사진은 왼쪽 아이콘 줄 아래·사이드바 아래에 이미 있어서 여기서는 뺐다.
-    // 휴대폰에서는 헤더 한 줄에 버튼이 다 안 들어가서 시연 버튼인 알림은 숨긴다 (tt-head-bell)
-    const right = (
-      <button type="button" className="tt-circle-btn tt-head-bell" onClick={() => onProto('알림 센터')} title="알림 센터" aria-label="알림 센터">
-        <Icon name="bell" />
-      </button>
     );
     center = (
       <div className="tt-chat">
@@ -118,7 +140,7 @@ export default function MainPage() {
           id={roomId}
           embedded
           headerExtra={extra}
-          headerRight={right}
+          sidePanel={side || null}
           headerLead={
             <button type="button" className="tt-head-menu" onClick={() => setNavOpen(true)} aria-label="메뉴 열기">
               <Icon name="list" size={22} />
@@ -129,7 +151,7 @@ export default function MainPage() {
         />
         {/* 물풍선: 패널이 닫혀 있을 때 대화 오른쪽 아래에 떠 있다 → 누르면 드라이브 패널이 옆에 붙어 열림 (메시지를 가리지 않음) */}
         {!isBot && !panel && (
-          <button type="button" className="tt-bubble" onClick={() => setPanel('drive')} title="드라이브 열기 — 파일·폴더를 끌어다 공유">
+          <button type="button" className="tt-bubble" onClick={() => { setPanelEnter(true); setPanel('drive'); }} title="드라이브 열기 — 파일·폴더를 끌어다 공유">
             <Icon name="folder" size={26} className="tt-drawn" />
           </button>
         )}
@@ -146,34 +168,13 @@ export default function MainPage() {
   }
 
   return (
-    <div className={`tt-app ${roomId ? 'in-room' : ''} ${roomId && panel && !isBot ? 'with-panel' : ''} ${!roomId && !menu ? 'side-hidden' : ''}`}>
+    <div className={`tt-app ${roomId ? 'in-room' : ''} ${!roomId && !menu ? 'side-hidden' : ''}`}>
       <button type="button" className="tt-nav-toggle" onClick={() => setNavOpen(true)} aria-label="메뉴 열기">
         <Icon name="list" size={20} /> {room ? roomTitle(room) : (menuLabel ?? '오늘')}
       </button>
       {navOpen && <div className="tt-scrim" onClick={() => setNavOpen(false)} />}
       <Sidebar roomsApi={roomsApi} open={navOpen} onClose={() => setNavOpen(false)} />
       <main className="tt-main">{center}</main>
-      {roomId && panel && !isBot && (
-        <aside className="tt-panel" aria-label={PANEL_LABELS[panel]}>
-          <header>
-            <div className="tt-tabs small">
-              {/* 첫 탭 = 최근 공유 (B안 · 2026-12-08 ch1) */}
-              <button type="button" className={panel === 'shared' ? 'active' : ''} onClick={() => setPanel('shared')}>최근 공유</button>
-              {/* 탭 이름 "정보" → "참여자" (2026-12-09 포너: 안에 참여자 목록만 있어서) — 내부 이름은 그대로 info */}
-              <button type="button" className={panel === 'info' ? 'active' : ''} onClick={() => setPanel('info')}>참여자</button>
-              <button type="button" className={panel === 'drive' ? 'active' : ''} onClick={() => setPanel('drive')}>드라이브</button>
-            </div>
-            <button type="button" className="tt-icon-btn" onClick={() => setPanel(null)} aria-label="패널 닫기"><Icon name="close" size={20} /></button>
-          </header>
-          {panel === 'drive' ? (
-            <DrivePanel roomId={roomId} roomName={room ? roomTitle(room) : ''} />
-          ) : panel === 'shared' ? (
-            <RecentShared roomId={roomId} />
-          ) : (
-            <RoomInfo roomId={roomId} />
-          )}
-        </aside>
-      )}
       {toastText && (
         <div className="tt-toast" role="status">
           {toastText}
