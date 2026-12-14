@@ -31,6 +31,18 @@ export async function apiAs(user, method, path, body) {
   return data;
 }
 
+// REST 에 글 그대로 보내기 (드라이브 올리기 · 파일 내용 저장처럼 본문이 JSON 이 아닌 곳). 권한 · 기록은 apiAs 와 같음
+export async function apiRawAs(user, method, path, text, headers = {}) {
+  const { default: worker } = await import('../../index.js');
+  const store = getStore();
+  const ctx = { waitUntil: (p) => store?.ctx?.waitUntil?.(p), passThroughOnException() {} };
+  const auth = { Authorization: `Bearer ${await signToken(user, await currentSessionId(user.id))}` };
+  const res = await worker.fetch(new Request(`https://teamtalk.internal/api${path}`, { method, headers: { ...auth, ...headers }, body: text }), getEnv(), ctx);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ToolError(data.message ?? `처리하지 못했어요. (${res.status})`, res.status);
+  return data;
+}
+
 // 소켓 이벤트: 메시지 보내기·카드 공유·수정·삭제·반응은 REST 가 아니라 소켓 처리 코드(chat.handlers.js)에 있어서 그걸 그대로 부른다
 export async function socketAs(user, event, data) {
   const { registerChatHandlers } = await import('../../realtime/chat.handlers.js');

@@ -309,7 +309,7 @@ export async function handleAgent(ctx, text) {
     }
     const payload = await runAgent(ctx, question);
     await deliver({ ...ctx, payload });
-    remember(ctx, question, payload.content);
+    remember(ctx, question, payload.confirm ? `(확인 카드를 보냄: ${payload.confirm.title ?? ''})` : payload.content); // 카드 글을 AI 가 흉내 내지 않게
   } catch (err) {
     if (!(err instanceof BudgetError)) console.error('[bot]', err);
     await notice(errorText(err)).catch(() => {});
@@ -360,28 +360,10 @@ export async function shareReply(user, token) {
 }
 
 // 봇 방의 글 / 다른 방의 "@봇 …" (메시지를 저장·전송한 뒤에 부른다. 보낸 사람 화면은 기다리지 않음)
+// 봇 방: 답을 메시지로 저장 (주인만 보는 방)
+// 다른 방(단체 · 부서 · 1:1)의 "@봇": 🤖 와 같은 업무 도우미, 답 · 확인 카드는 **부른 사람에게만** (bot:reply) — 2026-12-14
+//   방에 공개하면 그 사람의 결재 · 일정 같은 개인 정보가 다른 사람에게 보여서. 공유는 답의 [방에 공유]로
 export async function handleQuestion({ room, asker, message }) {
-  // 봇 방: 업무 도우미 (주인만 보는 방이라 답은 메시지로 저장)
   if (room.type === 'bot') return handleAgent({ room, user: asker, persist: true, replyTo: message.id }, message.content);
-
-  // 다른 방의 "@봇": 방 사람 모두가 보므로 문서 질문만, 전체 공개 문서로 (지금까지와 같음)
-  const reply = (content, extra = {}) => postBotMessage(room, content, { sources: [], mode: 'notice', replyTo: message.id, ...extra });
-  const question = cleanQuestion(message.content);
-  if (!question) return reply('무엇이 궁금한지 "@봇" 뒤에 적어 주세요. 예) @봇 연차 신청 어떻게 해?');
-  const blocked = gate(asker.id);
-  if (blocked) return reply(blocked);
-
-  limiter.hit(asker.id);
-  busy.add(asker.id);
-  getIo().to(`room:${room.id}`).emit('bot:typing', { roomId: room.id, typing: true });
-  try {
-    const result = await answer(question, { room, asker });
-    await reply(result.content, { sources: result.sources, mode: result.mode });
-  } catch (err) {
-    console.error('[bot]', err);
-    await reply(errorText(err)).catch(() => {});
-  } finally {
-    busy.delete(asker.id);
-    getIo().to(`room:${room.id}`).emit('bot:typing', { roomId: room.id, typing: false });
-  }
+  return handleAgent({ room, user: asker, persist: false, replyTo: message.id }, message.content);
 }

@@ -25,7 +25,7 @@ registerTool({
             }
           : null,
         allTeams: o.teams.map((t) => ({ rank: t.rank, department: t.department, submitted: `${t.submitted}/${t.total}명` })),
-        howToWrite: '업무 → 주간 보고 화면에서 쓰고 제출 (봇 초안 버튼으로 이번 주 활동을 모아 초안을 받을 수 있음)',
+        howToWrite: '써 달라고 하면 read_guide("주간보고") → 초안(api_call POST /api/reports/draft) → 사람에게 보여 준 뒤 제출은 원할 때만',
       },
     };
   },

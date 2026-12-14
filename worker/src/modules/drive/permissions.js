@@ -1,6 +1,7 @@
 import { pool } from '../../lib/db.js';
 import { DriveError } from './errors.js';
 import { isAdmin } from '../../lib/roles.js';
+import { guideRootRank } from './guides.js';
 
 // ── 폴더 권한 (10단계) ──
 // 등급: view 보기(목록·내려받기) < edit 편집(올리기·이름·옮기기·휴지통) < manage 관리(권한 바꾸기·영구 삭제)
@@ -40,6 +41,8 @@ function applies(grant, user) {
 // 이 사람이 이 폴더에 가진 등급 (0 = 권한 없음, 1 보기, 2 편집, 3 관리)
 // folders: loadFolders() 결과 Map (inherit 칸 필요), perms: loadPermissions() 결과
 export function rankIn(user, folderId, folders, perms) {
+  const guide = guideRootRank(user, folders, folderId); // "봇 지침" 폴더: owner 만 (관리자도 못 봄) — guides.js
+  if (guide !== null) return guide;
   if (isAdmin(user)) return RANK.manage;
   let best = 0;
   for (let cur = folders.get(folderId), steps = 0; cur && steps < 1000; cur = folders.get(cur.parentId), steps++) {

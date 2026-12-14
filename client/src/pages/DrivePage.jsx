@@ -385,7 +385,8 @@ export default function DrivePage({ trash = false }) {
         </EmptyState>
       );
     }
-    const canEdit = found ? rankOf(data.myLevel) >= 2 : dirtyTab; // 모를 때: 고치던 중이면 편집 상태 유지
+    // 파일에 따로 온 등급(2차 팀 지침서 — 팀원은 보기만)이 있으면 그것, 없으면 폴더 등급. 모를 때: 고치던 중이면 편집 상태 유지
+    const canEdit = found ? rankOf(found.myLevel ?? data.myLevel) >= 2 : dirtyTab;
     // onOpenFile: 편집기에서 새 파일을 만들었을 때 (예: 워드 → 구글 문서 사본) 목록을 새로 받고 그 파일을 탭으로
     const onOpenFile = (made) => {
       reload();

@@ -8,5 +8,6 @@ import './notices.js';
 import './meetings.js';
 import './reports.js';
 import './officialDocs.js';
+import './guides.js';
 
 export { getTool, allTools, specsOf, checkArgs } from './registry.js';
