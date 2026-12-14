@@ -217,6 +217,16 @@ a { color: var(--primary); text-decoration: none; }
 .msg-input-row { display: flex; gap: 8px; align-items: flex-end; }
 .msg-input textarea { flex: 1; min-width: 0; resize: none; max-height: 120px; field-sizing: content; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font: inherit; line-height: 1.4; }
 .msg-input textarea:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+/* "@봇" 파란 글씨 (2026-12-14) — 입력칸: textarea 뒤에 같은 글을 그린 거울 층을 깔고 textarea 글자는 투명(커서만 보임).
+   거울의 글꼴 · 여백은 MessageInput 이 textarea 의 계산된 값을 그대로 복사해서 맞춤. 말풍선은 span 하나만 색칠 */
+.bot-mention { color: var(--d-blue-text, #2563eb); font-weight: 600; }
+.msg-field { position: relative; flex: 1; min-width: 0; display: flex; }
+.msg-field > textarea { flex: 1; min-width: 0; }
+.msg-field-mirror { position: absolute; inset: 0; overflow: hidden; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; border-style: solid; border-color: transparent; color: var(--text); }
+.msg-field.has-mention > textarea { color: transparent; caret-color: var(--text); background: transparent; }
+.msg-field.has-mention > textarea::selection { color: transparent; }
+/* 입력칸에선 굵게 안 함 — 굵은 글자는 폭이 달라져서 뒤 글자 · 커서 위치가 textarea 와 어긋남 (말풍선만 굵게) */
+.msg-field-mirror .bot-mention { font-weight: inherit; }
 /* 2026-12-14: 예시 문구(placeholder)는 한 줄로만 — 화면을 줄이면 넘치는 부분은 … 로 잘림.
    (field-sizing: content 라 예시 문구가 길면 줄바꿈되면서 입력칸·채팅방이 위아래로 늘어났음)
    글자를 치기 시작하면 :placeholder-shown 이 풀려서 평소처럼 줄바꿈되고 늘어남 */
@@ -522,7 +532,8 @@ button.widget-room-title:hover { background: var(--d-fill, #f5f3ef); }
 .perm-help { font-size: 12px; margin: 6px 0 0; }
 
 /* ── 11단계: 채팅 파일 카드 · 파일 공유 창 ── */
-.file-card { display: inline-flex; align-items: center; gap: 10px; min-width: 200px; max-width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); text-align: left; vertical-align: middle; }
+/* 최소 폭 (2026-12-14): 200px 고정 → 칸이 그보다 좁으면 칸 폭까지만 (좁은 대화 칸에서 가로 스크롤 생기던 것) */
+.file-card { display: inline-flex; align-items: center; gap: 10px; min-width: min(200px, 100%); max-width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); text-align: left; vertical-align: middle; }
 .msg-mine .file-card { color: var(--text); }
 .file-card.locked { color: var(--muted); background: var(--d-fill, #f6f7f9); }
 .file-card-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: var(--primary-soft); color: var(--primary); line-height: 1; flex-shrink: 0; }
