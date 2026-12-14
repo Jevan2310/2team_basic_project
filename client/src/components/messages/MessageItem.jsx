@@ -5,6 +5,7 @@ import FileCard from './FileCard.jsx';
 import FolderCard from './FolderCard.jsx';
 import WorkCard from './WorkCard.jsx';
 import BotReplyBody from './BotReplyBody.jsx';
+import { BOT_MENTION } from '../../lib/botMention.js';
 
 // 메시지 종류(type)마다 그리는 컴포넌트를 고른다.
 // 새 종류(예: 챗봇 bot, 휴가 vacation)를 추가하려면 컴포넌트를 만들고 아래 표에 한 줄 추가한다.
@@ -12,6 +13,19 @@ import BotReplyBody from './BotReplyBody.jsx';
 const timeOf = (createdAt) => createdAt?.slice(11, 16) ?? ''; // "2026-11-27 13:19:58" → "13:19"
 
 // 수정 입력칸: Enter 저장, Shift+Enter 줄바꿈, Esc 취소
+// 보낸 글이 "@봇 …" 이면 "@봇" 만 파란 글씨로 (2026-12-14). 나머지 글은 그대로
+function withBotMention(content) {
+  const m = typeof content === 'string' ? BOT_MENTION.exec(content) : null;
+  if (!m) return content;
+  return (
+    <>
+      {m[1]}
+      <span className="bot-mention">@봇</span>
+      {content.slice(m[0].length)}
+    </>
+  );
+}
+
 function EditBox({ initial, onSave, onCancel }) {
   const [text, setText] = useState(initial);
   const [saving, setSaving] = useState(false);
@@ -157,7 +171,7 @@ function TextMessage({ message, mine, continued, unread, selected, editing, ctx,
                 }
               }}
             >
-              {body ?? message.content}
+              {body ?? withBotMention(message.content)}
               {message.editedAt && <span className="msg-edited"> (수정됨)</span>}
             </div>
           )}
