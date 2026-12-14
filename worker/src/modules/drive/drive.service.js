@@ -5,6 +5,7 @@ import { getEnv } from '../../env.js';
 import { DriveError } from './errors.js';
 import { GOOGLE_EXTS, isGoogleStored, stripGoogleExt } from './googleKinds.js';
 import { KIND_EXTS, FILE_KINDS } from './fileKinds.js';
+import { GUIDE_FILE, inGuideRoot, isTeamGuide, teamGuideCap, fileRankWith, TEAM_GUIDE_DENIED } from './guides.js';
 import {
   assertCan,
   assertCanRoot,
@@ -118,6 +119,20 @@ export const folderHidden = (ctx, folderId) => isHidden(ctx.folders, folderId);
 // 이 사람에게 보이는 폴더인가: 휴지통 아님 + 보기 이상 권한
 const canSee = (user, ctx, id) => !isHidden(ctx.folders, id) && rankIn(user, id, ctx.folders, ctx.perms) > 0;
 
+// 파일 하나의 등급: 폴더 등급 + 2차 팀 지침서 규칙 (guides.js)
+const fileRank = (user, ctx, folderId, name) => fileRankWith(user, ctx.folders, rankIn(user, folderId, ctx.folders, ctx.perms), folderId, name);
+const DENIED_FILE = { view: '이 파일을 볼 권한이 없어요.', edit: TEAM_GUIDE_DENIED, manage: TEAM_GUIDE_DENIED };
+function assertFile(user, ctx, folderId, name, need, notFound = '파일을 찾을 수 없어요.') {
+  const rank = fileRank(user, ctx, folderId, name);
+  if (rank === 0) throw new DriveError(404, notFound);
+  if (rank < rankOf(need)) throw new DriveError(403, isTeamGuide(ctx.folders, folderId, name) ? DENIED_FILE[need] : `이 폴더를 ${need === 'manage' ? '관리' : '바꿀'} 권한이 없어요.`);
+  return rank;
+}
+// 2차 팀 지침서를 새로 만들거나(올리기 · 이름 바꾸기 · 옮기기) 덮을 수 있는지
+function assertTeamGuideWrite(user, ctx, folderId, name) {
+  if (isTeamGuide(ctx.folders, folderId, name) && teamGuideCap(user, ctx.folders.get(folderId)) < rankOf('edit')) throw new DriveError(403, TEAM_GUIDE_DENIED);
+}
+
 // 보이는 폴더인지 확인하고 등급까지 확인 (못 보면 404 — 있는지도 알려 주지 않음)
 function requireFolder(user, ctx, id, need) {
   if (!ctx.folders.has(id) || isHidden(ctx.folders, id)) throw new DriveError(404, '폴더를 찾을 수 없어요.');
@@ -214,7 +229,10 @@ export async function getContents(user, folderId) {
     folder: { id: folderId, name: folder.name, parentId: shownParent(user, ctx, folder), locked: isLocked(folder) },
     path,
     folders,
-    files: rows.map(toFile),
+    files: rows
+      .map((r) => ({ r, fr: fileRank(user, ctx, folderId, r.name) }))
+      .filter(({ fr }) => fr > 0)
+      .map(({ r, fr }) => ({ ...toFile(r), ...(fr !== rank ? { myLevel: levelName(fr) } : {}) })), // 2차 지침서처럼 폴더보다 낮으면 파일에 따로
     myLevel: levelName(rank),
     canCreateHere: rank >= rankOf('edit'),
   };
@@ -302,8 +320,8 @@ export async function findFile(user, id, need = 'view', db = pool) {
   const row = await findFileRow(id, db);
   const ctx = await loadContext(db);
   if (!row || row.deletedAt || isHidden(ctx.folders, row.folderId)) throw new DriveError(404, '파일을 찾을 수 없어요.');
-  assertCan(user, row.folderId, need, ctx.folders, ctx.perms, { notFound: '파일을 찾을 수 없어요.' });
-  return { ...toFile(row), storedName: row.storedName };
+  const rank = assertFile(user, ctx, row.folderId, row.name, need);
+  return { ...toFile(row), storedName: row.storedName, myLevel: levelName(rank) };
 }
 
 // 채팅 파일 카드 (11단계): 카드를 보는 사람의 권한으로 확인 (공유한 사람 권한이 아님). 못 보면 404 → 화면은 🔒
@@ -352,7 +370,8 @@ export async function botReadableFiles() {
     `SELECT id, folder_id AS folderId, original_name AS name, stored_name AS storedName, size_bytes AS size
        FROM files WHERE deleted_at IS NULL`,
   );
-  return rows.filter((f) => !isHidden(ctx.folders, f.folderId) && botEnabledIn(ctx.folders, f.folderId));
+  // 지침서(봇 지침 폴더 · _지침서.md)는 "답할 자료"가 아니라 봇이 따르는 규칙이라 문서 검색에서 뺌
+  return rows.filter((f) => !isHidden(ctx.folders, f.folderId) && botEnabledIn(ctx.folders, f.folderId) && f.name !== GUIDE_FILE && !inGuideRoot(ctx.folders, f.folderId));
 }
 
 // ── 파일 찾기 (GET /api/drive/search, 봇 "파일 찾아줘") ──
@@ -397,7 +416,7 @@ export async function searchFiles(user, { q = '', from = null, to = null, folder
       WHERE ${conds.join(' AND ')} ORDER BY fi.updated_at DESC, fi.id DESC LIMIT 1000`,
     params,
   );
-  const visible = rows.filter((r) => canSee(user, ctx, r.folderId) && (!inside || inside.has(r.folderId)));
+  const visible = rows.filter((r) => fileRank(user, ctx, r.folderId, r.name) > 0 && (!inside || inside.has(r.folderId)));
   return {
     files: visible.slice(0, max).map((r) => ({ ...toFile(r), folderName: ctx.folders.get(r.folderId)?.name ?? '' })),
     total: visible.length,
@@ -407,7 +426,7 @@ export async function searchFiles(user, { q = '', from = null, to = null, folder
 // 이 사람이 need 등급 이상인 폴더의 파일만 (files: [{ folderId, … }])
 export async function filterByRank(user, files, need) {
   const ctx = await loadContext();
-  return files.filter((f) => rankIn(user, f.folderId, ctx.folders, ctx.perms) >= rankOf(need));
+  return files.filter((f) => fileRank(user, ctx, f.folderId, f.name) >= rankOf(need));
 }
 
 // 봇이 답할 때 쓸 수 있는 폴더 id 목록
@@ -433,11 +452,20 @@ export async function assertCanUpload(user, folderId) {
   requireFolder(user, await loadContext(), folderId, 'edit');
 }
 
+// 이 폴더에 이 이름으로 새 파일을 만들 수 있나 (봇 확인 카드 전에): 편집 권한 + 팀 지침서 규칙
+export async function assertCanCreate(user, folderId, name) {
+  const ctx = await loadContext();
+  requireFolder(user, ctx, folderId, 'edit');
+  assertTeamGuideWrite(user, ctx, folderId, name);
+}
+
 // R2 에 올린 파일들을 DB 에 기록 (uploaded: [{ originalname, filename(R2 키), mimetype, size }])
 // 실패하면 부른 쪽(drive.routes)이 R2 에 남은 파일을 지운다
 export async function saveUploadedFiles(user, folderId, uploaded) {
   await assertCanUpload(user, folderId); // 올리는 동안 폴더가 휴지통에 갔거나 권한이 바뀌었을 수 있어서 한 번 더
   const rows = uploaded.map((f) => ({ ...f, name: uploadName(f.originalname) }));
+  const ctx = await loadContext();
+  for (const f of rows) assertTeamGuideWrite(user, ctx, folderId, f.name); // 팀 폴더 맨 위 _지침서.md 는 팀장만
   const results = await batch(
     rows.map((f) => [
       'INSERT INTO files (folder_id, original_name, stored_name, mime_type, size_bytes, uploaded_by) VALUES (?, ?, ?, ?, ?, ?)',
@@ -463,6 +491,7 @@ export async function updateFile(user, id, { name, folderId }) {
   }
   const nextFolder = folderId === undefined ? file.folderId : folderId;
   if (nextFolder !== file.folderId) await assertCanUpload(user, nextFolder);
+  assertTeamGuideWrite(user, await loadContext(), nextFolder, nextName); // 다른 파일을 팀 지침서로 바꾸는 것도 팀장만
   await pool.query('UPDATE files SET original_name = ?, folder_id = ? WHERE id = ?', [nextName, nextFolder, id]);
   return { before: { name: file.name, folderId: file.folderId }, after: { id, name: nextName, folderId: nextFolder }, storedName: file.storedName };
 }
@@ -501,8 +530,8 @@ export async function listTrash(user) {
       .filter((f) => parentVisible(f.parentId) && rank(f.id) >= rankOf('edit'))
       .map((f) => ({ ...f, from: where(f.parentId), canPurge: rank(f.id) >= rankOf('manage') })),
     files: fileRows
-      .filter((f) => !isHidden(ctx.folders, f.folderId) && rank(f.folderId) >= rankOf('edit'))
-      .map((f) => ({ ...f, size: Number(f.size), from: where(f.folderId), canPurge: rank(f.folderId) >= rankOf('manage') })),
+      .filter((f) => !isHidden(ctx.folders, f.folderId) && fileRank(user, ctx, f.folderId, f.name) >= rankOf('edit'))
+      .map((f) => ({ ...f, size: Number(f.size), from: where(f.folderId), canPurge: fileRank(user, ctx, f.folderId, f.name) >= rankOf('manage') })),
   };
 }
 
@@ -532,7 +561,7 @@ export async function restoreFile(user, id) {
   const row = await findFileRow(id);
   if (!row?.deletedAt) throw new DriveError(404, '휴지통에 없는 파일이에요.');
   const ctx = await loadContext();
-  requireInTrash(user, ctx, row.folderId, 'edit');
+  assertFile(user, ctx, row.folderId, row.name, 'edit', '휴지통에서 찾을 수 없어요.');
   if (isHidden(ctx.folders, row.folderId)) throw new DriveError(409, '들어 있던 폴더가 휴지통에 있어요. 폴더를 먼저 복원해 주세요.');
   await pool.query('UPDATE files SET deleted_at = NULL, deleted_by = NULL WHERE id = ?', [id]);
   return toFile(row);
@@ -573,7 +602,7 @@ export async function purgeFolder(user, id) {
 export async function purgeFile(user, id) {
   const row = await findFileRow(id);
   if (!row?.deletedAt) throw new DriveError(404, '휴지통에 없는 파일이에요.');
-  requireInTrash(user, await loadContext(), row.folderId, 'manage');
+  assertFile(user, await loadContext(), row.folderId, row.name, 'manage', '휴지통에서 찾을 수 없어요.');
   const [[google]] = await pool.query('SELECT google_id AS googleId, owner_id AS ownerId FROM google_files WHERE file_id = ?', [id]); // 지우면 같이 사라져서 먼저
   // 지우면서 그 순간의 저장 이름을 돌려받음 (그 사이 편집기가 저장했어도 새 이름으로 지움)
   const [gone] = await pool.query('DELETE FROM files WHERE id = ? AND deleted_at IS NOT NULL RETURNING stored_name AS storedName', [id]);

@@ -24,8 +24,13 @@ export function registerTool(def) {
   tools.set(def.name, { params: {}, required: [], write: false, final: false, ...def });
 }
 
-export const getTool = (name) => tools.get(name) ?? null;
-export const allTools = () => [...tools.values()];
+// 쓰지 않는 도구 (2026-12-14 결정): 구글 드라이브 · 캘린더 연동, 폴더 권한 바꾸기 → 봇은 못 함 (사람이 화면에서 직접)
+const DISABLED = new Set([
+  'set_folder_permissions',
+  'create_google_file', 'convert_to_google', 'add_google_share', 'update_google_share', 'list_google_shares', 'set_google_link', 'google_status', 'add_google_event',
+]);
+export const getTool = (name) => (DISABLED.has(name) ? null : (tools.get(name) ?? null));
+export const allTools = () => [...tools.values()].filter((t) => !DISABLED.has(t.name));
 
 // AI 에게 줄 모양
 export const specsOf = (list) =>
@@ -59,6 +64,15 @@ export function checkArgs(tool, raw) {
       v = v === true || v === 'true';
     } else if (spec.type === 'array' && !Array.isArray(v)) {
       throw new ToolError(`${key} 값은 목록이어야 해요.`);
+    } else if (spec.type === 'object') {
+      if (typeof v === 'string') {
+        try {
+          v = JSON.parse(v);
+        } catch {
+          throw new ToolError(`${key} 값은 JSON 객체여야 해요.`);
+        }
+      }
+      if (!v || typeof v !== 'object' || Array.isArray(v)) throw new ToolError(`${key} 값은 JSON 객체여야 해요.`);
     }
     args[key] = v;
   }

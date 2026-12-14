@@ -309,7 +309,7 @@ export async function handleAgent(ctx, text) {
     }
     const payload = await runAgent(ctx, question);
     await deliver({ ...ctx, payload });
-    remember(ctx, question, payload.content);
+    remember(ctx, question, payload.confirm ? `(확인 카드를 보냄: ${payload.confirm.title ?? ''})` : payload.content); // 카드 글을 AI 가 흉내 내지 않게
   } catch (err) {
     if (!(err instanceof BudgetError)) console.error('[bot]', err);
     await notice(errorText(err)).catch(() => {});
