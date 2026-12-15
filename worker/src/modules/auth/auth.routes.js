@@ -4,7 +4,11 @@ import { getIo } from '../../realtime/io.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { checkProfile, cleanContact, isUnknownDepartment, UNKNOWN_DEPARTMENT } from '../users/users.rules.js';
 import { createLimiter, tooMany, clientIp } from '../../lib/rateLimit.js';
-import { cancelResetRequestOnLogin, checkPassword, emailTakenMessage, emailDuplicateMessage, findUsername, requestPasswordReset } from './recovery.service.js';
+import { cancelResetRequestOnLogin, emailTakenMessage, emailDuplicateMessage, findUsername, requestPasswordReset } from './recovery.service.js';
+import { recordConsents, removeJustCreatedUser } from './consent.service.js';
+// 비밀번호 규칙 · 가입 동의 항목은 화면과 같은 파일을 쓴다 (2026-12-15, 저장소 맨 위 shared/)
+import { passwordError } from '../../../../shared/passwordPolicy.js';
+import { consentError } from '../../../../shared/legal.js';
 
 // 로그인 시도 제한: 같은 곳+같은 아이디 15분에 10번, 같은 곳 전체 15분에 50번 틀리면 막음 / 회원가입 1시간에 20번
 const loginPerUser = createLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
@@ -18,14 +22,17 @@ const USERNAME_RULE = /^[a-z0-9_]{4,20}$/;
 
 function validateSignup({ username, password, nickname, department, workEmail, googleEmail, officePhone, mobilePhone }) {
   if (!USERNAME_RULE.test(username ?? '')) return '아이디는 영어 소문자·숫자·_ 4~20자예요.';
-  const passwordError = checkPassword(password);
-  if (passwordError) return passwordError;
+  // 새 비밀번호 규칙 (8~20자, 2가지 이상, 공백 · 아이디 · 3자 연속·반복 금지 — shared/passwordPolicy.js). 로그인은 이 규칙을 보지 않음
+  const pwError = passwordError(password, { username });
+  if (pwError) return pwError;
   return checkProfile({ nickname, department, workEmail, googleEmail, officePhone, mobilePhone });
 }
 
 const body = (c) => c.req.json().catch(() => ({}));
 
-// POST /api/auth/signup  { username, password, nickname, department?, workEmail, officePhone, googleEmail?, mobilePhone? } → 201 { token, user }
+// POST /api/auth/signup  { username, password, nickname, department?, workEmail, officePhone, googleEmail?, mobilePhone?,
+//                         agreements: { terms, privacy }, consentVersions: { terms, privacy } } → 201 { token, user }
+// 필수 동의가 빠지면 400, 화면이 보던 약관 버전이 지금과 다르면 409 (2026-12-15)
 router.post('/signup', async (c) => {
   const ip = clientIp(c);
   const wait = signupPerIp.blockedFor(ip);
@@ -35,6 +42,8 @@ router.post('/signup', async (c) => {
   const b = await body(c);
   const error = validateSignup(b ?? {});
   if (error) return c.json({ message: error }, 400);
+  const consent = consentError(b.agreements, b.consentVersions);
+  if (consent) return c.json({ message: consent.message }, consent.status);
   const contact = cleanContact({ workEmail: b.workEmail, googleEmail: b.googleEmail ?? '', officePhone: b.officePhone, mobilePhone: b.mobilePhone ?? '' });
   // 회사 메일·구글 메일은 사람마다 달라야 함 (0011)
   const taken = await emailTakenMessage(contact);
@@ -47,6 +56,13 @@ router.post('/signup', async (c) => {
       department: b.department?.trim(),
       contact,
     });
+    // 동의 기록 (항목별 · 버전 · 시각 · IP). 실패하면 방금 만든 계정을 지워서 "동의 기록 없는 계정"이 남지 않게
+    try {
+      await recordConsents(user.id, b.agreements, ip === 'local' ? null : ip);
+    } catch (consentErr) {
+      await removeJustCreatedUser(user.id).catch((e) => console.error('동의 저장 실패 후 계정 지우기 실패', e));
+      throw consentErr;
+    }
     return c.json({ token: await issueLogin(user), user }, 201);
   } catch (err) {
     const dupEmail = emailDuplicateMessage(err); // 같은 순간 같은 메일로 두 명이 가입한 경우

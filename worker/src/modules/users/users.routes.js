@@ -6,6 +6,8 @@ import { pool } from '../../lib/db.js';
 import { checkProfile, cleanContact, isUnknownDepartment, UNKNOWN_DEPARTMENT } from './users.rules.js';
 import { changePassword, checkCurrentPassword, emailTakenMessage, emailDuplicateMessage, WRONG_CURRENT_PASSWORD } from '../auth/recovery.service.js';
 import { createLimiter, tooMany } from '../../lib/rateLimit.js';
+import { markPasswordChanged, passwordStatus } from '../auth/passwordAge.service.js';
+import { passwordError } from '../../../../shared/passwordPolicy.js';
 
 // 비밀번호 바꾸기에서 지금 비밀번호를 틀린 횟수: 한 사람당 15분에 5번까지 (로그인해 둔 남의 화면에서 하나씩 넣어 보는 것 막기).
 // 확인(1단계)과 바꾸기(2단계)가 같이 센다. 맞히면 초기화
@@ -91,11 +93,25 @@ router.put('/me/password', async (c) => {
   const wait = wrongCurrentPw.blockedFor(key);
   if (wait) return tooMany(c, wait, '비밀번호 확인');
   const b = (await c.req.json().catch(() => ({}))) ?? {};
+  // 새 비밀번호 규칙 (shared/passwordPolicy.js, 2026-12-15) — changePassword(recovery.service.js) 의 예전 검사보다 먼저.
+  // 임시 비밀번호로 들어와 새로 정하는 사람도 여기를 지나므로 같은 규칙이 적용된다
+  const ruleError = passwordError(b.newPassword, { username: c.get('user').username });
+  if (ruleError) return c.json({ message: ruleError }, 400);
   const error = await changePassword(c.get('user').id, b);
   if (error === WRONG_CURRENT_PASSWORD) wrongCurrentPw.hit(key);
   if (error) return c.json({ message: error }, 400);
   wrongCurrentPw.reset(key);
+  // 90일 알림 기준 시각을 지금으로 (비밀번호는 이미 바뀌었으니 실패해도 응답은 성공 — 알림이 한 번 더 뜰 뿐)
+  await markPasswordChanged(c.get('user').id).catch((err) => console.error('비밀번호 변경 시각 저장 실패', err));
   return c.json({ user: { ...c.get('user'), mustChangePassword: false } });
+});
+
+// GET /api/users/me/password-status → { changedAt, days, due }
+// 마지막 비밀번호 변경(없으면 가입일)부터 며칠 지났는지. due = 90일이 지나 변경 알림을 띄울 때 (강제 아님, 2026-12-15)
+router.get('/me/password-status', async (c) => {
+  const status = await passwordStatus(c.get('user').id);
+  if (!status) return c.json({ message: '사용자를 찾을 수 없어요.' }, 404);
+  return c.json(status);
 });
 
 // PUT /api/users/me/avatar  본문 = 이미지 그대로 (image/jpeg | png | webp, 2MB 이하) → { user }

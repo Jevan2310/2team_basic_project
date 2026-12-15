@@ -7,6 +7,8 @@ import LoginPage from './pages/LoginPage.jsx';
 import SignupPage from './pages/SignupPage.jsx';
 import FindAccountPage from './pages/FindAccountPage.jsx';
 import PasswordPage from './pages/PasswordPage.jsx';
+import LegalPage from './pages/LegalPage.jsx';
+import PasswordAgeNotice from './components/auth/PasswordAgeNotice.jsx';
 import AdminPage from './pages/admin/AdminPage.jsx';
 import ChatWidget from './chat/ChatWidget.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
@@ -62,6 +64,9 @@ export default function App() {
             <Route path="/status" element={<StatusPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
+            {/* 이용약관 · 개인정보 수집·이용 (로그인 없이 볼 수 있음, 2026-12-15) */}
+            <Route path="/terms" element={<LegalPage doc="terms" />} />
+            <Route path="/privacy" element={<LegalPage doc="privacy" />} />
             {/* 아이디·비밀번호 찾기 · 비밀번호 바꾸기 · 계정 관리(관리자) — 2026-12-09 */}
             <Route path="/find" element={<FindAccountPage />} />
             <Route path="/password" element={<RequireAuth><PasswordPage /></RequireAuth>} />
@@ -77,6 +82,8 @@ export default function App() {
         </div>
       </div>
       {shell && <Toasts />}
+      {/* 비밀번호 90일 변경 알림 (강제 아님, 2026-12-15) */}
+      {shell && <PasswordAgeNotice />}
       {/* 메인(메신저)에서는 채팅이 가운데에 있으니 팝업을 띄우지 않는다 */}
       {!messenger && !locked && <ChatWidget />}
       </ProfileCardProvider>
