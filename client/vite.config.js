@@ -7,6 +7,9 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    // 저장소 맨 위 shared/ (비밀번호 규칙 · 약관 버전 — 서버와 같이 쓰는 파일, 2026-12-15) 를 개발 서버가 읽을 수 있게.
+    // (기본값은 client 폴더 안만 허용. 빌드에는 영향 없음)
+    fs: { allow: ['..'] },
     proxy: {
       '/api': { target: 'http://127.0.0.1:8787' },
       '/uploads': { target: 'http://127.0.0.1:8787' }, // 프로필 사진 (R2)

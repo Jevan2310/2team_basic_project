@@ -1128,3 +1128,38 @@ body .tt-page .dc-pg-dots button.dc-pg-dot.on { width: 18px; border-radius: 999p
 /* 다크 모드: 피그마 아이콘(img — 홈 · 캘린더 · 설정 · 종 · 정보 등)은 파일 안에 회색(#475569)이 박혀 있어 글자색을 못 따라감
    → 다크에서는 밝은 회색으로 바꿔 보이게. 보라색 봇 아이콘 · 버튼 위 흰 화살표는 제외 (Icon.jsx 의 data-icon) */
 html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arrow-up"]) { filter: brightness(0) invert(0.8); }
+
+/* ── 회원가입 보안 (2026-12-15) ── */
+/* 비밀번호 규칙 목록: 늘 보이고, 입력하면 규칙마다 맞음(초록 ✓) · 어긋남(빨강 ✕) */
+.pw-rules { list-style: none; margin: 2px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--d-fill, #f8fafc); border: 1px solid var(--border); display: grid; gap: 4px; }
+.pw-rule { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 400; line-height: 1.4; color: var(--muted); }
+.pw-rule-mark { display: inline-flex; width: 14px; justify-content: center; font-weight: 700; }
+.pw-rule.ok { color: var(--d-green-text, #157347); }
+.pw-rule.bad { color: var(--d-red-text, #d14343); }
+.pw-rule-count { margin-left: 4px; font-variant-numeric: tabular-nums; } /* (현재 N자) — 규칙 색을 그대로 따라감 */
+.pw-rule .sr-only, .consent-box .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 약관 동의 칸 */
+.consent-box { margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; gap: 10px; }
+.consent-box[aria-invalid="true"] { border-color: var(--d-red-text, #d14343); }
+.consent-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+.auth-form .consent-row, .auth-form .consent-check { flex-direction: row; align-items: center; gap: 8px; font-weight: 400; }
+.auth-form .consent-all { font-weight: 600; padding-bottom: 10px; border-bottom: 1px solid var(--border); justify-content: flex-start; }
+.auth-form .consent-box input[type="checkbox"] { width: 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--primary); flex: none; }
+.auth-form .consent-box .consent-required { color: var(--primary); }
+.auth-form .consent-view { padding: 4px 10px; background: none; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; font-size: 12.5px; font-weight: 400; flex: none; }
+.auth-form .consent-view:hover { color: var(--text); border-color: var(--border-strong); }
+
+/* 약관 전문 (가입 화면 창 · /terms · /privacy) */
+.legal-text { font-size: 13.5px; line-height: 1.7; color: var(--text); }
+.legal-text h3 { font-size: 14px; margin: 14px 0 4px; }
+.legal-text p { margin: 0 0 6px; }
+.legal-text ol, .legal-text ul { margin: 0 0 6px; padding-left: 20px; }
+.legal-sample { padding: 8px 10px; border-radius: 8px; background: var(--d-amber-soft, #fff7e6); color: var(--d-amber-text, #7a4b00); font-size: 12.5px; }
+.legal-meta { margin-top: 14px !important; color: var(--muted); font-size: 12.5px; }
+.legal-dialog-actions, .pw-age-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.legal-dialog-actions button, .pw-age-actions button { padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.legal-dialog-actions .consent-agree, .pw-age-actions .pw-age-now { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+.legal-page { max-width: 720px; }
+.legal-page > h1 { text-align: center; }
+.pw-age-dialog p { line-height: 1.6; }

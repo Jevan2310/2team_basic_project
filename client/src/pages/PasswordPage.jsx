@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import { api } from '../lib/api.js';
-import { FieldError, FormError, PasswordInput, PASSWORD_MIN } from '../components/auth/AuthFields.jsx';
+import { FieldError, FormError, PasswordInput, PasswordRules, PASSWORD_INPUT_MAX, passwordError } from '../components/auth/AuthFields.jsx';
 import Icon from '../components/common/Icon.jsx';
 
 // 비밀번호 변경 (/password) — 2026-12-09 포너
@@ -29,9 +29,10 @@ export default function PasswordPage() {
 
   // 칸 안내는 제출했을 때만 (짧은 폼이라)
   const errors = {};
+  const newPwError = passwordError(form.newPassword, { username: user.username }); // 서버와 같은 규칙 (shared/passwordPolicy.js, 2026-12-15)
   if (!verified) {
     if (!form.currentPassword) errors.currentPassword = forced ? '받은 임시 비밀번호를 넣어 주세요.' : '지금 비밀번호를 넣어 주세요.';
-  } else if (form.newPassword.length < PASSWORD_MIN) errors.newPassword = `${PASSWORD_MIN}자 이상 넣어 주세요.`;
+  } else if (newPwError) errors.newPassword = newPwError;
   else if (form.newPassword === form.currentPassword) errors.newPassword = '지금과 다른 비밀번호로 정해 주세요.';
   if (verified && form.newPassword !== form.newPasswordCheck) errors.newPasswordCheck = '새 비밀번호가 서로 달라요.';
   const shown = (name) => (submitted ? errors[name] : undefined);
@@ -131,13 +132,15 @@ export default function PasswordPage() {
               <Icon name="lock" size={16} /> 본인 확인이 됐어요. 새 비밀번호를 정해 주세요.
             </p>
             <label>
-              새 비밀번호 <small>{PASSWORD_MIN}자 이상</small>
-              <PasswordInput name="newPassword" value={form.newPassword} onChange={onChange} autoComplete="new-password" maxLength={100} autoFocus {...field('newPassword')} />
+              새 비밀번호
+              <PasswordInput name="newPassword" value={form.newPassword} onChange={onChange} autoComplete="new-password" maxLength={PASSWORD_INPUT_MAX} autoFocus {...field('newPassword')} describedBy={shown('newPassword') ? 'pw-rules err-newPassword' : 'pw-rules'} />
+              {/* 규칙은 늘 보이고 입력하는 동안 규칙마다 맞음 · 어긋남이 바로 바뀐다 (2026-12-15) */}
+              <PasswordRules id="pw-rules" password={form.newPassword} username={user.username} />
               <FieldError id="err-newPassword">{shown('newPassword')}</FieldError>
             </label>
             <label>
               새 비밀번호 확인
-              <PasswordInput name="newPasswordCheck" value={form.newPasswordCheck} onChange={onChange} autoComplete="new-password" maxLength={100} {...field('newPasswordCheck')} />
+              <PasswordInput name="newPasswordCheck" value={form.newPasswordCheck} onChange={onChange} autoComplete="new-password" maxLength={PASSWORD_INPUT_MAX} {...field('newPasswordCheck')} />
               <FieldError id="err-newPasswordCheck">{shown('newPasswordCheck')}</FieldError>
             </label>
             <FormError>{error}</FormError>
