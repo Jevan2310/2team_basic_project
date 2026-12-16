@@ -13,6 +13,7 @@ const TABLES = {
   password_reset_requests: ['비밀번호 찾기 요청', '계정'],
   admin_audit: ['관리자 작업 기록', '계정'],
   user_signatures: ['결재 서명', '계정'],
+  user_consents: ['약관 동의 기록', '계정'],
   rooms: ['채팅방', '채팅'],
   room_members: ['채팅방 참여자', '채팅'],
   messages: ['메시지', '채팅'],
@@ -46,12 +47,20 @@ const TABLES = {
   calendar_feeds: ['구글 캘린더 주소', '캘린더'],
   google_accounts: ['구글 계정 연결', '캘린더'],
   r2_usage: ['저장소 쓰기 횟수', '시스템'],
+  ops_errors: ['서버 오류 기록', '운영'],
+  ops_login_failures: ['로그인 실패 기록', '운영'],
+  ops_realtime_events: ['채팅 연결 끊김 기록', '운영'],
+  ops_job_runs: ['예약 실행 기록', '운영'],
+  ops_reports: ['오류 신고', '운영'],
+  ops_chat_flags: ['채팅 신고 · 금칙어', '운영'],
 };
-const AREAS = ['계정', '채팅', '드라이브', '업무', '캘린더', 'AI 봇', '시스템', '기타'];
+const AREAS = ['운영', '계정', '채팅', '드라이브', '업무', '캘린더', 'AI 봇', '시스템', '기타'];
 // 가릴 칸: 비밀(해시 · 토큰 · 비밀 주소)은 '•••', 본인에게만 보이는 연락처(핸드폰 · 구글 메일)는 '(본인만)', 서명 이미지는 '(이미지)'
 const SECRET = /(password_hash|_hash$|token|secret|refresh|code_verifier|ical_url|feed_url|^url$)/i;
 const PRIVATE = /^(mobile_phone|google_email)$/i;
 const IMAGE = /(signature|image|avatar_data)/i;
+// 대화 내용: 메시지 본문은 데이터 탭에서도 가림 (운영 대시보드 결정 2026-12-16 — 필요하면 그 채팅방에서 확인)
+const CHAT = { messages: /^content$/i };
 
 // 보여 줄 표 이름들 (DB 에서 직접 읽음 — 새 표도 자동으로). 내부 표 · 검색용 보조 표는 뺌
 async function tableNames() {
@@ -88,36 +97,104 @@ export async function dataOverview() {
   };
 }
 
-// GET /api/admin/data/tables/:name?offset&limit&q → { table, label, columns: [{ name, type, hidden }], rows: [[…]], total, offset, limit }
-// 최근에 들어온 줄부터 (rowid 큰 것부터). q: 가리지 않는 칸에서 글자 찾기
-export async function tableRows(name, { offset = 0, limit = 30, q = '' } = {}) {
+// GET /api/admin/data/tables/:name?offset&limit&q&sort&dir&days&f → { table, label, columns, rows, rowids, refs, dateColumn, total, offset, limit }
+// 기본은 최근에 들어온 줄부터 (rowid 큰 것부터). q: 가리지 않는 칸에서 글자 찾기
+//   sort · dir: 그 칸으로 정렬 (asc | desc) · days: 날짜 칸(dateColumn)이 최근 N일 (0 = 오늘) · f: 'status:진행' 처럼 한 칸 값으로 걸러 보기
+//   refs: 다른 표를 가리키는 칸(외래 키)의 값 → 이름 { user_id: { '5': '관리자' } } — 화면이 '관리자 #5' 로 보여 줌
+//   rowids: 줄마다 rowid — 줄을 누르면 tableRow 로 그 줄 전체를 다시 받음 (여기 값은 200자에서 자름)
+export async function tableRows(name, { offset = 0, limit = 30, q = '', sort = '', dir = 'desc', days = null, f = '' } = {}) {
   if (!(await tableNames()).includes(name)) return null;
-  const [info] = await pool.query(`PRAGMA table_info("${name}")`);
-  const columns = info.map((c) => ({ name: c.name, type: c.type || '', hidden: SECRET.test(c.name) ? 'secret' : PRIVATE.test(c.name) ? 'private' : IMAGE.test(c.name) ? 'image' : null }));
+  const columns = await columnsOf(name);
+  const visible = new Set(columns.filter((c) => !c.hidden).map((c) => c.name));
   const searchable = columns.filter((c) => !c.hidden);
+  const conds = [];
+  const args = [];
   const word = String(q ?? '').trim().slice(0, 50);
-  const where = word && searchable.length ? `WHERE ${searchable.map((c) => `CAST("${c.name}" AS TEXT) LIKE ?`).join(' OR ')}` : '';
-  const args = where ? searchable.map(() => `%${word}%`) : [];
+  if (word && searchable.length) {
+    conds.push(`(${searchable.map((c) => `CAST("${c.name}" AS TEXT) LIKE ?`).join(' OR ')})`);
+    args.push(...searchable.map(() => `%${word}%`));
+  }
+  const dateColumn = DATE_COLUMNS.find((n) => visible.has(n)) ?? columns.find((c) => visible.has(c.name) && /_at$/.test(c.name))?.name ?? null;
+  const nDays = days == null || days === '' ? null : Math.max(0, Math.min(3650, Number(days) || 0));
+  if (dateColumn && nDays != null) {
+    conds.push(`"${dateColumn}" >= ${nDays === 0 ? "date('now', '+9 hours')" : `date('now', '+9 hours', '-${nDays} days')`}`);
+  }
+  const [fCol, ...fRest] = String(f ?? '').split(':');
+  if (fCol && visible.has(fCol) && fRest.length) {
+    conds.push(`CAST("${fCol}" AS TEXT) = ?`);
+    args.push(fRest.join(':').slice(0, 100));
+  }
   if (args.length > 90) return { error: '칸이 너무 많아 찾기를 할 수 없어요.' }; // D1 은 값 100개까지
+  const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+  const order = visible.has(sort) ? `"${sort}" ${dir === 'asc' ? 'ASC' : 'DESC'}, rowid DESC` : 'rowid DESC';
   const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM "${name}" ${where}`, args);
-  const [rows] = await pool.query(`SELECT * FROM "${name}" ${where} ORDER BY rowid DESC LIMIT ? OFFSET ?`, [...args, limit, offset]);
-  const cell = (c, v) => {
-    if (v == null) return null;
-    if (c.hidden === 'secret') return '•••';
-    if (c.hidden === 'private') return '(본인만)';
-    if (c.hidden === 'image') return '(이미지)';
-    const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
-    return s.length > 200 ? `${s.slice(0, 200)}…` : s;
-  };
+  const [rows] = await pool.query(`SELECT rowid AS "__rowid", * FROM "${name}" ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, [...args, limit, offset]);
   return {
     table: name,
     label: TABLES[name]?.[0] ?? name,
     columns,
-    rows: rows.map((r) => columns.map((c) => cell(c, r[c.name]))),
+    rows: rows.map((r) => columns.map((c) => cell(c, r[c.name], 200))),
+    rowids: rows.map((r) => Number(r.__rowid)),
+    refs: await refsFor(name, columns, rows),
+    dateColumn,
     total: Number(total),
     offset,
     limit,
   };
+}
+// 기간으로 걸러 볼 날짜 칸 (앞에 있는 것부터)
+const DATE_COLUMNS = ['created_at', 'date', 'day', 'start_date', 'indexed_at', 'connected_at', 'agreed_at'];
+
+// GET /api/admin/data/tables/:name/rows/:rowid → { table, label, columns, row: […], refs } — 자세히 보기 (값을 길게, 가리는 칸은 그대로 가림)
+export async function tableRow(name, rowid) {
+  if (!(await tableNames()).includes(name)) return null;
+  const columns = await columnsOf(name);
+  const [[row]] = await pool.query(`SELECT * FROM "${name}" WHERE rowid = ?`, [rowid]);
+  if (!row) return null;
+  return { table: name, label: TABLES[name]?.[0] ?? name, columns, row: columns.map((c) => cell(c, row[c.name], 5000)), refs: await refsFor(name, columns, [row]) };
+}
+
+async function columnsOf(name) {
+  const [info] = await pool.query(`PRAGMA table_info("${name}")`);
+  return info.map((c) => ({ name: c.name, type: c.type || '', hidden: SECRET.test(c.name) ? 'secret' : PRIVATE.test(c.name) ? 'private' : IMAGE.test(c.name) ? 'image' : CHAT[name]?.test(c.name) ? 'chat' : null }));
+}
+
+function cell(c, v, max) {
+  if (v == null) return null;
+  if (c.hidden === 'secret') return '•••';
+  if (c.hidden === 'private') return '(본인만)';
+  if (c.hidden === 'image') return '(이미지)';
+  if (c.hidden === 'chat') return '(대화 내용)';
+  const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  return s.length > max ? `${s.slice(0, max)}…` : s;
+}
+
+// 다른 표를 가리키는 칸 → 그 표의 이름 칸 (사람: nickname, 방 · 폴더: name, 파일: original_name, 결재 · 공문: title …)
+//   메시지 표는 본문뿐이라 이름으로 바꾸지 않음. 외래 키가 아니어도 'username' 칸은 사람 이름을 붙임 (로그인 실패 기록 등)
+const NAME_COLUMNS = ['nickname', 'name', 'title', 'original_name', 'doc_no', 'label', 'username'];
+const NO_REF = new Set(['messages']);
+async function refsFor(name, columns, rows) {
+  if (!rows.length) return {};
+  const shown = new Set(columns.filter((c) => !c.hidden).map((c) => c.name));
+  const [fks] = await pool.query(`PRAGMA foreign_key_list("${name}")`);
+  const plan = fks.filter((f) => shown.has(f.from) && !NO_REF.has(f.table)).map((f) => ({ col: f.from, table: f.table, to: f.to || 'id' }));
+  if (name !== 'users' && shown.has('username')) plan.push({ col: 'username', table: 'users', to: 'username', show: 'nickname' });
+  const refs = {};
+  const nameCol = {};
+  for (const p of plan) {
+    if (!(p.table in nameCol)) {
+      const [info] = await pool.query(`PRAGMA table_info("${p.table}")`);
+      const have = info.map((c) => c.name);
+      nameCol[p.table] = NAME_COLUMNS.find((n) => have.includes(n)) ?? null;
+    }
+    const show = p.show ?? nameCol[p.table];
+    if (!show || show === p.to) continue; // 부서 · 직책처럼 이미 이름으로 가리키는 칸
+    const values = [...new Set(rows.map((r) => r[p.col]).filter((v) => v != null))].slice(0, 90);
+    if (!values.length) continue;
+    const [found] = await pool.query(`SELECT "${p.to}" AS k, "${show}" AS v FROM "${p.table}" WHERE "${p.to}" IN (?)`, [values]);
+    refs[p.col] = Object.fromEntries(found.map((f) => [String(f.k), String(f.v)]));
+  }
+  return refs;
 }
 
 // ── 정리 작업 (정해 둔 것만) ── count: 지울 줄 수 SQL, run: 지우는 SQL
@@ -146,6 +223,30 @@ export const CLEANUPS = [
     label: '두 달 지난 저장소 쓰기 횟수',
     desc: '하루마다 센 R2 쓰기 횟수 (오늘 · 최근 기록은 남김)',
     where: "FROM r2_usage WHERE day < date('now', '-62 days')",
+  },
+  {
+    key: 'old-ops-errors',
+    label: '90일 지난 서버 오류 기록',
+    desc: '운영 대시보드용 서버 오류(500) 기록',
+    where: "FROM ops_errors WHERE created_at < datetime('now', '+9 hours', '-90 days')",
+  },
+  {
+    key: 'old-ops-logins',
+    label: '90일 지난 로그인 실패 기록',
+    desc: '운영 대시보드용 로그인 실패 기록',
+    where: "FROM ops_login_failures WHERE created_at < datetime('now', '+9 hours', '-90 days')",
+  },
+  {
+    key: 'old-ops-realtime',
+    label: '30일 지난 연결 끊김 기록',
+    desc: '운영 대시보드용 채팅 연결 끊김 기록',
+    where: "FROM ops_realtime_events WHERE created_at < datetime('now', '+9 hours', '-30 days')",
+  },
+  {
+    key: 'old-ops-jobs',
+    label: '30일 지난 예약 실행 기록',
+    desc: '2시간마다 쌓이는 예약 실행 결과',
+    where: "FROM ops_job_runs WHERE created_at < datetime('now', '+9 hours', '-30 days')",
   },
 ];
 

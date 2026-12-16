@@ -6,6 +6,7 @@ import OrgPanel from './OrgPanel.jsx';
 import AccountsPanel from './AccountsPanel.jsx';
 import LogsPanel from './LogsPanel.jsx';
 import DataPanel from './DataPanel.jsx';
+import OpsDashboardPanel from './OpsDashboardPanel.jsx';
 
 // 관리자 페이지 (/admin/:tab, 관리자 이상) — 2026-12-11 틀
 //   탭마다 담당이 나눠 채운다 (12/11 팀 회의): 탭 하나 = 파일 하나 (pages/admin/○○Panel.jsx)
@@ -14,9 +15,11 @@ import DataPanel from './DataPanel.jsx';
 //   users    사용자 — 로그인 기록 · 세션 · 강제 로그아웃 · 차단 (준비 중)
 //   logs     로그 — 관리자 작업 · 드라이브 활동 · 업무 처리 · 로그인(준비 중) (LogsPanel)
 //   data     데이터 — DB · 저장소 현황, 표 보기(읽기 전용), 정해 둔 정리 (최종 관리자만, DataPanel)
+//   ops      대시보드 — 운영 경고 · 서비스 상태 · 지표 · 채팅 문제 · 결재 막힘 · 봇 · 보안 · 오류 신고 (OpsDashboardPanel, 운영 기록은 아직 시험 데이터)
 //   policy   정책 — 약관 버전 · 비밀번호 정책 (최종 관리자만, 준비 중)
 // 새 탭은 TABS 에 한 줄 + Panel 파일 하나
 const TABS = [
+  { key: 'ops', label: '대시보드', desc: '놓치면 안 되는 경고와 서비스 상태, 채팅 · 봇 · 결재 지표를 한눈에 봐요. 칸을 누르면 자세한 기록으로 가요.', preview: true },
   { key: 'org', label: '조직', desc: '부서를 만들고 사람의 부서 · 직책 · 권한을 정해요.' },
   { key: 'accounts', label: '계정', desc: '비밀번호를 잊은 사람에게 임시 비밀번호를 만들어 줘요.' },
   { key: 'users', label: '사용자', desc: '로그인 기록 · 접속 중인 곳 · 차단을 관리해요.' },
@@ -47,11 +50,13 @@ export default function AdminPage() {
             {t.label}
             {t.key === 'accounts' && resetCount > 0 && <span className="adm-tab-badge">{resetCount}</span>}
             {t.ownerOnly && <span className="adm-tab-owner">최종</span>}
+            {t.preview && <span className="adm-tab-owner">시험 중</span>}
           </NavLink>
         ))}
       </nav>
       <p className="muted adm-desc">{current.desc}</p>
       <div className="adm-body" key={current.key}>
+        {current.key === 'ops' && <OpsDashboardPanel />}
         {current.key === 'org' && <OrgPanel />}
         {current.key === 'accounts' && <AccountsPanel />}
         {current.key === 'logs' && <LogsPanel />}

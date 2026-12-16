@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth.js';
 import { api } from '../../lib/api.js';
 import Dialog from '../../components/common/Dialog.jsx';
+import { columnLabel, formatCell, rowTitle, filterColumn, isInternalColumn, TABLE_DESC } from './dataLabels.js';
 
 // 관리자 페이지 '데이터' 탭 (/admin/data, 최종 관리자만, 2026-12-11) — 현황 + 보기 + 정해 둔 정리
 //   현황: DB 크기 · 표 수 · 줄 수, 드라이브 저장소(R2) 사용량 · 오늘 쓰기 횟수 (추가 요금 상한 대비)
 //   정리: 서버가 정해 둔 작업만 (지울 줄 수를 먼저 보여 주고 확인 창)
-//   표 보기: 읽기 전용, 최근 줄부터. 비밀 칸(해시 · 토큰)은 •••, 본인만 보는 연락처는 (본인만)
+//   데이터 상세(표 보기): 읽기 전용, 최근 줄부터. 비밀 칸(해시 · 토큰)은 •••, 본인만 보는 연락처는 (본인만), 메시지 본문은 (대화 내용)
+//     칸 이름 · 값은 한국어로(dataLabels.js), 번호는 이름으로, 줄을 누르면 자세히 보기 (2026-12-16)
 //   고치기 · 지우기는 각 기능 화면에서 (연결된 데이터가 어긋나지 않게)
+//   주소로 바로 열기: /admin/data?table=ops_errors&q=drive — 대시보드 탭에서 칸을 누르면 이렇게 들어옴
 const fmtBytes = (n) => {
   if (n == null) return '-';
   if (n < 1024) return `${n}B`;
@@ -24,7 +28,12 @@ export default function DataPanel() {
   const [error, setError] = useState('');
   const [note, setNote] = useState(null);
   const [confirm, setConfirm] = useState(null); // 정리 확인 창
-  const [open, setOpen] = useState(null); // 보고 있는 표 이름
+  const [params] = useSearchParams();
+  const [open, setOpen] = useState(() => params.get('table')); // 보고 있는 표 이름 (주소의 ?table= 로 처음부터 열 수 있음)
+  // 주소로 열린 표의 처음 조건 (?q= 찾기 글자 · ?days= 기간 · ?f= 'status:진행' 걸러 보기)
+  const [first] = useState(() => ({ q: params.get('q') ?? '', days: params.get('days'), f: params.get('f') ?? '' }));
+  const [listQ, setListQ] = useState(''); // 표 목록 찾기
+  const [showEmpty, setShowEmpty] = useState(false); // 빈 표(0줄)도 보기
 
   const load = useCallback(() => {
     Promise.all([api('/admin/data', { token }), api('/admin/data/cleanups', { token })])
@@ -58,7 +67,12 @@ export default function DataPanel() {
   const totalRows = overview?.tables.reduce((n, t) => n + t.rows, 0) ?? 0;
   const s = overview?.storage;
   const usedPct = s ? Math.min(100, (s.bytes / s.maxBytes) * 100) : 0;
-  const areas = overview ? [...new Set(overview.tables.map((t) => t.area))] : [];
+  // 표 목록: 찾기 글자(이름 · 설명 · DB 이름) + 빈 표는 접어 둠 (찾을 때 · 열어 둔 표는 보임)
+  const word = listQ.trim().toLowerCase();
+  const matches = (t) => !word || `${t.label} ${t.name} ${TABLE_DESC[t.name] ?? ''}`.toLowerCase().includes(word);
+  const listed = overview ? overview.tables.filter((t) => matches(t) && (showEmpty || word || t.rows > 0 || t.name === open)) : [];
+  const emptyCount = overview ? overview.tables.filter((t) => matches(t) && t.rows === 0 && t.name !== open).length : 0;
+  const areas = [...new Set(listed.map((t) => t.area))];
 
   return (
     <>
@@ -121,8 +135,9 @@ export default function DataPanel() {
       {/* 표 */}
       <section className="adm-card" aria-labelledby="adm-tables">
         <header className="adm-card-head">
-          <h2 id="adm-tables">표</h2>
+          <h2 id="adm-tables">데이터 상세</h2>
           <span className="muted">누르면 내용을 볼 수 있어요 (읽기 전용)</span>
+          <input className="adm-search" value={listQ} onChange={(e) => setListQ(e.target.value)} placeholder="표 찾기 (예: 결재, 로그인)" aria-label="표 찾기" />
         </header>
         {!overview && !error && <p className="muted adm-pad">불러오는 중…</p>}
         {/* 묶음별 세로 목록: 이름 ……… 줄 수 (누르면 아래에 표 보기) */}
@@ -131,12 +146,15 @@ export default function DataPanel() {
             <div key={area} className="adm-area">
               <h3>{area}</h3>
               <ul className="adm-tables">
-                {overview.tables
+                {listed
                   .filter((t) => t.area === area)
                   .map((t) => (
                     <li key={t.name}>
-                      <button type="button" className={`adm-table-row ${open === t.name ? 'on' : ''}`} onClick={() => setOpen(open === t.name ? null : t.name)} title={t.name} aria-pressed={open === t.name}>
-                        <span>{t.label}</span>
+                      <button type="button" className={`adm-table-row ${open === t.name ? 'on' : ''} ${t.rows === 0 ? 'empty' : ''}`} onClick={() => setOpen(open === t.name ? null : t.name)} title={t.name} aria-pressed={open === t.name}>
+                        <span className="adm-table-name">
+                          {t.label}
+                          {TABLE_DESC[t.name] && <em>{TABLE_DESC[t.name]}</em>}
+                        </span>
                         <small>{num(t.rows)}</small>
                       </button>
                     </li>
@@ -145,9 +163,15 @@ export default function DataPanel() {
             </div>
           ))}
         </div>
+        {overview && word && listed.length === 0 && <p className="muted adm-pad">찾는 표가 없어요.</p>}
+        {overview && !word && emptyCount > 0 && (
+          <button type="button" className="adm-empties" onClick={() => setShowEmpty(!showEmpty)} aria-expanded={showEmpty}>
+            {showEmpty ? '▾ 빈 표 접기' : `▸ 빈 표 ${emptyCount}개 보기`}
+          </button>
+        )}
       </section>
 
-      {open && <TableViewer key={open} name={open} token={token} onClose={() => setOpen(null)} />}
+      {open && <TableViewer key={open} name={open} initial={open === params.get('table') ? first : null} token={token} onClose={() => setOpen(null)} />}
 
       {confirm && (
         <Dialog title="데이터 정리" className="admin-dialog" onClose={() => setConfirm(null)}>
@@ -170,15 +194,52 @@ export default function DataPanel() {
   );
 }
 
-// 표 하나 보기 (읽기 전용): 최근 줄부터 30줄씩, 찾기
+// 표 하나 보기 (읽기 전용): 최근 줄부터 30줄씩
+//   칸 이름 · 값은 dataLabels.js 로 읽기 쉽게 (원래 DB 이름은 칸 머리 아래 작은 글씨),
+//   다른 표를 가리키는 번호는 이름으로 (서버 refs), 줄을 누르면 오른쪽에 그 줄 전체 (자세히 보기)
+//   2차: 칸 머리를 누르면 정렬 (내림 → 오름 → 처음대로) · 기간(오늘 · 7일 · 30일) · 상태 같은 칸으로 걸러 보기 · 칸 고르기(표마다 이 브라우저에 기억)
 const LIMIT = 30;
-function TableViewer({ name, token, onClose }) {
+const COLS_KEY = 'tt.dataCols';
+const PERIODS = [
+  [null, '전체'],
+  ['0', '오늘'],
+  ['7', '7일'],
+  ['30', '30일'],
+];
+function readCols() {
+  try {
+    return JSON.parse(localStorage.getItem(COLS_KEY)) ?? {};
+  } catch {
+    return {};
+  }
+}
+function TableViewer({ name, initial, token, onClose }) {
   const [offset, setOffset] = useState(0);
-  const [keyword, setKeyword] = useState('');
-  const [q, setQ] = useState('');
+  const [keyword, setKeyword] = useState(initial?.q ?? '');
+  const [q, setQ] = useState((initial?.q ?? '').trim());
+  const [days, setDays] = useState(initial?.days ?? null);
+  const [f, setF] = useState(initial?.f ?? '');
+  const [sort, setSort] = useState(null); // { col, dir }
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [sel, setSel] = useState(null); // 자세히 보는 줄의 rowid
+  const [pref, setPref] = useState(() => readCols()[name] ?? {}); // { 칸: true(보임) | false(숨김) }
+  const [picker, setPicker] = useState(false);
   const box = useRef(null);
+  const pickRef = useRef(null);
+
+  // 칸 고르기: 바깥을 누르거나 Esc 면 닫기
+  useEffect(() => {
+    if (!picker) return undefined;
+    const onDown = (e) => !pickRef.current?.contains(e.target) && setPicker(false);
+    const onKey = (e) => e.key === 'Escape' && setPicker(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [picker]);
 
   // 표 목록 아래에 열리므로, 열면 그 자리로 내려가 보이게
   useEffect(() => {
@@ -193,7 +254,15 @@ function TableViewer({ name, token, onClose }) {
   }, [keyword]);
   useEffect(() => {
     let alive = true;
-    api(`/admin/data/tables/${name}?offset=${offset}&limit=${LIMIT}${q ? `&q=${encodeURIComponent(q)}` : ''}`, { token })
+    const qs = new URLSearchParams({ offset: String(offset), limit: String(LIMIT) });
+    if (q) qs.set('q', q);
+    if (days != null) qs.set('days', days);
+    if (f) qs.set('f', f);
+    if (sort) {
+      qs.set('sort', sort.col);
+      qs.set('dir', sort.dir);
+    }
+    api(`/admin/data/tables/${name}?${qs}`, { token })
       .then((d) => {
         if (!alive) return;
         setData(d);
@@ -203,10 +272,34 @@ function TableViewer({ name, token, onClose }) {
     return () => {
       alive = false;
     };
-  }, [name, offset, q, token]);
+  }, [name, offset, q, days, f, sort, token]);
 
+  const savePref = (next) => {
+    setPref(next);
+    const all = readCols();
+    if (Object.keys(next).length) all[name] = next;
+    else delete all[name];
+    localStorage.setItem(COLS_KEY, JSON.stringify(all));
+  };
+  const changeFilter = (setter) => (v) => {
+    setter(v);
+    setOffset(0);
+    setSel(null);
+  };
+  const toggleSort = (col) => {
+    setOffset(0);
+    setSort((s) => (s?.col !== col ? { col, dir: 'desc' } : s.dir === 'desc' ? { col, dir: 'asc' } : null));
+  };
+
+  // 보일 칸: 고른 것 → 아니면 내부용 칸 · 이 쪽에서 전부 비어 있는 칸은 숨김
+  const cols = data?.columns ?? [];
+  const emptyCol = (i) => data.rows.length > 0 && data.rows.every((r) => r[i] == null);
+  const shown = cols.map((c, i) => pref[c.name] ?? !(isInternalColumn(c.name) || (data && emptyCol(i))));
+  const hiddenCount = shown.filter((x) => !x).length;
+  const filter = data ? filterColumn(name, cols) : null;
   const from = data ? Math.min(data.total, offset + 1) : 0;
   const to = data ? Math.min(data.total, offset + LIMIT) : 0;
+  const narrowed = q || days != null || f;
 
   return (
     <section ref={box} className="adm-card adm-viewer" aria-label={`${data?.label ?? name} 표`}>
@@ -219,48 +312,221 @@ function TableViewer({ name, token, onClose }) {
           ✕
         </button>
       </header>
+      {data && (
+        <div className="adm-viewer-tools">
+          {data.dateColumn && (
+            <div className="adm-seg" role="group" aria-label={`기간 (${columnLabel(name, data.dateColumn)})`} title={`${columnLabel(name, data.dateColumn)} 기준`}>
+              {PERIODS.map(([v, label]) => (
+                <button key={label} type="button" className={days === v ? 'on' : ''} aria-pressed={days === v} onClick={() => changeFilter(setDays)(v)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {filter && (
+            <div className="adm-seg" role="group" aria-label={`${columnLabel(name, filter.col)}로 걸러 보기`}>
+              <button type="button" className={!f ? 'on' : ''} aria-pressed={!f} onClick={() => changeFilter(setF)('')}>
+                {columnLabel(name, filter.col)} 전체
+              </button>
+              {filter.options.map(([v, label]) => {
+                const key = `${filter.col}:${v}`;
+                return (
+                  <button key={v} type="button" className={f === key ? 'on' : ''} aria-pressed={f === key} onClick={() => changeFilter(setF)(key)}>
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {narrowed && (
+            <button
+              type="button"
+              className="adm-link"
+              onClick={() => {
+                setKeyword('');
+                setQ('');
+                setDays(null);
+                setF('');
+                setOffset(0);
+              }}
+            >
+              조건 지우기
+            </button>
+          )}
+          <div className="adm-picker-wrap" ref={pickRef}>
+            <button type="button" className={`adm-btn ${picker ? 'on' : ''}`} onClick={() => setPicker(!picker)} aria-expanded={picker}>
+              칸 고르기{hiddenCount > 0 ? ` (${hiddenCount}개 숨김)` : ''} ▾
+            </button>
+            {picker && (
+              <div className="adm-picker" role="dialog" aria-label="보일 칸 고르기">
+                <div className="adm-picker-head">
+                  <b>보일 칸</b>
+                  <button type="button" className="adm-link" onClick={() => savePref({})}>
+                    처음대로
+                  </button>
+                </div>
+                {cols.map((c, i) => (
+                  <label key={c.name}>
+                    <input type="checkbox" checked={shown[i]} onChange={() => savePref({ ...pref, [c.name]: !shown[i] })} />
+                    {columnLabel(name, c.name)}
+                    <i>{isInternalColumn(c.name) ? '내부용' : emptyCol(i) ? '비어 있음' : c.name}</i>
+                  </label>
+                ))}
+                <p className="muted">숨긴 칸도 줄을 누르면 자세히 보기에서 보여요. 이 표에서 기억해요.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       {error && <p className="form-error adm-pad">{error}</p>}
       {!data && !error && <p className="muted adm-pad">불러오는 중…</p>}
-      {data && data.rows.length === 0 && <p className="muted adm-pad">{q ? '찾는 줄이 없어요.' : '비어 있어요.'}</p>}
+      {data && data.rows.length === 0 && <p className="muted adm-pad">{narrowed ? '조건에 맞는 줄이 없어요.' : '비어 있어요.'}</p>}
       {data?.rows.length > 0 && (
-        <div className="adm-grid-wrap">
-          <table className="adm-grid">
-            <thead>
-              <tr>
-                {data.columns.map((c) => (
-                  <th key={c.name} title={c.type}>
-                    {c.name}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.rows.map((r, i) => (
-                <tr key={i}>
-                  {r.map((v, j) => (
-                    <td key={j} className={data.columns[j].hidden ? 'hidden' : v == null ? 'null' : ''} title={v ?? 'NULL'}>
-                      {v ?? 'NULL'}
-                    </td>
-                  ))}
+        <div className={`adm-viewer-body ${sel != null ? 'with-detail' : ''}`}>
+          <div className="adm-grid-wrap">
+            <table className="adm-grid">
+              <thead>
+                <tr>
+                  {cols.map((c, i) =>
+                    shown[i] ? (
+                      <th key={c.name} title={`${c.name} ${c.type}`} aria-sort={sort?.col === c.name ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+                        {c.hidden ? (
+                          <span>{columnLabel(name, c.name)}</span>
+                        ) : (
+                          <button type="button" className={`adm-sort ${sort?.col === c.name ? 'on' : ''}`} onClick={() => toggleSort(c.name)}>
+                            {columnLabel(name, c.name)}
+                            {sort?.col === c.name && <span aria-hidden="true">{sort.dir === 'asc' ? ' ▲' : ' ▼'}</span>}
+                          </button>
+                        )}
+                        <span className="adm-grid-raw">{c.name}</span>
+                      </th>
+                    ) : null,
+                  )}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.rows.map((r, i) => {
+                  const rowid = data.rowids?.[i];
+                  return (
+                    <tr key={rowid ?? i} className={sel === rowid ? 'on' : ''} onClick={() => setSel(sel === rowid ? null : rowid)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setSel(sel === rowid ? null : rowid)} aria-selected={sel === rowid}>
+                      {r.map((v, j) =>
+                        shown[j] ? (
+                          <td key={j} title={v ?? ''}>
+                            <CellView cell={formatCell(name, cols[j], v, data.refs)} />
+                          </td>
+                        ) : null,
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {sel != null && <RowDetail key={sel} name={name} rowid={sel} token={token} onClose={() => setSel(null)} />}
         </div>
       )}
       {data && data.total > LIMIT && (
         <div className="adm-pager">
           <button type="button" className="adm-btn" onClick={() => setOffset(Math.max(0, offset - LIMIT))} disabled={offset === 0}>
-            ← 더 최근
+            ← {sort ? '앞' : '더 최근'}
           </button>
           <span className="muted">
             {num(from)}–{num(to)} / {num(data.total)}
           </span>
           <button type="button" className="adm-btn" onClick={() => setOffset(offset + LIMIT)} disabled={to >= data.total}>
-            더 오래된 →
+            {sort ? '뒤' : '더 오래된'} →
           </button>
         </div>
       )}
     </section>
+  );
+}
+
+// 칸 하나 (표 · 자세히 보기 공통)
+function CellView({ cell }) {
+  if (cell.kind === 'null') return <span className="adm-v-null">{cell.text}</span>;
+  if (cell.kind === 'hidden') return <span className="adm-v-hidden">{cell.text}</span>;
+  if (cell.kind === 'chip') return <span className={`adm-chip ${cell.tone}`} title={cell.raw}>{cell.text}</span>;
+  if (cell.kind === 'ref') {
+    return (
+      <span className="adm-v-ref">
+        {cell.text}
+        {cell.sub && <small>{cell.sub}</small>}
+      </span>
+    );
+  }
+  if (cell.kind === 'json' && cell.lines) {
+    return (
+      <dl className="adm-v-json">
+        {cell.lines.map(([k, v], i) => (
+          <div key={i}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
+  if (cell.kind === 'json') return <span className="adm-v-json-short">{cell.text}</span>;
+  if (cell.kind === 'date') {
+    return (
+      <span className="adm-v-date">
+        {cell.text}
+        {cell.sub && <small>{cell.sub}</small>}
+      </span>
+    );
+  }
+  return cell.text;
+}
+
+// 자세히 보기: 그 줄을 서버에서 다시 받아 (값을 자르지 않고) 칸마다 위에서 아래로
+function RowDetail({ name, rowid, token, onClose }) {
+  const [d, setD] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let alive = true;
+    api(`/admin/data/tables/${name}/rows/${rowid}`, { token })
+      .then((x) => alive && setD(x))
+      .catch((e) => alive && setError(e.message));
+    return () => {
+      alive = false;
+    };
+  }, [name, rowid, token]);
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const title = d ? rowTitle(d.columns, d.row) : null;
+  return (
+    <aside className="adm-detail" aria-label="자세히 보기">
+      <div className="adm-detail-head">
+        <span className="muted">자세히 보기 · {rowid}번 줄</span>
+        <button type="button" className="adm-icon" onClick={onClose} aria-label="자세히 보기 닫기" title="닫기 (Esc)">
+          ✕
+        </button>
+      </div>
+      {error && <p className="form-error">{error}</p>}
+      {!d && !error && <p className="muted">불러오는 중…</p>}
+      {d && (
+        <>
+          {title && <h3>{title}</h3>}
+          <dl className="adm-detail-list">
+            {d.columns.map((c, i) => (
+              <div key={c.name}>
+                <dt title={c.name}>
+                  {columnLabel(name, c.name)}
+                  <small>{c.name}</small>
+                </dt>
+                <dd>
+                  <CellView cell={formatCell(name, c, d.row[i], d.refs, { full: true })} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+    </aside>
   );
 }
