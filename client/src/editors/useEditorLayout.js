@@ -6,7 +6,7 @@ import { useEffect, useReducer } from 'react';
 // - tree:   칸들이 놓인 모양. { dir: 'row'(좌우) | 'col'(위아래), children: [칸 id 또는 또 다른 묶음], sizes: [비율] }
 //           예) 왼쪽 A, 오른쪽은 위 B·아래 C → { dir:'row', children:['A', { dir:'col', children:['B','C'], sizes:[1,1] }], sizes:[1,1] }
 // 탭: { key, kind: 'file' | 'trash', fileId?, folderId?, name? }
-// 사람별로 브라우저(localStorage)에 기억 → 새로 고침해도 열어 둔 탭이 그대로
+// 사람별로 브라우저(localStorage)에 기억 → 새로 고침해도 열어 둔 탭이 그대로 (로그인 · 로그아웃하면 지움 — auth/AuthContext.jsx clearOpenFiles)
 export const MAX_GROUPS = 6;
 
 const newGroupId = () => `g${Math.random().toString(36).slice(2, 8)}`;

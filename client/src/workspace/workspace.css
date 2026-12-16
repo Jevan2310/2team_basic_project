@@ -90,7 +90,7 @@
    넓은 화면은 9% 라 지금처럼 최대 96px 에 닿음. container query(cqi)는 안 씀 — 칸 안의 position:fixed 팝업 기준이 바뀌는 부작용이 있어서 */
 .tt-chat .msg-list { padding: 32px clamp(16px, 9%, 96px); gap: 0; background: var(--surface); }
 .tt-chat .msg { gap: 12px; margin: 24px 0 0; }
-.tt-chat .msg-continued { margin-top: 6px; }
+.tt-chat .msg-continued { margin-top: 10px; } /* 같은 사람이 이어 쓴 글 사이 간격 (6px 은 좁아 보여서 조금 넓힘) */
 .tt-chat .msg-avatar { width: 48px; }
 .tt-chat .msg-body { align-items: flex-start; max-width: min(760px, 100%); flex: 1; }
 .tt-chat .msg-mine .msg-body { flex: 0 1 auto; max-width: min(640px, 80%); }
