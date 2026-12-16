@@ -19,6 +19,15 @@ async function copyText(text) {
   }
 }
 
+// 전달할 수 있는 메시지 (2026-12-16): 글 · 파일 · 폴더 · 업무 카드 · AI 답 (봇 인사 · 안내 · 확인 카드는 빼고). 서버도 같은 규칙으로 다시 확인
+const FORWARD_TYPES = new Set(['text', 'file', 'folder', 'card', 'bot']);
+function canForward(m) {
+  if (!FORWARD_TYPES.has(m.type) || m.pending) return false;
+  if (m.type !== 'bot') return true;
+  const meta = m.metadata ?? {};
+  return meta.mode !== 'hello' && meta.mode !== 'notice' && !meta.confirm;
+}
+
 // 메시지 메뉴 (PC: 우클릭한 자리, 휴대폰: 누른 말풍선 아래)
 // anchor = { x, y, aboveY, alignRight }: (x, y)에 띄우고, 아래 공간이 모자라면 aboveY 위쪽에 띄운다
 export default function MessageMenu({ message, mine, anchor, onClose, ctx }) {
@@ -85,6 +94,9 @@ export default function MessageMenu({ message, mine, anchor, onClose, ctx }) {
           <button type="button" role="menuitem" onClick={() => run(() => ctx.onShowReaders(message))}>읽음 확인</button>
           {(message.type === 'text' || message.type === 'bot') && (
             <button type="button" role="menuitem" onClick={() => run(() => copyText(message.content))}>복사</button>
+          )}
+          {canForward(message) && ctx.onForward && (
+            <button type="button" role="menuitem" onClick={() => run(() => ctx.onForward(message))}>전달</button>
           )}
           {mine && message.type === 'text' && (
             <button type="button" role="menuitem" onClick={() => run(() => ctx.onStartEdit(message.id))}>수정</button>

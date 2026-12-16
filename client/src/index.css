@@ -94,6 +94,67 @@ a { color: var(--primary); text-decoration: none; }
 .rail-drawn { color: var(--text-2); }
 .rail-me { display: flex; border-radius: 999px; }
 .rail-me:focus-visible, .rail-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.app-rail .rail-top { gap: 14px; } /* 묶음 사이에 선이 있어서 간격은 좁게 */
+.app-rail .rail-top .rail-group { gap: 6px; }
+.rail-icon { width: 44px; height: 44px; border-radius: 12px; }
+.rail-tip { position: fixed; z-index: var(--z-menu); transform: translateY(-50%); padding: 5px 9px; border-radius: 7px; background: var(--text); color: var(--surface); font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; pointer-events: none; box-shadow: 0 4px 12px rgb(15 23 42 / 0.2); animation: rail-tip-in 0.12s ease-out; }
+@keyframes rail-tip-in { from { opacity: 0; transform: translate(-4px, -50%); } }
+.rail-sep { display: block; width: 28px; height: 1px; flex-shrink: 0; background: var(--border-strong); }
+/* 즐겨찾기 Dock: 둥근 받침 안에 내가 고른 기능, 마우스를 올리면 살짝 커짐 */
+.rail-dock { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border-radius: 18px; background: var(--surface-2); border: 1px solid var(--border); }
+.rail-dock .rail-icon { transition: transform 0.15s var(--ease), background 0.15s; }
+.rail-dock .rail-icon:hover { transform: scale(1.1); }
+/* 편집 중: 아이폰 홈 화면처럼 살짝 흔들림 (움직임 줄이기 설정이면 안 흔들림) */
+.rail-dock.editing { border-style: dashed; border-color: var(--primary); }
+.rail-dock.editing .rail-icon { animation: rail-wiggle 0.32s ease-in-out infinite alternate; }
+.rail-dock.editing .rail-icon:nth-child(2n) { animation-delay: -0.16s; }
+@keyframes rail-wiggle { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .rail-dock.editing .rail-icon { animation: none; } }
+.rail-dock-edit-wrap { position: relative; }
+.rail-dock-edit { display: grid; place-items: center; width: 36px; height: 36px; margin-top: 2px; padding: 0; border: 1.5px dashed var(--border-strong); border-radius: 999px; background: none; color: var(--muted); cursor: pointer; transition: color 0.15s, border-color 0.15s, background 0.15s; }
+.rail-dock-edit:hover { color: var(--primary); border-color: var(--primary); }
+.rail-dock-edit[aria-expanded="true"] { border-style: solid; border-color: var(--primary); background: var(--primary); color: var(--d-surface, #fff); }
+.rail-badge.rail-badge-soft { top: 2px; right: 0; background: var(--primary); color: var(--d-surface, #fff); }
+.rail-fav-pop { position: fixed; left: 80px; top: 50%; transform: translateY(-50%); z-index: var(--z-menu); width: 220px; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 32px rgb(15 23 42 / 0.18); text-align: left; }
+.rail-fav-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--text); }
+.rail-fav-title small { margin-left: 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.rail-fav-help { margin: 2px 0 10px; font-size: 12px; color: var(--muted); }
+.rail-fav-pop ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rail-fav-opt { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: none; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
+.rail-fav-opt .icon { color: var(--muted); }
+.rail-fav-opt span:nth-child(2) { flex: 1; }
+.rail-fav-opt:hover:not(:disabled) { background: var(--d-fill-2, #f1f5f9); }
+.rail-fav-opt:disabled { opacity: 0.4; cursor: default; }
+.rail-fav-opt.on .icon { color: var(--primary); }
+.rail-fav-check { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1.5px solid var(--border-strong); border-radius: 999px; font-size: 11px; font-weight: 700; }
+.rail-fav-opt.on .rail-fav-check { border-color: var(--primary); background: var(--primary); color: var(--d-surface, #fff); }
+.rail-fav-done { width: 100%; margin-top: 10px; padding: 8px; border: none; border-radius: 8px; background: var(--primary); color: var(--d-surface, #fff); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+/* ⚙ 설정 창 (왼쪽 줄 옆) · 휴대폰 더보기 안의 설정 */
+.rail-settings-wrap { position: relative; }
+.rail-settings-pop { position: fixed; left: 80px; bottom: 24px; z-index: var(--z-menu); width: 260px; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 32px rgb(15 23 42 / 0.18); }
+.rail-settings-title { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: var(--text); }
+.rail-settings-me { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
+.rail-settings-who { flex: 1; min-width: 0; display: flex; flex-direction: column; } /* 프로필 동그라미도 span 이라 > span 으로 잡으면 늘어남 */
+.rail-settings-me strong { font-size: 14px; color: var(--text); }
+.rail-settings-me small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.rail-settings-edit { flex-shrink: 0; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.rail-settings-edit:hover { border-color: var(--primary); color: var(--primary); }
+.rail-settings-label { margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.rail-theme { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 3px; border-radius: 10px; background: var(--d-fill-2, #f1f5f9); }
+.rail-theme button { padding: 6px 0; border: none; border-radius: 8px; background: none; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.rail-theme button.on { background: var(--surface); color: var(--primary); box-shadow: 0 1px 3px rgb(15 23 42 / 0.12); }
+.rail-sheet-settings { margin: 6px 0; padding: 12px 8px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.rail-sheet-settings .rail-settings-title { display: none; }
+/* 휴대폰 전용: 더보기 버튼 · 시트 (데스크톱에서는 안 보임) */
+.rail-more-btn { display: none; }
+.rail-sheet-scrim { position: fixed; inset: 0; z-index: var(--z-dialog); background: rgb(0 0 0 / 0.32); }
+.rail-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: calc(var(--z-dialog) + 1); display: flex; flex-direction: column; padding: 6px 12px calc(14px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; background: var(--surface); box-shadow: 0 -10px 30px rgb(0 0 0 / 0.2); animation: slide-up-in 0.2s ease-out; }
+.rail-sheet-handle { width: 36px; height: 4px; margin: 4px auto 10px; border-radius: 2px; background: var(--border-strong); }
+.rail-sheet-item { display: flex; align-items: center; gap: 14px; width: 100%; padding: 13px 8px; border: none; border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 15px; font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; }
+.rail-sheet-item .icon { color: var(--text-2); }
+.rail-sheet-item:active { background: var(--d-fill-2, #f1f5f9); }
+.rail-sheet-item.danger, .rail-sheet-item.danger .icon { color: var(--d-red-text, #dc2626); }
+.rail-sheet-count { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
 .page { max-width: 720px; margin: 0 auto; padding: 24px 16px; }
 .status-list { line-height: 2; padding-left: 20px; }
 .topnav .me { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; text-decoration: none; }
@@ -217,16 +278,8 @@ a { color: var(--primary); text-decoration: none; }
 .msg-input-row { display: flex; gap: 8px; align-items: flex-end; }
 .msg-input textarea { flex: 1; min-width: 0; resize: none; max-height: 120px; field-sizing: content; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font: inherit; line-height: 1.4; }
 .msg-input textarea:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
-/* "@봇" 파란 글씨 (2026-12-14) — 입력칸: textarea 뒤에 같은 글을 그린 거울 층을 깔고 textarea 글자는 투명(커서만 보임).
-   거울의 글꼴 · 여백은 MessageInput 이 textarea 의 계산된 값을 그대로 복사해서 맞춤. 말풍선은 span 하나만 색칠 */
-.bot-mention { color: var(--d-blue-text, #2563eb); font-weight: 600; }
 .msg-field { position: relative; flex: 1; min-width: 0; display: flex; }
 .msg-field > textarea { flex: 1; min-width: 0; }
-.msg-field-mirror { position: absolute; inset: 0; overflow: hidden; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; border-style: solid; border-color: transparent; color: var(--text); }
-.msg-field.has-mention > textarea { color: transparent; caret-color: var(--text); background: transparent; }
-.msg-field.has-mention > textarea::selection { color: transparent; }
-/* 입력칸에선 굵게 안 함 — 굵은 글자는 폭이 달라져서 뒤 글자 · 커서 위치가 textarea 와 어긋남 (말풍선만 굵게) */
-.msg-field-mirror .bot-mention { font-weight: inherit; }
 /* 2026-12-14: 예시 문구(placeholder)는 한 줄로만 — 화면을 줄이면 넘치는 부분은 … 로 잘림.
    (field-sizing: content 라 예시 문구가 길면 줄바꿈되면서 입력칸·채팅방이 위아래로 늘어났음)
    글자를 치기 시작하면 :placeholder-shown 이 풀려서 평소처럼 줄바꿈되고 늘어남 */
@@ -240,10 +293,23 @@ a { color: var(--primary); text-decoration: none; }
 .badge-unread { display: inline-block; min-width: 20px; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 12px; font-weight: 700; text-align: center; line-height: 18px; }
 .room-meta .badge-unread { margin-left: 0; }
 
-.toasts { position: fixed; right: 20px; bottom: 92px; z-index: var(--z-toast); display: flex; flex-direction: column; gap: 8px; max-width: min(340px, calc(100vw - 32px)); }
-.toast { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 14px; border: 1px solid var(--border); border-left: 4px solid var(--primary); border-radius: 10px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); font: inherit; cursor: pointer; }
-.toast strong { font-size: 13px; }
-.toast span { font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toasts { position: fixed; top: 72px; right: 20px; z-index: var(--z-toast); width: min(340px, calc(100vw - 32px)); }
+.toast { position: relative; display: flex; align-items: center; gap: 8px; overflow: hidden; padding: 12px 10px 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 10px 28px rgb(15 23 42 / 0.16); animation: toast-in 0.22s var(--ease); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-10px); } }
+.toast-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 0; border: none; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.toast-main strong { font-size: 13px; }
+.toast-main span { font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast-icon { flex-shrink: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--primary-soft); color: var(--primary); }
+.toast-main span.toast-only { color: var(--text); font-weight: 600; white-space: normal; } /* 제목 없는 안내: 내용만 한 줄 굵게 */
+.toast-error .toast-icon { background: var(--d-red-soft, #fef2f2); color: var(--d-red-text, #dc2626); }
+.toast-error .toast-timer { background: var(--d-red-text, #dc2626); }
+.toast-side { flex-shrink: 0; display: flex; align-items: center; gap: 4px; }
+.toast-more { padding: 1px 7px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-size: 11px; font-weight: 700; }
+.toast-close { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: none; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.toast-close:hover { background: var(--d-fill-2, #f1f5f9); color: var(--text); }
+/* 남은 시간 줄 (아래 가장자리, 줄어듦) */
+.toast-timer { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--primary); opacity: 0.5; transform-origin: left; animation: toast-timer linear forwards; }
+@keyframes toast-timer { to { transform: scaleX(0); } }
 
 /* 채팅 팝업의 방 목록·불러오는 중/오류 화면 */
 .no-room-close { position: absolute; top: 10px; right: 12px; }
@@ -322,7 +388,6 @@ a { color: var(--primary); text-decoration: none; }
 .dialog-backdrop { animation: fade-in 0.15s ease-out; }
 .dialog { animation: dialog-in var(--motion) var(--ease); }            /* 창: 살짝 커지며 나타남 (점검 mo4) */
 @keyframes dialog-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
-.toast { animation: slide-up-in var(--motion) var(--ease); }           /* 알림: 아래에서 올라옴 (점검 mo8) */
 .form-ok, .form-error { animation: fade-in 0.2s ease-out; }
 
 
@@ -506,12 +571,22 @@ button.widget-room-title:hover { background: var(--d-fill, #f5f3ef); }
   .app-rail { width: auto; height: 60px; padding: 6px 8px; flex-direction: row; gap: 4px; overflow-x: auto; overflow-y: hidden; border-right: none; border-top: 1px solid var(--border); }
   .rail-top, .rail-group, .rail-bottom { flex-direction: row; gap: 4px; }
   .rail-logo { display: none; }
+  .rail-tip { display: none; } /* 휴대폰: 말풍선 없음 */
+  .rail-sep { width: 1px; height: 28px; align-self: center; }
+  /* 아래 막대 (2026-12-16): 받침 · 구분선 없이 아이콘을 고르게 펼침. 넘치는 것은 더보기 시트로 */
+  .app-rail { justify-content: center; padding: 6px 4px; overflow-x: hidden; }
+  .app-rail .rail-top { flex: 1; justify-content: space-around; gap: 0; }
+  .app-rail .rail-top .rail-group, .rail-dock { display: contents; }
+  .rail-bottom, .rail-desktop-only, .rail-fav-extra { display: none !important; }
+  .rail-more-btn { display: grid; }
+  .rail-icon { width: 48px; height: 44px; }
+  .rail-fav-pop { left: 8px; top: auto; bottom: 70px; transform: none; }
   .rail-me .avatar { width: 40px !important; height: 40px !important; }
   .drive-layout:not(.show-explorer) .drive-notice-float { top: 44px; }
   .chat-widget { inset: 0; width: auto; height: auto; border: none; border-radius: 0; z-index: var(--z-widget-full); transform-origin: bottom center; }
   .chat-fab.open { display: none; }   /* 휴대폰: 창이 화면 전체라 — 버튼으로 닫음 */
   .chat-fab { right: 16px; bottom: 76px; }
-  .toasts { right: 16px; bottom: 144px; }
+  .toasts { top: 10px; right: 12px; left: 12px; width: auto; } /* 휴대폰: 위쪽 가운데 */
 }
 
 /* 폴더 권한 창 */
@@ -773,6 +848,39 @@ button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.og-person):not(.pe
 .msg-read-line::before, .msg-read-line::after { content: ''; flex: 1; height: 1px; background: #a5b4fc; }
 
 /* 단체 채팅 초대 창 (chat/InviteDialog.jsx) */
+.msg-forwarded { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.bot-shared-q { margin: 2px 0 6px; padding: 6px 10px; border-left: 3px solid var(--border-strong); border-radius: 0 8px 8px 0; background: var(--d-fill-2, #f1f5f9); font-size: 13px; color: var(--text-2); white-space: pre-wrap; }
+/* 전달하기 창 (2026-12-16): 회색 · 보라 한 가지, 줄 전체를 눌러 고름(오른쪽 동그라미 ✓), 방이 많으면 목록만 스크롤 */
+.dialog.fw-dialog { width: min(400px, 100%); max-height: 86vh; overflow-x: hidden; }
+.fw { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.fw-preview { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-left: 3px solid var(--primary); border-radius: 0 8px 8px 0; background: var(--surface-2); color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.fw-preview > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fw-preview .icon { flex-shrink: 0; margin-top: 2px; color: var(--muted); }
+.fw-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--muted); }
+.fw-search:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--d-indigo-soft, #eef2ff); }
+.fw-search input { flex: 1; min-width: 0; padding: 9px 0; border: none; outline: none; background: none; color: var(--text); font: inherit; font-size: 14px; }
+.fw-tabs { display: flex; gap: 4px; }
+.fw-tabs button { padding: 5px 12px; border: 1px solid var(--border); border-radius: 999px; background: none; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.fw-tabs button.on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+.fw-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fw-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px 4px 10px; border: none; border-radius: 999px; background: var(--primary); color: var(--d-surface, #fff); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.fw-list { min-height: 120px; max-height: 300px; overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
+.fw-head { margin: 10px 0 4px; padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.fw-list section:first-child .fw-head { margin-top: 2px; }
+.fw-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 6px; border: none; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.fw-row:hover { background: var(--d-fill-2, #f1f5f9); }
+.fw-row.on { background: var(--primary-soft); }
+.fw-mark { flex-shrink: 0; display: inline-grid; place-items: center; width: 24px; color: var(--text-3); font-size: 15px; font-weight: 700; }
+.fw-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw-row small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.fw-check { margin-left: auto; flex-shrink: 0; display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1.5px solid var(--border-strong); border-radius: 999px; color: var(--d-surface, #fff); }
+.fw-row.on .fw-check { border-color: var(--primary); background: var(--primary); }
+.fw-empty { margin: 24px 0; text-align: center; color: var(--muted); font-size: 13px; }
+.fw-buttons { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+.fw-cancel, .fw-send { padding: 9px 16px; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.fw-cancel { border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); }
+.fw-send { border: none; background: var(--primary); color: var(--d-surface, #fff); }
+.fw-send:disabled { opacity: 0.45; cursor: default; }
 .dialog.invite-dialog { width: min(420px, 100%); max-height: 80vh; overflow-x: hidden; }
 .invite { display: flex; flex-direction: column; gap: 10px; }
 .invite-room { margin: 0; }

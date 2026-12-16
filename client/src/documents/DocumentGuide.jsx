@@ -46,7 +46,7 @@ export default function DocumentGuide({ onClose }) {
             <li>고치기 · 상태 바꾸기: 등록한 사람 · 담당자 · 담당 부서 사람 · 관리자. 지우기: 등록한 사람 · 관리자.</li>
             <li>발송한 공문은 고칠 수 없어요. 고치려면 단계에서 &quot;작성중&quot;을 눌러 발송을 취소해요.</li>
             <li>
-              <strong>@봇</strong>에게 &quot;내 담당 공문 뭐 있어?&quot;, &quot;새솔시 공문 찾아줘&quot;처럼 물어볼 수 있어요.
+              입력칸 <strong>🤖 AI 봇</strong>에게 &quot;내 담당 공문 뭐 있어?&quot;, &quot;새솔시 공문 찾아줘&quot;처럼 물어볼 수 있어요.
             </li>
           </ul>
         </section>

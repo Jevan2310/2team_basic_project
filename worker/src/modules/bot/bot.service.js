@@ -13,7 +13,7 @@ import { signPayload, verifyPayload, useOnce } from './actionToken.js';
 
 // ── AI 봇 (12단계 + 챗봇 확장) ──
 // 1) 문서 질문: 볼 수 있는 봇 허용 폴더의 조각만 검색 → 찾은 조각 + 질문을 AI(Claude 또는 Gemma)에게 → 답 + 출처 파일 카드
-//    단체방 등의 "@봇 …" 은 방 사람 모두가 보므로 지금처럼 전체 공개 문서만, 답은 메시지로 저장
+//    (단체방 "@봇 …" 으로 부르기는 2026-12-16 에 뺌 — 봇 방 또는 🤖 나만 보는 질문으로만)
 // 2) 업무 도우미(agent.js): 봇 방의 글, 다른 방의 🤖(나만 보는 질문) → AI 가 도구(tools/)를 골라 요청한 사람 권한으로 실행
 //    데이터가 바뀌는 일은 확인 카드 → [실행]을 눌러야 함. 나만 보는 답은 [방에 공유]로 방에 남길 수 있음
 // AI 가 없으면(키·바인딩 없음) AI 없이 "찾은 문서"만 보여 준다 (시연·시험 가능)
@@ -57,7 +57,7 @@ export async function getOrCreateBotRoom(user) {
       type: 'bot',
       content:
         '안녕하세요, 드라이브 봇이에요. 🤖\n공유 드라이브 문서에서 찾아서 답해 드려요. 예) "연차 신청 어떻게 해?"\n' +
-        '단체 채팅방에서는 "@봇 질문"처럼 물어보면 돼요. 내가 볼 수 있고 봇 사용을 허용한 폴더의 문서만 읽어요.',
+        '채팅방 오른쪽 아래 🤖 를 누르면 언제든 이 대화를 열 수 있어요 (나만 보여요). 내가 볼 수 있고 봇 사용을 허용한 폴더의 문서만 읽어요.',
       metadata: { sources: [], mode: 'hello' },
     });
     await markRead(room.id, user.id, hello.id);
@@ -231,19 +231,21 @@ export async function answer(question, { room, asker }) {
 }
 
 // ── 질문 받기 ──
-// 봇 1:1 방: 모든 글이 질문 / 다른 방: "@봇" 으로 시작하는 글만 (나만 보는 질문은 소켓 bot:ask 로 따로)
-export function isQuestionFor(room, text) {
-  if (room.type === 'bot') return true;
-  return /^\s*@봇(?=$|[\s,:])/u.test(text);
+// 봇 1:1 방: 모든 글이 질문. 다른 방에서는 봇을 글로 부르지 않음 — 🤖 버튼(나만 보는 질문, 소켓 bot:ask)으로만
+// (2026-12-16 중간 발표 뒤 팀 논의: 단체방 "@봇 …" 은 명령 글이 방 사람 모두에게 보여서 뺌)
+export function isQuestionFor(room) {
+  return room.type === 'bot';
 }
 
 // 봇 답을 방에 메시지로 저장하고 알림
-async function postBotMessage(room, content, metadata) {
+// byUserId: 전달 · 공유한 사람 — 그 사람에게는 알림 · 안 읽은 수를 띄우지 않고 읽은 것으로 (내가 보낸 거라)
+async function postBotMessage(room, content, metadata, byUserId = null) {
   const io = getIo();
   const bot = await botUser();
   const saved = await saveMessage({ roomId: room.id, userId: bot.id, type: 'bot', content, metadata });
   io.to(`room:${room.id}`).emit('message:new', saved);
-  const members = await listMemberIds(room.id);
+  if (byUserId) await markRead(room.id, byUserId, saved.id);
+  const members = (await listMemberIds(room.id)).filter((id) => id !== byUserId);
   if (members.length) io.to(members.map((id) => `user:${id}`)).emit('notify:message', { roomId: room.id, roomName: room.name, message: saved });
   return saved;
 }
@@ -359,7 +361,32 @@ export async function shareReply(user, token) {
   return { ok: true, message };
 }
 
-// 봇 방의 글 / 다른 방의 "@봇 …" (메시지를 저장·전송한 뒤에 부른다. 보낸 사람 화면은 기다리지 않음)
+// AI 답 전달 (소켓 message:forward 의 봇 답 부분, 2026-12-16): 봇 답을 다른 방에 "○○님이 전달한 AI 답" 봇 메시지로
+//   내 봇 방의 답이면 그 답이 대답한 내 질문(replyTo)도 같이. 파일 · 출처 카드는 받는 사람 권한으로 다시 확인됨
+//   (참여 확인 · 받는 방 확인은 부르는 쪽 chat.handlers 에서)
+const FORWARD_SKIP = new Set(['hello', 'notice']); // 인사 · 안내는 전달하지 않음
+const metaOf = (m) => (typeof m.metadata === 'string' ? JSON.parse(m.metadata) : (m.metadata ?? {}));
+export async function forwardBotMessage(user, src, target, fromRoom = null) {
+  const meta = metaOf(src);
+  if (FORWARD_SKIP.has(meta.mode) || meta.confirm) return { ok: false, message: '이 메시지는 전달할 수 없어요.' };
+  const from = await findRoom(src.roomId);
+  let question = meta.question ?? null; // 이미 전달된 AI 답을 또 전달하면 질문도 그대로
+  if (from?.type === 'bot' && Number.isInteger(meta.replyTo)) {
+    const [[q]] = await pool.query('SELECT content FROM messages WHERE id = ? AND room_id = ? AND user_id = ? AND deleted_at IS NULL', [meta.replyTo, from.id, user.id]);
+    question = q?.content?.slice(0, 500) ?? null;
+  }
+  const message = await postBotMessage(target, src.content, {
+    mode: 'shared',
+    sources: meta.sources ?? [],
+    files: meta.files ?? [],
+    sharedBy: { id: user.id, nickname: user.nickname },
+    ...(fromRoom ? { sharedFrom: fromRoom } : {}),
+    ...(question ? { question } : {}),
+  }, user.id);
+  return { ok: true, message };
+}
+
+// 봇 방의 글 (메시지를 저장·전송한 뒤에 부른다. 보낸 사람 화면은 기다리지 않음). 다른 방은 2026-12-16 부터 글로 안 부름 (isQuestionFor)
 // 봇 방: 답을 메시지로 저장 (주인만 보는 방)
 // 다른 방(단체 · 부서 · 1:1)의 "@봇": 🤖 와 같은 업무 도우미, 답 · 확인 카드는 **부른 사람에게만** (bot:reply) — 2026-12-14
 //   방에 공개하면 그 사람의 결재 · 일정 같은 개인 정보가 다른 사람에게 보여서. 공유는 답의 [방에 공유]로

@@ -11,7 +11,7 @@ import {
 } from '../modules/messages/messages.service.js';
 import { toId } from '../lib/validate.js';
 import { findFile, getContents } from '../modules/drive/drive.service.js';
-import { isQuestionFor, handleQuestion, handleAgent, confirmAction, shareReply } from '../modules/bot/bot.service.js';
+import { isQuestionFor, handleQuestion, handleAgent, confirmAction, shareReply, forwardBotMessage } from '../modules/bot/bot.service.js';
 import { waitUntil } from '../env.js';
 import { restoreDirectPartner, withPartner } from '../modules/rooms/direct.service.js';
 
@@ -83,6 +83,7 @@ export function registerChatHandlers(io, socket) {
   }
 
   // 새 메시지를 방에 알리기: 방 전체에 message:new, 보낸 사람 읽음, 다른 참여자에게 알림
+  const FORWARDABLE = new Set(['text', 'file', 'folder', 'card']); // 전달할 수 있는 종류 (+ bot 은 따로)
   async function announce(roomId, message, ack) {
     io.to(roomKey(roomId)).emit('message:new', message);
     reply(ack, { ok: true, message });
@@ -166,8 +167,8 @@ export function registerChatHandlers(io, socket) {
       const others = (await listMemberIds(id)).filter((uid) => uid !== user.id).map((uid) => `user:${uid}`);
       if (others.length) io.to(others).emit('notify:message', { roomId: id, roomName: room.name, message });
 
-      // 12단계 봇: 봇 방의 글, 단체방의 "@봇 …" → 답은 따로 메시지로 (보낸 사람은 기다리지 않음)
-      if (isQuestionFor(room, text)) waitUntil(handleQuestion({ room, asker: user, message }));
+      // 12단계 봇: 봇 방의 글 → 답은 따로 메시지로 (보낸 사람은 기다리지 않음). 다른 방은 🤖 버튼(bot:ask)으로만
+      if (isQuestionFor(room)) waitUntil(handleQuestion({ room, asker: user, message }));
     } catch (err) {
       console.error(err);
       reply(ack, { ok: false, message: '메시지를 보내지 못했어요.' });
@@ -285,6 +286,42 @@ export function registerChatHandlers(io, socket) {
     } catch (err) {
       console.error(err);
       reply(ack, { ok: false, message: '공유하지 못했어요.' });
+    }
+  });
+
+  // 메시지 전달 (2026-12-16): 내가 참여한 방의 글 · 파일 · 폴더 · 업무 카드 · AI 답을 내가 참여한 다른 방으로 (봇 방으로는 안 됨)
+  //   글 · 카드: 같은 내용을 내가 보낸 글로 + metadata.forwarded(원래 쓴 사람) / 파일 · 폴더: id 만 — 받는 사람 권한으로 다시 확인
+  //   AI 답(bot): forwardBotMessage — 봇 메시지로 "○○님이 전달한 AI 답" (+ 내 봇 방이면 내 질문)
+  socket.on('message:forward', async ({ messageId, roomId } = {}, ack) => {
+    try {
+      const mid = toId(messageId);
+      const to = toId(roomId);
+      if (!mid || !to) return reply(ack, { ok: false, message: '잘못된 요청이에요.' });
+      const src = await findMessage(mid);
+      if (!src || src.deletedAt || !(await isMember(src.roomId, user.id))) return reply(ack, { ok: false, message: '전달할 수 없는 메시지예요.' });
+      if (src.roomId === to) return reply(ack, { ok: false, message: '같은 방이에요.' });
+      const target = await findRoom(to);
+      if (!target || target.type === 'bot' || !(await isMember(to, user.id))) return reply(ack, { ok: false, message: '참여한 채팅방에만 전달할 수 있어요.' });
+      // 어디서 온 글인지 (받는 방에 보임): 단체방 "#이름" · 부서방 "○○팀 부서방" · 1:1 은 상대 이름 없이 "1:1 대화" · 봇 방 "AI 대화"
+      const srcRoom = await findRoom(src.roomId);
+      const fromRoom = { group: `#${String(srcRoom?.name ?? '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '')}`, department: `${srcRoom?.name ?? ''} 부서방`, direct: '1:1 대화', bot: 'AI 대화' }[srcRoom?.type] ?? '다른 방';
+      if (src.type === 'bot') {
+        const result = await forwardBotMessage(user, src, target, fromRoom);
+        return reply(ack, result.ok ? { ok: true } : result);
+      }
+      if (!FORWARDABLE.has(src.type)) return reply(ack, { ok: false, message: '이 메시지는 전달할 수 없어요.' });
+      const meta = typeof src.metadata === 'string' ? JSON.parse(src.metadata) : (src.metadata ?? {});
+      const message = await saveMessage({
+        roomId: to,
+        userId: user.id,
+        type: src.type,
+        content: src.content,
+        metadata: { ...meta, forwarded: { from: src.user?.nickname ?? '알 수 없음', room: fromRoom } },
+      });
+      await announce(to, message, ack);
+    } catch (err) {
+      console.error(err);
+      reply(ack, { ok: false, message: '전달하지 못했어요.' });
     }
   });
 
