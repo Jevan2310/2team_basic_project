@@ -150,7 +150,7 @@ a { color: var(--primary); text-decoration: none; }
 .msg { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 2px; }
 /* 보내는 중인 내 글 (서버 응답 전에 먼저 보여 줌): 살짝 흐리게. 응답이 오면 진짜 글로 바뀌며 보통 0.1~0.3초 */
 .msg-pending .msg-bubble { opacity: 0.6; }
-.msg-continued { margin-top: 2px; }
+.msg-continued { margin-top: 6px; } /* 같은 사람이 이어 쓴 글: 위 6 + 앞 글 아래 2 + 목록 gap 2 = 10px 간격 */
 .msg-mine { justify-content: flex-end; }
 .msg-avatar { width: 36px; flex-shrink: 0; }
 .msg-avatar-mine, .msg-author-mine, .msg-author-time { display: none; } /* 채팅 팝업은 예전 모양: 내 글은 오른쪽, 시간은 말풍선 옆 */
