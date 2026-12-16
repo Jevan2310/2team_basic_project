@@ -133,6 +133,7 @@ function readToken() {
     // 토큰은 남아 있는데 "켜져 있음" 표시가 없으면 브라우저를 껐다 켠 것 → 로그아웃
     if (token && !hasAliveCookie()) {
       localStorage.removeItem(TOKEN_KEY);
+      clearOpenFiles();
       return null;
     }
     // 마지막 동작에서 1시간이 지났으면 → 로그아웃 + 안내 문구
@@ -148,7 +149,24 @@ function readToken() {
   }
 }
 
+// 드라이브에서 열어 둔 파일(탭 · 나눈 칸) 기록 지우기 (2026-12-16).
+// 이 기록(drive.layout.<사용자 번호>, editors/useEditorLayout.js)은 새로고침해도 탭이 그대로 있으라고 localStorage 에 두는 것이라,
+// 지우지 않으면 로그아웃했다가 다시 로그인해도 열려 있던 파일이 전부 남는다. 파일 이름도 들어 있어서 같이 쓰는 컴퓨터에 남지 않게 사람 구분 없이 다 지운다.
+// 폴더 펼침 · 탐색기 너비(drive.tree · drive.sidebar)는 화면 취향이라 남겨 둔다
+const OPEN_FILES_PREFIX = 'drive.layout.';
+function clearOpenFiles() {
+  try {
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith(OPEN_FILES_PREFIX))
+      .forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // 저장소가 막힌 브라우저면 남은 기록도 없음
+  }
+}
+
+// 로그인(토큰 있음) · 로그아웃(null) 이 모두 여기를 거친다 → 열린 파일 기록도 여기서 지운다 (새로고침은 여기를 안 거쳐서 탭이 유지됨)
 function writeToken(token) {
+  clearOpenFiles();
   setAliveCookie(Boolean(token)); // 로그인하면 표시를 남기고, 로그아웃하면 지운다
   if (token) markActive(); // 막 로그인했으면 지금이 마지막 동작
   try {

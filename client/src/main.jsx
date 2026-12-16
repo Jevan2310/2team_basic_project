@@ -5,6 +5,7 @@ import './index.css';
 import App from './App.jsx';
 import { AuthProvider } from './auth/AuthContext.jsx';
 import PerUser from './auth/PerUser.jsx';
+import LogoutRedirect from './auth/LogoutRedirect.jsx';
 import { applyTheme, watchTheme } from './lib/theme.js';
 
 // 화면 테마(밝게 · 어둡게 · 시스템) 걸기 + 컴퓨터 설정 · 다른 탭 변경 따라가기
@@ -29,6 +30,7 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
+        <LogoutRedirect />
         <PerUser>
           <App />
         </PerUser>

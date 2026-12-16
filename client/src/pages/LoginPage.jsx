@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import Logo from '../components/common/Logo.jsx';
 import { FloatField, FormError, PasswordInput } from '../components/auth/AuthFields.jsx';
@@ -7,12 +7,12 @@ import { FloatField, FormError, PasswordInput } from '../components/auth/AuthFie
 export default function LoginPage() {
   const { user, login, logoutNotice } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
   const [form, setForm] = useState({ username: '', password: '' });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const goTo = location.state?.from ?? '/';
+  // 로그인하면 로그아웃 전에 보던 화면과 상관없이 항상 홈으로 (2026-12-16)
+  const goTo = '/';
   if (user) return <Navigate to={goTo} replace />;
 
   const onChange = (e) => setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
