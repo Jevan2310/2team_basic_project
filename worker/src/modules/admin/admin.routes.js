@@ -327,14 +327,14 @@ router.get('/ops', async (c) => c.json({ ...(await opsSummary()), owner: isOwner
 const ownerOnly = (c) => (isOwner(c.get('user')) ? null : c.json({ message: '데이터 관리는 최종 관리자만 볼 수 있어요.' }, 403));
 // GET /api/admin/data → { db, storage, tables }
 router.get('/data', async (c) => ownerOnly(c) ?? c.json(await dataOverview()));
-// GET /api/admin/data/tables/:name?offset&limit&q&sort&dir&days&f → { table, label, columns, rows, rowids, refs, dateColumn, total, offset, limit }
+// GET /api/admin/data/tables/:name?offset&limit&q&sort&dir&days&mins&f → { table, label, columns, rows, rowids, refs, notes, dateColumn, total, all, offset, limit }
 router.get('/data/tables/:name{[a-z_0-9]+}', async (c) => {
   const denied = ownerOnly(c);
   if (denied) return denied;
   const { offset, q } = pageArgs(c);
   const data = await tableRows(c.req.param('name'), {
     offset, limit: Math.max(1, Math.min(100, Number(c.req.query('limit')) || 30)), q,
-    sort: c.req.query('sort') ?? '', dir: c.req.query('dir') ?? 'desc', days: c.req.query('days') ?? null, f: c.req.query('f') ?? '',
+    sort: c.req.query('sort') ?? '', dir: c.req.query('dir') ?? 'desc', days: c.req.query('days') ?? null, mins: c.req.query('mins') ?? null, f: c.req.query('f') ?? '',
   });
   if (!data) return c.json({ message: '없는 표예요.' }, 404);
   if (data.error) return c.json({ message: data.error }, 400);

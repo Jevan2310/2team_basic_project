@@ -127,7 +127,7 @@ export async function opsSummary() {
 
   const services = [
     { key: 'server', label: '서버 · DB', state: dbMs > 1500 ? 'warn' : 'ok', detail: `DB 응답 ${dbMs}ms`, source: '✅ 이 API 가 DB 를 읽은 시간' },
-    { key: 'realtime', label: '실시간 채팅', state: rtState, detail: `끊김 ${n(counts.rtNow)}번 / 10분 (평소 ${rtBase}번)`, source: '🧪 ops_realtime_events', link: 'data:ops_realtime_events?days=0' },
+    { key: 'realtime', label: '실시간 채팅', state: rtState, detail: `끊김 ${n(counts.rtNow)}번 / 10분 (평소 ${rtBase}번)`, source: '🧪 ops_realtime_events', link: 'data:ops_realtime_events?mins=10' },
     { key: 'login', label: '로그인', state: loginState, detail: loginState === 'ok' ? '반복 실패 없음' : `${loginWorst.username} 1시간에 ${n(loginWorst.hour)}번 실패`, source: '🧪 ops_login_failures', link: 'data:ops_login_failures?days=1' },
     { key: 'bot', label: '봇 AI', state: botState, detail: !aiEnabled() ? 'AI 꺼짐 (이 서버는 BOT_PROVIDER 없음)' : aiPct != null ? `오늘 사용량 ${aiPct}%` : `${provider()} 사용 중`, source: '✅ 봇 설정 · AI 사용량' },
     { key: 'cron', label: '예약 실행', state: jobState, detail: jobsStale ? '3시간 넘게 실행 기록 없음' : `마지막 ${hm(lastJobAt)} · ${jobState === 'ok' ? '모두 성공' : '확인 필요'}`, source: '🧪 ops_job_runs', link: 'data:ops_job_runs' },
@@ -136,13 +136,13 @@ export async function opsSummary() {
 
   // ── 경고 (급한 순서) ──
   const alerts = [];
-  if (rtState !== 'ok') alerts.push({ key: 'rt', level: rtState, area: '채팅', title: '실시간 연결 끊김이 늘었어요', detail: `최근 10분 동안 ${n(counts.rtNow)}번 끊김 (평소 ${rtBase}번 안팎)`, link: 'data:ops_realtime_events?days=0' });
+  if (rtState !== 'ok') alerts.push({ key: 'rt', level: rtState, area: '채팅', title: '실시간 연결 끊김이 늘었어요', detail: `최근 10분 동안 ${n(counts.rtNow)}번 끊김 (평소 ${rtBase}번 안팎)`, link: 'data:ops_realtime_events?mins=10' });
   for (const b of loginBursts.filter((x) => n(x.hour) >= 3)) {
     alerts.push({ key: `login:${b.username}`, level: n(b.hour) >= 5 ? 'critical' : 'warn', area: '로그인', title: '같은 계정 로그인 실패가 반복돼요', detail: `${b.username} · 1시간에 ${n(b.hour)}번 실패 · IP ${n(b.ips)}곳`, at: hm(b.at), link: `data:ops_login_failures:${b.username}?days=1` });
   }
   if (n(counts.errToday) > 0) alerts.push({ key: 'err', level: n(counts.errToday) >= 10 ? 'critical' : 'warn', area: '오류', title: '서버 오류(500)가 생겼어요', detail: `오늘 ${n(counts.errToday)}번${errPaths[0] ? ` · 가장 많은 곳 ${errPaths[0].path}` : ''}`, at: hm(errPaths[0]?.at), link: 'data:ops_errors?days=0' });
   if (stuck.length) alerts.push({ key: 'appr', level: stuck[0].days >= 7 ? 'critical' : 'warn', area: '결재', title: '3일 넘게 멈춘 결재가 있어요', detail: `${stuck.length}건 · 가장 오래된 건 ${stuck[0].days}일째`, link: 'approval' });
-  if (botFailed.length) alerts.push({ key: 'bot', level: 'warn', area: '봇', title: '봇이 읽지 못한 파일이 있어요', detail: `${botFailed.length}개 · 봇 답변에 쓰이지 않아요`, link: 'data:bot_index?f=status:error' });
+  if (botFailed.length) alerts.push({ key: 'bot', level: 'warn', area: '봇', title: '봇이 읽지 못한 파일이 있어요', detail: `${botFailed.length}개 · 봇 답변에 쓰이지 않아요`, link: 'data:bot_index?f=status:error|unsupported' });
   if (n(counts.flagsNew)) alerts.push({ key: 'flags', level: 'warn', area: '채팅', title: '확인 전인 채팅 신고 · 금칙어가 있어요', detail: `${n(counts.flagsNew)}건`, link: 'data:ops_chat_flags?f=state:new' });
   if (n(counts.reportsOpen)) alerts.push({ key: 'reports', level: 'warn', area: '신고', title: '처리 안 된 오류 신고가 있어요', detail: `${n(counts.reportsOpen)}건 (오늘 ${n(counts.reportsToday)}건)`, link: 'data:ops_reports' });
   if (storageState !== 'ok') alerts.push({ key: 'storage', level: storageState, area: '저장소', title: '저장소 한도에 가까워요', detail: `용량 ${storagePct}% · 오늘 쓰기 ${writesPct}%`, link: 'data' });

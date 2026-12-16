@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth.js';
 import { api } from '../../lib/api.js';
 import Dialog from '../../components/common/Dialog.jsx';
-import { columnLabel, formatCell, rowTitle, filterColumn, isInternalColumn, TABLE_DESC } from './dataLabels.js';
+import { columnLabel, formatCell, rowTitle, filterColumn, isInternalColumn, isLessColumn, TABLE_DESC } from './dataLabels.js';
 
 // 관리자 페이지 '데이터' 탭 (/admin/data, 최종 관리자만, 2026-12-11) — 현황 + 보기 + 정해 둔 정리
 //   현황: DB 크기 · 표 수 · 줄 수, 드라이브 저장소(R2) 사용량 · 오늘 쓰기 횟수 (추가 요금 상한 대비)
@@ -31,9 +31,10 @@ export default function DataPanel() {
   const [params] = useSearchParams();
   const [open, setOpen] = useState(() => params.get('table')); // 보고 있는 표 이름 (주소의 ?table= 로 처음부터 열 수 있음)
   // 주소로 열린 표의 처음 조건 (?q= 찾기 글자 · ?days= 기간 · ?f= 'status:진행' 걸러 보기)
-  const [first] = useState(() => ({ q: params.get('q') ?? '', days: params.get('days'), f: params.get('f') ?? '' }));
+  const [first] = useState(() => ({ q: params.get('q') ?? '', days: params.get('days'), mins: params.get('mins'), f: params.get('f') ?? '' }));
   const [listQ, setListQ] = useState(''); // 표 목록 찾기
   const [showEmpty, setShowEmpty] = useState(false); // 빈 표(0줄)도 보기
+  const [showCleanups, setShowCleanups] = useState(false); // 지울 게 없어도 정리 목록 펼치기
 
   const load = useCallback(() => {
     Promise.all([api('/admin/data', { token }), api('/admin/data/cleanups', { token })])
@@ -71,7 +72,9 @@ export default function DataPanel() {
   const word = listQ.trim().toLowerCase();
   const matches = (t) => !word || `${t.label} ${t.name} ${TABLE_DESC[t.name] ?? ''}`.toLowerCase().includes(word);
   const listed = overview ? overview.tables.filter((t) => matches(t) && (showEmpty || word || t.rows > 0 || t.name === open)) : [];
-  const emptyCount = overview ? overview.tables.filter((t) => matches(t) && t.rows === 0 && t.name !== open).length : 0;
+  const empties = overview ? overview.tables.filter((t) => matches(t) && t.rows === 0 && t.name !== open) : [];
+  const emptyCount = empties.length;
+  const cleanTotal = cleanups ? cleanups.reduce((n, c) => n + c.count, 0) : 0;
   const areas = [...new Set(listed.map((t) => t.area))];
 
   return (
@@ -114,10 +117,18 @@ export default function DataPanel() {
         <header className="adm-card-head">
           <h2 id="adm-cleanups">정리</h2>
           <span className="muted">오래된 기록을 지워 데이터베이스를 가볍게 해요</span>
+          {cleanups && cleanTotal === 0 && (
+            <button type="button" className="adm-link adm-head-note" onClick={() => setShowCleanups(!showCleanups)} aria-expanded={showCleanups}>
+              {showCleanups ? '접기' : `정리 목록 ${cleanups.length}개 보기`}
+            </button>
+          )}
         </header>
         {!cleanups && !error && <p className="muted adm-pad">불러오는 중…</p>}
+        {/* 지울 게 없으면 한 줄로 접음. 있으면 지울 줄이 있는 것부터 */}
+        {cleanups && cleanTotal === 0 && !showCleanups && <p className="muted adm-pad">지금은 정리할 기록이 없어요.</p>}
+        {(cleanTotal > 0 || showCleanups) && (
         <ul className="adm-depts">
-          {cleanups?.map((c) => (
+          {(cleanTotal > 0 || showCleanups ? [...(cleanups ?? [])].sort((a, b) => (b.count > 0) - (a.count > 0)) : []).map((c) => (
             <li key={c.key}>
               <span className="adm-clean-text">
                 <strong>{c.label}</strong>
@@ -130,6 +141,8 @@ export default function DataPanel() {
             </li>
           ))}
         </ul>
+        )}
+        <p className="adm-hint muted adm-auto-note">운영 기록(서버 오류 · 로그인 실패 · 연결 끊김 · 예약 실행)은 2시간마다 자동으로 정리돼요 (30 · 90일 지난 것).</p>
       </section>
 
       {/* 표 */}
@@ -166,7 +179,7 @@ export default function DataPanel() {
         {overview && word && listed.length === 0 && <p className="muted adm-pad">찾는 표가 없어요.</p>}
         {overview && !word && emptyCount > 0 && (
           <button type="button" className="adm-empties" onClick={() => setShowEmpty(!showEmpty)} aria-expanded={showEmpty}>
-            {showEmpty ? '▾ 빈 표 접기' : `▸ 빈 표 ${emptyCount}개 보기`}
+            {showEmpty ? '▾ 빈 표 접기' : `▸ 빈 표 ${emptyCount}개 보기 (${empties.slice(0, 5).map((t) => t.label).join(' · ')}${emptyCount > 5 ? ' …' : ''})`}
           </button>
         )}
       </section>
@@ -218,6 +231,7 @@ function TableViewer({ name, initial, token, onClose }) {
   const [keyword, setKeyword] = useState(initial?.q ?? '');
   const [q, setQ] = useState((initial?.q ?? '').trim());
   const [days, setDays] = useState(initial?.days ?? null);
+  const [mins, setMins] = useState(initial?.mins ?? null); // 대시보드에서 '최근 10분'으로 들어올 때
   const [f, setF] = useState(initial?.f ?? '');
   const [sort, setSort] = useState(null); // { col, dir }
   const [data, setData] = useState(null);
@@ -257,6 +271,7 @@ function TableViewer({ name, initial, token, onClose }) {
     const qs = new URLSearchParams({ offset: String(offset), limit: String(LIMIT) });
     if (q) qs.set('q', q);
     if (days != null) qs.set('days', days);
+    if (mins) qs.set('mins', mins);
     if (f) qs.set('f', f);
     if (sort) {
       qs.set('sort', sort.col);
@@ -272,7 +287,7 @@ function TableViewer({ name, initial, token, onClose }) {
     return () => {
       alive = false;
     };
-  }, [name, offset, q, days, f, sort, token]);
+  }, [name, offset, q, days, mins, f, sort, token]);
 
   const savePref = (next) => {
     setPref(next);
@@ -294,19 +309,21 @@ function TableViewer({ name, initial, token, onClose }) {
   // 보일 칸: 고른 것 → 아니면 내부용 칸 · 이 쪽에서 전부 비어 있는 칸은 숨김
   const cols = data?.columns ?? [];
   const emptyCol = (i) => data.rows.length > 0 && data.rows.every((r) => r[i] == null);
-  const shown = cols.map((c, i) => pref[c.name] ?? !(isInternalColumn(c.name) || (data && emptyCol(i))));
+  const names = cols.map((c) => c.name);
+  const less = (c) => isLessColumn(name, c.name, names);
+  const shown = cols.map((c, i) => pref[c.name] ?? !(isInternalColumn(c.name) || less(c) || (data && emptyCol(i))));
   const hiddenCount = shown.filter((x) => !x).length;
   const filter = data ? filterColumn(name, cols) : null;
   const from = data ? Math.min(data.total, offset + 1) : 0;
   const to = data ? Math.min(data.total, offset + LIMIT) : 0;
-  const narrowed = q || days != null || f;
+  const narrowed = q || days != null || mins || f;
 
   return (
     <section ref={box} className="adm-card adm-viewer" aria-label={`${data?.label ?? name} 표`}>
       <header className="adm-card-head">
         <h2>{data?.label ?? name}</h2>
         <code className="adm-code">{name}</code>
-        <span className="muted">{data ? `${num(data.total)}줄` : ''}</span>
+        <span className="muted">{data ? (data.all !== undefined && data.all !== data.total ? `${num(data.all)}줄 중 ${num(data.total)}줄` : `${num(data.total)}줄`) : ''}</span>
         <input className="adm-search" value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="이 표에서 찾기" aria-label="표에서 찾기" />
         <button type="button" className="adm-icon adm-close" onClick={onClose} aria-label="표 닫기" title="닫기">
           ✕
@@ -317,7 +334,7 @@ function TableViewer({ name, initial, token, onClose }) {
           {data.dateColumn && (
             <div className="adm-seg" role="group" aria-label={`기간 (${columnLabel(name, data.dateColumn)})`} title={`${columnLabel(name, data.dateColumn)} 기준`}>
               {PERIODS.map(([v, label]) => (
-                <button key={label} type="button" className={days === v ? 'on' : ''} aria-pressed={days === v} onClick={() => changeFilter(setDays)(v)}>
+                <button key={label} type="button" className={!mins && days === v ? 'on' : ''} aria-pressed={!mins && days === v} onClick={() => { setMins(null); changeFilter(setDays)(v); }}>
                   {label}
                 </button>
               ))}
@@ -338,6 +355,7 @@ function TableViewer({ name, initial, token, onClose }) {
               })}
             </div>
           )}
+          {mins && <span className="adm-chip blue">최근 {mins}분</span>}
           {narrowed && (
             <button
               type="button"
@@ -346,6 +364,7 @@ function TableViewer({ name, initial, token, onClose }) {
                 setKeyword('');
                 setQ('');
                 setDays(null);
+                setMins(null);
                 setF('');
                 setOffset(0);
               }}
@@ -369,10 +388,10 @@ function TableViewer({ name, initial, token, onClose }) {
                   <label key={c.name}>
                     <input type="checkbox" checked={shown[i]} onChange={() => savePref({ ...pref, [c.name]: !shown[i] })} />
                     {columnLabel(name, c.name)}
-                    <i>{isInternalColumn(c.name) ? '내부용' : emptyCol(i) ? '비어 있음' : c.name}</i>
+                    <i>{isInternalColumn(c.name) ? '내부용' : emptyCol(i) ? '비어 있음' : less(c) ? `덜 중요 · ${c.name}` : c.name}</i>
                   </label>
                 ))}
-                <p className="muted">숨긴 칸도 줄을 누르면 자세히 보기에서 보여요. 이 표에서 기억해요.</p>
+                <p className="muted">처음에는 내부용 · 덜 중요 · 비어 있는 칸을 숨겨요. 숨긴 칸도 줄을 누르면 자세히 보기에서 보여요. 고른 칸은 이 표에서 기억해요.</p>
               </div>
             )}
           </div>
@@ -412,7 +431,7 @@ function TableViewer({ name, initial, token, onClose }) {
                       {r.map((v, j) =>
                         shown[j] ? (
                           <td key={j} title={v ?? ''}>
-                            <CellView cell={formatCell(name, cols[j], v, data.refs)} />
+                            <CellView cell={formatCell(name, cols[j], v, data.refs, { note: data.notes?.[cols[j].name]?.[rowid] })} />
                           </td>
                         ) : null,
                       )}
@@ -446,7 +465,16 @@ function TableViewer({ name, initial, token, onClose }) {
 function CellView({ cell }) {
   if (cell.kind === 'null') return <span className="adm-v-null">{cell.text}</span>;
   if (cell.kind === 'hidden') return <span className="adm-v-hidden">{cell.text}</span>;
-  if (cell.kind === 'chip') return <span className={`adm-chip ${cell.tone}`} title={cell.raw}>{cell.text}</span>;
+  if (cell.kind === 'chip') {
+    return (
+      <>
+        <span className={`adm-chip ${cell.tone}`} title={cell.raw}>
+          {cell.text}
+        </span>
+        {cell.sub && <small className="adm-v-raw">({cell.sub})</small>}
+      </>
+    );
+  }
   if (cell.kind === 'ref') {
     return (
       <span className="adm-v-ref">
@@ -520,7 +548,7 @@ function RowDetail({ name, rowid, token, onClose }) {
                   <small>{c.name}</small>
                 </dt>
                 <dd>
-                  <CellView cell={formatCell(name, c, d.row[i], d.refs, { full: true })} />
+                  <CellView cell={formatCell(name, c, d.row[i], d.refs, { full: true, note: d.notes?.[c.name]?.[rowid] })} />
                 </dd>
               </div>
             ))}

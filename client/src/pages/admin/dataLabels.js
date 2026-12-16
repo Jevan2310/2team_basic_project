@@ -6,7 +6,7 @@ import { FORMS } from '../../workspace/approval.js';
 //   DB 는 그대로 (읽기 전용 화면에서 보여 주는 말만 바꿈). 새 칸이 생기면 여기에 한 줄 더하면 됨
 
 const COLUMNS = {
-  id: '번호', created_at: '만든 때', updated_at: '바꾼 때', deleted_at: '지운 때', deleted_by: '지운 사람',
+  id: '번호', created_at: '만든 때', updated_at: '바꾼 때', deleted_at: '지운 때', deleted_by: '지운 사람', edited_at: '고친 때',
   user_id: '사람', user_name: '이름', username: '아이디', nickname: '이름', name: '이름', title: '제목',
   department: '부서', position: '직책 구분', role: '권한', status: '상태', state: '상태', kind: '종류', type: '종류',
   action: '한 일', target: '대상', detail: '자세히', comment: '의견', reason: '이유', body: '내용', memo: '메모',
@@ -33,7 +33,7 @@ const COLUMNS = {
 const TABLE_COLUMNS = {
   admin_audit: { actor_id: '한 사람', actor_name: '한 사람 이름', target: '대상' },
   approval_docs: { form: '양식', drafter_id: '기안자', drafter_name: '기안자 이름', drafter_dept: '기안 부서', drafter_title: '기안자 직책', form_values: '입력값', final: '최종 처리', current_step: '결재 차례', room_id: '카드 보낸 방' },
-  approval_history: { step: '차례', signature: '서명', rule_id: '전결 규칙' },
+  approval_history: { step: '차례', signature: '서명', rule_id: '전결 규칙', user_id: '처리자', user_name: '처리자 이름', user_title: '처리자 직책' },
   approval_lines: { user_id: '결재자', user_name: '결재자 이름', user_dept: '결재자 부서', user_title: '결재자 직책' },
   official_docs: { dir: '수신 · 발신', year: '연도', seq: '일련번호', org: '기관', org_ref: '기관 문서 번호', doc_date: '문서 날짜', assignee_id: '담당자', reply_to: '회신할 공문', cc: '참조', signer: '서명자', due_reminded: '기한 알린 날' },
   weekly_reports: { done: '한 일', next: '할 일', issue: '이슈', feedback: '피드백', auto_submitted: '자동 제출' },
@@ -45,10 +45,12 @@ const TABLE_COLUMNS = {
   calendar_events: { user_id: '만든 사람' },
   notices: { author_id: '쓴 사람' },
   file_activity: { user_id: '한 사람' },
-  ops_chat_flags: { user_id: '쓴 사람', room_id: '방', message_id: '메시지' },
-  ops_errors: { status: '응답 코드', user_id: '요청한 사람' },
-  ops_reports: { user_id: '보낸 사람', user_name: '보낸 사람 이름', title: '제목', body: '내용' },
-  ops_job_runs: { detail: '결과' },
+  ops_chat_flags: { created_at: '때', user_id: '쓴 사람', room_id: '방', message_id: '메시지' },
+  ops_errors: { created_at: '때', status: '응답 코드', user_id: '요청한 사람' },
+  ops_reports: { created_at: '받은 때', user_id: '보낸 사람', user_name: '보낸 사람 이름', title: '제목', body: '내용' },
+  ops_job_runs: { created_at: '때', detail: '결과' },
+  ops_login_failures: { created_at: '때' },
+  ops_realtime_events: { created_at: '때' },
   r2_usage: { day: '날짜 (UTC)' },
   report_reminders: { week: '주' },
   positions: { level: '구분' },
@@ -77,7 +79,7 @@ const VALUES = {
   'ops_job_runs.state': STATE,
   'ops_job_runs.job': { google_sync: T('구글 문서 맞추기'), report_deadline: T('주간보고 마감 자동 제출'), document_due: T('공문 회신 기한 알림') },
   'rooms.type': { group: T('단체', 'blue'), department: T('부서', 'green'), direct: T('1:1'), bot: T('봇', 'amber') },
-  'messages.type': { text: T('글'), system: T('안내'), file: T('파일', 'blue'), card: T('카드', 'blue') },
+  'messages.type': { text: T('글'), system: T('안내'), file: T('파일 공유', 'blue'), folder: T('폴더 공유', 'blue'), card: T('카드', 'blue'), bot: T('봇 답변', 'amber') },
   'folder_permissions.level': { view: T('보기'), edit: T('편집', 'blue'), manage: T('관리', 'amber') },
   'folder_permissions.subject_type': { user: T('사람'), department: T('부서'), all: T('모두') },
   'google_files.kind': { document: T('문서'), spreadsheet: T('스프레드시트'), presentation: T('프레젠테이션') },
@@ -154,15 +156,22 @@ const jsonValue = (v) => (v == null ? '-' : typeof v === 'object' ? JSON.stringi
 
 // 칸 하나를 보여 줄 모양으로: { text, tone?, ref?, kind: 'null'|'hidden'|'date'|'json'|'chip'|'ref'|'text', lines? }
 //   full: 자세히 보기 (날짜는 전체 + '7일 전', JSON 은 줄마다 '이름: 값')
-export function formatCell(table, column, value, refs, { full = false } = {}) {
+//   note: 서버가 줄마다 덧붙인 말 (결재 차례 → 그 차례 결재자 이름)
+export function formatCell(table, column, value, refs, { full = false, note = null } = {}) {
   const col = column.name;
   if (value == null) return { kind: 'null', text: full ? '비어 있음' : '' };
   if (column.hidden) return { kind: 'hidden', text: value };
   const v = String(value);
+  if (col === 'current_step' && table === 'approval_docs') return { kind: 'text', text: v === '0' ? '-' : note ? `${v}차 · ${note}` : `${v}차` };
+  // 전결 규칙의 양식 목록 ["*"] · ["vacation", …]
+  if (col === 'forms' && table === 'approval_rules') {
+    const list = parseJson(v);
+    if (Array.isArray(list)) return { kind: 'text', text: list.includes('*') ? '모든 양식' : list.map((k) => FORMS[k]?.label ?? k).join(' · ') };
+  }
   const ref = refs?.[col]?.[v];
   if (ref != null) return col === 'username' ? { kind: 'ref', text: v, sub: ref, raw: v } : { kind: 'ref', text: ref, sub: `#${v}`, raw: v };
   const map = VALUES[`${table}.${col}`] ?? (col === 'role' ? VALUES.role : null);
-  if (map?.[v]) return { kind: 'chip', text: map[v].label, tone: map[v].tone, raw: v };
+  if (map?.[v]) return { kind: 'chip', text: map[v].label, tone: map[v].tone, raw: v, sub: full && map[v].label !== v ? v : '' };
   if (BOOL.test(col) && (v === '0' || v === '1')) return { kind: 'chip', text: v === '1' ? '예' : '아니오', tone: v === '1' ? 'blue' : 'gray' };
   if (BYTES.test(col) && /^\d+$/.test(v)) return { kind: 'text', text: fmtBytes(Number(v)) };
   if (DATE.test(v)) return full ? { kind: 'date', text: v.slice(0, 16), sub: v.length > 10 ? ago(v) : '' } : { kind: 'date', text: shortDate(v) };
@@ -205,6 +214,25 @@ export function filterColumn(table, columns) {
 // 처음에 숨겨 둘 칸: 내부용 (저장 이름 · 세션 · 키 …) — 숨겨도 자세히 보기에서는 다 보임
 const INTERNAL = /^(stored_name|session_id|direct_key|subject_key|series_id|password_hash|refresh_token|signature|image|avatar_url|url|feed_url|metadata|code_verifier)$/;
 export const isInternalColumn = (col) => INTERNAL.test(col);
+
+// 처음에 숨겨 둘 칸 (덜 중요): 표마다 + 'xxx_id' 를 이름으로 보여 주면 옆의 'xxx_name' 복사본은 숨김
+const LESS = {
+  approval_docs: ['form', 'form_values', 'drafter_dept', 'drafter_title', 'room_id', 'final', 'created_at', 'completed_at', 'updated_at'],
+  approval_lines: ['user_dept', 'user_title'],
+  approval_history: ['user_title', 'rule_id'],
+  official_docs: ['year', 'seq', 'org_ref', 'body', 'cc', 'signer', 'due_reminded', 'reply_to', 'updated_at'],
+  users: ['work_email', 'office_phone', 'password_changed_at'],
+  notices: ['body', 'reminded_at', 'event_start', 'event_end', 'updated_at'],
+  calendar_events: ['memo', 'color', 'updated_at'],
+  meeting_bookings: ['memo', 'updated_at'],
+  weekly_reports: ['done', 'next', 'issue', 'feedback', 'updated_at'],
+  ops_reports: ['body', 'handled_by', 'handled_at'],
+};
+export function isLessColumn(table, col, names) {
+  if (LESS[table]?.includes(col)) return true;
+  const m = /^(.+)_name$/.exec(col);
+  return Boolean(m && names.includes(`${m[1]}_id`));
+}
 
 // 표 한 줄 설명 (데이터 상세 목록)
 export const TABLE_DESC = {

@@ -262,7 +262,7 @@ export default function OpsDashboardPanel() {
           <div className="ops-bot-nums">
             <Cell to={linkTo('data:bot_index', owner)}><strong>{d.bot.ok}</strong><small className="muted">봇이 읽은 파일</small></Cell>
             <Cell to={linkTo('data:files', owner)}><strong>{d.bot.notIndexed}</strong><small className="muted">아직 안 읽은 파일</small></Cell>
-            <Cell to={linkTo('data:bot_index?f=status:error', owner)} className={d.bot.failed ? 'bad' : ''}><strong>{d.bot.failed}</strong><small className="muted">읽기 실패</small></Cell>
+            <Cell to={linkTo('data:bot_index?f=status:error|unsupported', owner)} className={d.bot.failed ? 'bad' : ''}><strong>{d.bot.failed}</strong><small className="muted">읽기 실패</small></Cell>
           </div>
           {d.bot.failedFiles.length > 0 && (
             <ul className="ops-list ops-list-tight">
