@@ -44,6 +44,7 @@ export default function MessageInput({ onSend, onTyping, disabled, onAttach, pla
   };
 
   // 3. 보내는 순간 입력칸을 비우고(그동안 새로 쓰는 글은 그대로 남음), 실패하면 보낸 글을 되돌려 놓는다
+  //    (봇 질문만. 일반 글은 실패한 말풍선이 남아서 여기로 실패가 오지 않음 — chat/outbox.js)
   const send = async () => {
     const content = text.trim();
     if (!content || sending) return;
@@ -57,7 +58,7 @@ export default function MessageInput({ onSend, onTyping, disabled, onAttach, pla
     if (!result.ok) {
       if (sentFiles.length) setFiles((now) => (now.length ? now : sentFiles));
       setError(result.message);
-      setText((typed) => (typed ? typed : content)); // 그사이 새로 쓴 게 없으면 보낸 글 복구
+      setText((typed) => (typed ? `${content}\n${typed}` : content)); // 보낸 글 복구. 그사이 새로 쓴 게 있으면 그 앞에 붙임 (버리지 않게)
     }
   };
 
