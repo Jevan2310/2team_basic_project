@@ -221,7 +221,8 @@ a { color: var(--primary); text-decoration: none; }
 .msg-author small { color: var(--muted); font-weight: 400; }
 .msg-row { display: flex; align-items: flex-end; gap: 6px; max-width: 100%; }
 .msg-mine .msg-row { flex-direction: row-reverse; }
-.msg-bubble { padding: 8px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); white-space: pre-wrap; word-break: break-word; line-height: 1.45; }
+/* min-width: 0 → 파일·폴더 카드의 긴 이름(줄바꿈 안 함)이 말풍선을 이름 길이만큼 늘려 목록에 좌우 스크롤이 생기던 것 막기. 이름은 카드 안에서 … 으로 줄어듦 (2026-12-16) */
+.msg-bubble { min-width: 0; padding: 8px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); white-space: pre-wrap; word-break: break-word; line-height: 1.45; }
 .msg-mine .msg-bubble { background: var(--primary); border-color: var(--primary); color: #fff; }
 .msg-side { display: flex; flex-direction: column; align-items: flex-start; flex-shrink: 0; line-height: 1.2; }
 .msg-mine .msg-side { align-items: flex-end; }
@@ -608,13 +609,15 @@ button.widget-room-title:hover { background: var(--d-fill, #f5f3ef); }
 
 /* ── 11단계: 채팅 파일 카드 · 파일 공유 창 ── */
 /* 최소 폭 (2026-12-14): 200px 고정 → 칸이 그보다 좁으면 칸 폭까지만 (좁은 대화 칸에서 가로 스크롤 생기던 것) */
-.file-card { display: inline-flex; align-items: center; gap: 10px; min-width: min(200px, 100%); max-width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); text-align: left; vertical-align: middle; }
+/* flex-wrap: 자리가 아주 좁으면(좁은 PC 에서 오른쪽 패널까지 열었을 때) '열기' 버튼이 아래 줄로 내려감 */
+.file-card { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: min(200px, 100%); max-width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); text-align: left; vertical-align: middle; }
 .msg-mine .file-card { color: var(--text); }
 .file-card.locked { color: var(--muted); background: var(--d-fill, #f6f7f9); }
 .file-card-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: var(--primary-soft); color: var(--primary); line-height: 1; flex-shrink: 0; }
-.file-card-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.file-card-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 70px; }
 .file-card-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.file-card-text small { color: var(--muted); font-size: 12px; }
+.file-card-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; } /* 크기 · 폴더 이름도 한 줄로 */
+.file-card.locked .file-card-text small { white-space: normal; } /* 볼 수 없는 이유 안내는 잘리지 않게 */
 .file-card-open { flex-shrink: 0; padding: 5px 12px; border: none; border-radius: 8px; background: var(--primary); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .msg-input button.msg-attach { display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; padding: 0; border: none; border-radius: 999px; background: none; color: var(--d-text-3, #94a3b8); cursor: pointer; } /* 선으로 그린 아이콘(봇에게 파일 주기)도 클립과 같은 회색 */
 .msg-input button.msg-attach:hover { background: var(--d-fill-2, #f1f5f9); color: var(--d-text-2, #475569); }
@@ -953,6 +956,8 @@ button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.og-person):not(.pe
 .profile-password a:hover { text-decoration: underline; }
 
 /* ── 관리자 페이지 (/admin/:tab, pages/admin/AdminPage.jsx, 2026-12-11) ── */
+/* 탭마다 내용 길이가 달라 세로 스크롤바가 생겼다 없어졌다 하면 가운데 정렬된 화면이 좌우로 움직임 → 스크롤바 자리를 항상 비워 둠 (2026-12-16) */
+.app-content:has(> .adm-page) { scrollbar-gutter: stable; }
 .page.adm-page { max-width: 980px; padding: 28px 24px 48px; }
 .adm-head { display: flex; align-items: center; gap: 10px; }
 .adm-head h1 { margin: 0; font-size: 22px; }
