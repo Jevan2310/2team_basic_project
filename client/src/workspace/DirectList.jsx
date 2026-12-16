@@ -4,8 +4,8 @@ import { useAuth } from '../auth/useAuth.js';
 import { useUnread } from '../notifications/useUnread.js';
 import { hoverPrefetch } from '../lib/fetchCache.js';
 import { prefetchRoom } from '../chat/useRoomMessages.js';
-import Avatar from '../components/users/Avatar.jsx';
 import GroupHead, { Collapse } from './GroupHead.jsx';
+import Icon from '../components/common/Icon.jsx';
 import NewDirectDialog from './NewDirectDialog.jsx';
 
 // 왼쪽 메뉴의 "1:1 대화" 칸: 대화 중인 사람 목록 + ＋ 를 누르면 사람 찾기 팝업(NewDirectDialog)으로 새 대화 시작
@@ -46,7 +46,7 @@ export default function DirectList({ roomsApi }) {
       <Collapse open={open}>
       {directs.map((r) => (
         <NavLink key={r.id} to={`/rooms/${r.id}`} className={({ isActive }) => `tt-nav ${isActive ? 'active' : ''}`} {...hoverPrefetch(() => prefetchRoom(token, r.id))}>
-          <Person user={r.partner ?? { nickname: r.name }} strong={counts[r.id] > 0} />
+          <Person user={r.partner ?? { nickname: r.name }} />
           {counts[r.id] > 0 && <span className="badge-unread">{counts[r.id] > 99 ? '99+' : counts[r.id]}</span>}
         </NavLink>
       ))}
@@ -55,10 +55,14 @@ export default function DirectList({ roomsApi }) {
   );
 }
 
-function Person({ user, strong }) {
+// 1:1 한 줄 (안 읽은 글은 굵게 하지 않고 오른쪽 숫자로만, 2026-12-16): 부서방(건물) · 단체(#) 처럼 줄 앞에 회색 사람 아이콘 (프로필 색 동그라미는 목록에서 너무 튀어서 뺌, 2026-12-16)
+function Person({ user }) {
   return (
-    <span className={`tt-person ${strong ? 'tt-strong' : ''}`}>
-      <Avatar user={user} size={24} /> {user.nickname}
+    <span className="tt-room tt-person">
+      <span className="tt-room-mark" aria-hidden="true">
+        <Icon name="user" size={14} />
+      </span>
+      {user.nickname}
       {user.department && <small>{user.department}</small>}
     </span>
   );

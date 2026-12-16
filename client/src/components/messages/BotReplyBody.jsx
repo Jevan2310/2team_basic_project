@@ -94,7 +94,12 @@ export default function BotReplyBody({ reply }) {
   const files = ids(reply.files).filter((id) => !sources.includes(id));
   return (
     <div className="bot-answer">
-      {reply.sharedBy?.nickname && <span className="bot-shared-by">{reply.sharedBy.nickname}님이 공유한 봇 답</span>}
+      {reply.sharedBy?.nickname && (
+        <span className="bot-shared-by">
+          ↪ {reply.sharedBy.nickname}님이 {reply.sharedFrom ? `${reply.sharedFrom}에서 ` : ''}전달한 AI 답
+        </span>
+      )}
+      {reply.question && <p className="bot-shared-q">Q. {reply.question}</p>}
       <div className="bot-text">{reply.content}</div>
       {files.length > 0 && (
         <div className="bot-sources">

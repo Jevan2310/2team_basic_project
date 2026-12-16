@@ -41,7 +41,7 @@ export default function MeetingGuide({ onClose }) {
           <h3>그 밖에</h3>
           <ul>
             <li>
-              <strong>@봇</strong>에게 &quot;내일 2시 빈 회의실?&quot;, &quot;금요일 회의실 언제 비어?&quot;처럼 물어볼 수 있어요 (예약은 직접).
+              입력칸 <strong>🤖 AI 봇</strong>에게 &quot;내일 2시 빈 회의실?&quot;, &quot;금요일 회의실 언제 비어?&quot;처럼 물어볼 수 있어요 (예약은 직접).
             </li>
             <li>관리자는 <strong>회의실 관리</strong>에서 회의실을 추가·고치고, 공사 같은 때 잠시 닫을 수 있어요.</li>
           </ul>

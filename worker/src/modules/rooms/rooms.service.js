@@ -51,7 +51,7 @@ export async function listViewerIds(roomId) {
 // 참여자 목록. 참여 기록이 있어도 지금 볼 수 없는 사람(부서를 옮긴 사람)은 뺀다
 export async function listMembers(roomId) {
   const [rows] = await pool.query(
-    `SELECT u.id, u.nickname, u.department, u.role, u.avatar_url AS avatarUrl, m.joined_at AS joinedAt,
+    `SELECT u.id, u.nickname, u.department, u.role, u.avatar_url AS avatarUrl, COALESCE(u.title, u.position) AS title, m.joined_at AS joinedAt,
             m.last_read_message_id AS lastReadMessageId
        FROM room_members m
        JOIN users u ON u.id = m.user_id

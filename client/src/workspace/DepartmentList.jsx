@@ -7,6 +7,7 @@ import { hoverPrefetch } from '../lib/fetchCache.js';
 import { prefetchRoom } from '../chat/useRoomMessages.js';
 import { roomTitle } from '../chat/roomTitle.js';
 import GroupHead, { Collapse } from './GroupHead.jsx';
+import Icon from '../components/common/Icon.jsx';
 
 // 왼쪽 메뉴의 "부서" 칸: 내 부서방(들어갈 수 있음) + 다른 부서(접어 두고, 펼치면 이름만 🔒)
 // 다른 부서는 부서 이름 목록만 쓴다. 방 번호나 대화 내용은 서버가 주지 않는다 (rooms.access.js)
@@ -38,7 +39,12 @@ export default function DepartmentList({ rooms, loading }) {
       <Collapse open={open}>
       {mine.map((r) => (
         <NavLink key={r.id} to={`/rooms/${r.id}`} className={({ isActive }) => `tt-nav ${isActive ? 'active' : ''}`} {...hoverPrefetch(() => prefetchRoom(token, r.id))}>
-          <span className={counts[r.id] > 0 ? 'tt-strong' : ''}>{roomTitle(r)}</span>
+          <span className="tt-room tt-room-dept">
+            <span className="tt-room-mark" aria-hidden="true">
+              <Icon name="building" size={14} />
+            </span>
+            {roomTitle(r)}
+          </span>
           {counts[r.id] > 0 && <span className="badge-unread">{counts[r.id] > 99 ? '99+' : counts[r.id]}</span>}
         </NavLink>
       ))}
@@ -53,8 +59,11 @@ export default function DepartmentList({ rooms, loading }) {
           }}
           aria-expanded={showOthers}
         >
-          <span>
-            {showOthers ? '▾' : '▸'} 다른 부서 {others.length}
+          <span className="tt-more-label">
+            <span className={`tt-group-caret ${showOthers ? '' : 'closed'}`} aria-hidden="true">
+              <Icon name="chevron-down" size={12} />
+            </span>
+            다른 부서 {others.length}
           </span>
         </button>
       )}

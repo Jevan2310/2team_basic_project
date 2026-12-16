@@ -4,13 +4,15 @@ import { fetchRooms } from '../lib/roomsFetch.js';
 import { useAuth } from '../auth/useAuth.js';
 import { UnreadContext } from './useUnread.js';
 import { useChatWidget } from '../chat/useChatWidget.js';
+import { sideViewing } from './sideViewing.js'; // 오른쪽 AI 봇 패널처럼 옆에 열린 방
 
 const TOAST_MS = 4000;
+const MAX_QUEUE = 20;
 const BASE_TITLE = 'TAVO';
 
 // 지금 이 방을 보고 있나? (메인 화면 가운데나 채팅 팝업에 그 방이 떠 있고 탭이 화면에 보일 때)
 function isViewing(activeRoomId, roomId) {
-  return activeRoomId === roomId && document.visibilityState === 'visible';
+  return (activeRoomId === roomId || sideViewing.has(roomId)) && document.visibilityState === 'visible';
 }
 
 export function UnreadProvider({ children }) {
@@ -19,7 +21,7 @@ export function UnreadProvider({ children }) {
   const { activeRoomId } = useChatWidget();
   const activeRef = useRef(activeRoomId);
   const [counts, setCounts] = useState({}); // { 방 id: 안 읽은 개수 }
-  const [toasts, setToasts] = useState([]);
+  const [toasts, setToasts] = useState([]); // 알림 줄 (2026-12-16): 한 번에 하나만 보이고, 사라지면 다음 것 — 맨 앞이 지금 보이는 알림
 
   useEffect(() => {
     activeRef.current = activeRoomId;
@@ -46,6 +48,19 @@ export function UnreadProvider({ children }) {
   }, [token, locked, syncFromRooms]);
 
   const dismiss = useCallback((id) => setToasts((prev) => prev.filter((t) => t.id !== id)), []);
+  // 알림 넣기: 줄 맨 뒤에 (같은 id 는 한 번만, 너무 쌓이면 오래된 것부터 버림). ms = 화면에 떠 있는 시간
+  const enqueue = useCallback((toast, ms = TOAST_MS) => {
+    setToasts((prev) => (prev.some((t) => t.id === toast.id) ? prev : [...prev, { ...toast, ms }].slice(-MAX_QUEUE)));
+  }, []);
+  // 앱 안 다른 곳(전달 완료 · 결재 알림 등)도 같은 줄로: notify({ content, kind?, link?, ms? })
+  const notify = useCallback((t) => enqueue({ id: `info-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, kind: 'info', ...t }, t.ms ?? 2600), [enqueue]);
+  // 맨 앞 알림만 시간을 잰다 → 끝나면 빼고 다음 것
+  const head = toasts[0];
+  useEffect(() => {
+    if (!head) return;
+    const timer = setTimeout(() => dismiss(head.id), head.ms ?? TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [head, dismiss]);
 
   useEffect(() => {
     // 새 메시지 알림: 그 방을 보고 있지 않으면 개수 +1, 토스트 띄우기
@@ -53,8 +68,7 @@ export function UnreadProvider({ children }) {
       if (isViewing(activeRef.current, roomId)) return;
       setCounts((prev) => ({ ...prev, [roomId]: (prev[roomId] ?? 0) + 1 }));
       const toast = { id: message.id, roomId, roomName, author: message.user?.nickname, content: message.content };
-      setToasts((prev) => [...prev.slice(-2), toast]); // 최대 3개
-      setTimeout(() => dismiss(toast.id), TOAST_MS);
+      enqueue(toast, TOAST_MS);
     };
     // 파일 알림 (11단계): 내가 볼 수 있는 폴더에 누가 파일을 올림 (서버가 볼 수 있는 사람에게만 보냄)
     const onFileAdded = ({ folder, files, by }) => {
@@ -68,8 +82,7 @@ export function UnreadProvider({ children }) {
         content: `${first.name}${files.length > 1 ? ` 외 ${files.length - 1}개` : ''}을(를) 올렸어요`,
         link: `/drive/${folder.id}?file=${first.id}`,
       };
-      setToasts((prev) => [...prev.slice(-2), toast]);
-      setTimeout(() => dismiss(toast.id), TOAST_MS);
+      enqueue(toast, TOAST_MS);
     };
     // 공지 (실제): 새 공지 · 안 읽은 사람에게 다시 알림 → 누르면 그 공지로. 내가 쓴 공지는 알리지 않음
     const onNotice = (kind) => ({ id, title, must, by }) => {
@@ -82,8 +95,7 @@ export function UnreadProvider({ children }) {
         content: title,
         link: `/w/notice?id=${id}`,
       };
-      setToasts((prev) => [...prev.slice(-2), toast]);
-      setTimeout(() => dismiss(toast.id), kind === 'remind' ? TOAST_MS * 2 : TOAST_MS);
+      enqueue(toast, kind === 'remind' ? TOAST_MS * 2 : TOAST_MS);
     };
     // 회의실 예약 (실제): 초대 · 시간 바뀜 · 취소 · (내 회의에서) 참석 빠짐 → 누르면 회의실 화면의 그 예약 (취소는 그날 시간표)
     const MEETING_HEAD = { invite: '📅 회의에 초대됐어요', update: '📅 회의 시간·장소가 바뀌었어요', cancel: '📅 회의가 취소됐어요', leave: '📅 참석에서 빠졌어요' };
@@ -98,8 +110,7 @@ export function UnreadProvider({ children }) {
         content: `${title} · ${when}${weeks > 1 ? ` (매주 ${weeks}번)` : ''}`,
         link: kind === 'cancel' || removed ? '/w/meeting' : `/w/meeting?id=${id}`,
       };
-      setToasts((prev) => [...prev.slice(-2), toast]);
-      setTimeout(() => dismiss(toast.id), TOAST_MS);
+      enqueue(toast, TOAST_MS);
     };
     const onMeetingInvite = onMeeting('invite');
     const onMeetingUpdate = onMeeting('update');
@@ -116,14 +127,12 @@ export function UnreadProvider({ children }) {
         content: kind === 'checked' ? feedback || '의견 없이 확인했어요' : `마감 ${Number(deadline.slice(5, 7))}/${Number(deadline.slice(8, 10))}(금) ${deadline.slice(11)}`,
         link: kind === 'checked' ? `/w/report?week=${week}` : '/w/report',
       };
-      setToasts((prev) => [...prev.slice(-2), toast]);
-      setTimeout(() => dismiss(toast.id), kind === 'remind' ? TOAST_MS * 2 : TOAST_MS);
+      enqueue(toast, kind === 'remind' ? TOAST_MS * 2 : TOAST_MS);
     };
     // 마감이 지나 내 임시 저장 보고가 자동 제출됨
     const onReportAuto = ({ week }) => {
       const toast = { id: `report-auto-${week}-${Date.now()}`, kind: 'report', roomName: '📝 주간보고를 자동 제출했어요', content: '마감이 지나 임시 저장한 내용으로 냈어요. 필요하면 고쳐 주세요', link: `/w/report?week=${week}` };
-      setToasts((prev) => [...prev.slice(-2), toast]);
-      setTimeout(() => dismiss(toast.id), TOAST_MS);
+      enqueue(toast, TOAST_MS);
     };
     // 공문 (실제): 담당 배정 · 상태 바뀜 · 검토 의견 · 회신 기한 (하루 전 · 당일) → 누르면 그 공문
     const DOC_HEAD = { assigned: '📄 공문 담당이 됐어요', status: '📄 공문 상태가 바뀌었어요', note: '📄 공문에 검토 의견', due: '📄 공문 회신 기한이 다가와요' };
@@ -131,8 +140,7 @@ export function UnreadProvider({ children }) {
       if (by?.id === myId) return;
       const content = kind === 'status' ? `${docNo} ${title} → ${status}` : kind === 'note' ? `${title}: ${note}` : kind === 'due' ? `${docNo} ${title} (${org}) · ${dueIn === 0 ? '오늘까지' : '내일까지'}` : `${docNo} ${title} (${org})`;
       const toast = { id: `doc-${kind}-${id}-${Date.now()}`, kind: 'document', roomName: DOC_HEAD[kind], author: by?.nickname, content, link: `/w/request?id=${id}` };
-      setToasts((prev) => [...prev.slice(-2), toast]);
-      setTimeout(() => dismiss(toast.id), kind === 'due' ? TOAST_MS * 2 : TOAST_MS);
+      enqueue(toast, kind === 'due' ? TOAST_MS * 2 : TOAST_MS);
     };
     const onDocAssigned = onDoc('assigned');
     const onDocStatus = onDoc('status');
@@ -194,7 +202,7 @@ export function UnreadProvider({ children }) {
       socket.off('document:note', onDocNote);
       socket.off('document:due', onDocDue);
     };
-  }, [dismiss, myId]);
+  }, [enqueue, myId]);
 
   const total = useMemo(() => Object.values(counts).reduce((a, b) => a + b, 0), [counts]);
 
@@ -205,8 +213,8 @@ export function UnreadProvider({ children }) {
   }, [shownTotal]);
 
   const value = useMemo(
-    () => ({ counts: token ? counts : {}, total: token ? total : 0, toasts, dismiss, syncFromRooms }),
-    [token, counts, total, toasts, dismiss, syncFromRooms],
+    () => ({ counts: token ? counts : {}, total: token ? total : 0, toasts, dismiss, notify, syncFromRooms }),
+    [token, counts, total, toasts, dismiss, notify, syncFromRooms],
   );
   return <UnreadContext.Provider value={value}>{children}</UnreadContext.Provider>;
 }

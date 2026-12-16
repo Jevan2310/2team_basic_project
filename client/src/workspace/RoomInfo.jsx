@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../auth/useAuth.js';
 import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
-import PersonRow from '../components/users/PersonRow.jsx';
+import Avatar from '../components/users/Avatar.jsx';
+import { useProfileCard } from '../components/users/useProfileCard.js';
 import FileCard from '../components/messages/FileCard.jsx';
 import FolderCard from '../components/messages/FolderCard.jsx';
 import WorkCard from '../components/messages/WorkCard.jsx';
@@ -56,17 +57,34 @@ function SharedCard({ m }) {
 }
 
 // 메인 화면 오른쪽 "참여자" 탭 (2026-12-09 "정보" → "참여자"): 참여자 목록 (공유된 자료는 "최근 공유" 탭으로 옮김, 2026-12-08 ch1)
+// 2026-12-16 다시 그림: 작은 사진 + 이름(굵게) · "나" 표시 / 아래 부서 · 직책(작은 회색). 나를 맨 위로. 누르면 프로필 카드
 export default function RoomInfo({ roomId }) {
-  const { members } = useRoomPanelData(roomId);
+  const { members, loaded } = useRoomPanelData(roomId);
+  const { user: me } = useAuth();
+  const openProfile = useProfileCard();
+  const sorted = [...members].sort((a, b) => (a.id === me.id ? -1 : b.id === me.id ? 1 : a.nickname.localeCompare(b.nickname, 'ko')));
   return (
-    <div className="room-info">
-      {/* 패널 제목이 이미 "참여자"라 여기선 인원 수만 (2026-12-14) */}
-      <h3>{members.length}명</h3>
-      <div className="person-list ri-people">
-        {members.map((m) => (
-          <PersonRow key={m.id} user={m} size={28} />
-        ))}
-      </div>
+    <div className="room-info ri">
+      <p className="ri-count">{loaded ? `${members.length}명 참여 중` : '불러오는 중…'}</p>
+      <ul className="ri-members">
+        {sorted.map((m) => {
+          const sub = [m.department, m.title ?? m.position].filter(Boolean).join(' · ');
+          return (
+            <li key={m.id}>
+              <button type="button" className="ri-member" onClick={(e) => openProfile?.(m, e.currentTarget)} disabled={!openProfile || m.role === 'bot'} title={`${m.nickname} 프로필 보기`}>
+                <Avatar user={m} size={32} />
+                <span className="ri-who">
+                  <span className="ri-name">
+                    {m.nickname}
+                    {m.id === me.id && <span className="ri-me">나</span>}
+                  </span>
+                  {sub && <span className="ri-sub">{sub}</span>}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
