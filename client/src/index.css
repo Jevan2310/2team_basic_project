@@ -211,6 +211,12 @@ a { color: var(--primary); text-decoration: none; }
 .msg { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 2px; }
 /* 보내는 중인 내 글 (서버 응답 전에 먼저 보여 줌): 살짝 흐리게. 응답이 오면 진짜 글로 바뀌며 보통 0.1~0.3초 */
 .msg-pending .msg-bubble { opacity: 0.6; }
+/* 전송 실패 (2026-12-16): 말풍선은 진하게 두고 아래에 빨간 안내 + 재전송 · 삭제 */
+.msg-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--d-red-text, #d14343); }
+.msg-mine .msg-failed { align-self: flex-end; justify-content: flex-end; }
+.msg-failed button { padding: 2px 0; border: none; background: none; font: inherit; color: var(--text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.msg-failed button:disabled { color: var(--muted); opacity: 0.6; cursor: default; }
+.msg-failed button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 .msg-continued { margin-top: 6px; } /* 같은 사람이 이어 쓴 글: 위 6 + 앞 글 아래 2 + 목록 gap 2 = 10px 간격 */
 .msg-mine { justify-content: flex-end; }
 .msg-avatar { width: 36px; flex-shrink: 0; }

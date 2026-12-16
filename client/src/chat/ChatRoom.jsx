@@ -65,6 +65,8 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
     unreadCountOf,
     readersOf: readersFor,
     send: sendMessage,
+    resend,
+    discard,
     askBot,
     shareFile,
     shareFolder,
@@ -139,8 +141,11 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
       onEdit: edit, // 결과는 수정칸이 보여 줌
       onShowReaders: setReadersOf,
       onForward: setForwarding, // 메시지 전달 (2026-12-16)
+      onResend: resend, // 전송에 실패한 내 글
+      onDiscard: discard,
+      connected, // 끊긴 동안은 재전송을 눌러도 소용없어서 잠금
     };
-  }, [members, user.id, react, remove, edit, setNotice]);
+  }, [members, user.id, react, remove, edit, setNotice, resend, discard, connected]);
 
   // 파일 공유 (11단계): 드라이브 파일을 카드 메시지로
   const [sharing, setSharing] = useState(null); // null 또는 { mode: 'pick' | 'upload', files }
