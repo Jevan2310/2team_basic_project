@@ -91,7 +91,7 @@ function SendFailed({ message, ctx }) {
 }
 
 // body: 말풍선 안에 글 대신 그릴 것 (파일 카드 등). 없으면 글
-function TextMessage({ message, mine, continued, unread, selected, editing, ctx, body }) {
+function TextMessage({ message, mine, continued, showTime = true, unread, selected, editing, ctx, body }) {
   const deleted = Boolean(message.deletedAt);
   // 보내는 중 (서버 응답 전에 먼저 보여 준 내 글): 흐리게, 메뉴(반응·수정·삭제)는 아직 못 엶
   const pending = Boolean(message.pending);
@@ -150,7 +150,6 @@ function TextMessage({ message, mine, continued, unread, selected, editing, ctx,
               (message.user?.nickname ?? '알 수 없음')
             )}
             {message.user?.department && <small> · {message.user.department}</small>}
-            <span className="msg-author-time">{timeOf(message.createdAt)}</span>
           </div>
         )}
         <div className="msg-row">
@@ -202,7 +201,7 @@ function TextMessage({ message, mine, continued, unread, selected, editing, ctx,
                 {unread}
               </button>
             )}
-            {sending ? <SendingTime createdAt={message.createdAt} /> : <span className="msg-time">{timeOf(message.createdAt)}</span>}
+            {sending ? <SendingTime createdAt={message.createdAt} /> : showTime && <span className="msg-time">{timeOf(message.createdAt)}</span>}
           </span>
         </div>
         {failed && <SendFailed message={message} ctx={ctx} />}
@@ -246,6 +245,7 @@ const RENDERERS = {
   card: CardMessage,
 };
 
+// showTime: 말풍선 옆 시간을 보일지 (같은 분에 이어 보낸 글은 마지막에만 — MessageList showsTime)
 // continued: 같은 사람이 이어 보낸 글이면 프로필·이름 생략 / selected: 메뉴가 열린 글
 // ctx: myId, nameOf, onOpenMenu, onCloseMenu, onStartEdit, onEdit, onDelete, onReact, onShowReaders
 export default function MessageItem(props) {

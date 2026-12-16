@@ -127,8 +127,6 @@
 .tt-chat .msg-mine .msg-body { flex: 0 1 auto; max-width: min(640px, 80%); align-items: flex-end; } /* 내 글은 오른쪽 끝에 맞춤 — 위 .tt-chat .msg-body 의 flex-start 가 index.css 의 내 글 규칙을 덮어서, 이름 줄이 말풍선보다 넓은 첫 글만 왼쪽으로 밀렸음 (2026-12-16) */
 .tt-chat .msg-author { display: flex; align-items: center; gap: 4px; min-height: 20px; margin: 0 0 3px; font-size: 14px; line-height: 20px; font-weight: 700; letter-spacing: -0.112px; color: var(--text); }
 .tt-chat .msg-author small { font-size: 12px; font-weight: 500; color: var(--muted); }
-.tt-chat .msg-author-time { display: inline; margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--text-3); letter-spacing: -0.084px; }
-.tt-chat .msg:not(.msg-continued):not(.msg-mine) .msg-side .msg-time { display: none; }
 .tt-chat .msg-bubble, .tt-chat .msg-mine .msg-bubble { padding: 9px 12px; border: none; border-radius: 14px; background: var(--surface-2); color: var(--text-2); font-size: 15px; line-height: 1.55; }
 .tt-chat .msg-mine .msg-bubble { background: var(--primary-soft); }
 /* B안 (2026-12-08 ch2 · ch7): 채팅 영역만 따뜻하게(#faf9f7), 메시지 칸은 흰색. 남의 말풍선 흰색 + 옅은 그림자, 내 글 연보라 */
@@ -749,7 +747,7 @@ button.tt-dv-row, a.tt-dv-row { cursor: pointer; }
   .tt-chat .msg-avatar { width: 30px; }
   .tt-chat .msg-avatar .avatar { width: 30px !important; height: 30px !important; font-size: 13px !important; }
   .tt-chat .msg-author { font-size: 13px; line-height: 18px; min-height: 18px; }
-  .tt-chat .msg-author small, .tt-chat .msg-author-time { font-size: 11px; }
+  .tt-chat .msg-author small { font-size: 11px; }
   .tt-chat .msg-bubble, .tt-chat .msg-mine .msg-bubble { padding: 8px 11px; font-size: 14px; line-height: 1.5; }
   .tt-chat .msg-body { max-width: min(420px, 86%); } /* 휴대폰: 남의 글 · AI 답 · 카드도 화면 폭의 86% · 420px 까지만 */
   .tt-chat .msg-mine .msg-body { max-width: min(420px, 86%); }
