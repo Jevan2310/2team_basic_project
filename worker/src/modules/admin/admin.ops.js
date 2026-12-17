@@ -33,6 +33,7 @@ export async function opsSummary() {
       (SELECT COUNT(*) FROM official_docs WHERE status IN ('접수', '검토중', '작성중')) AS docsOpen,
       (SELECT COUNT(*) FROM official_docs WHERE status IN ('접수', '검토중', '작성중') AND due_date IS NOT NULL AND due_date <= date('now', '+9 hours', '+3 days')) AS docsDue,
       (SELECT COUNT(*) FROM ops_reports WHERE state <> 'done') AS reportsOpen,
+      (SELECT COUNT(*) FROM password_reset_requests WHERE resolved_at IS NULL) AS resetsOpen,
       (SELECT COUNT(*) FROM ops_reports WHERE created_at >= ${TODAY}) AS reportsToday,
       (SELECT COUNT(*) FROM ops_errors WHERE created_at >= ${TODAY}) AS errToday,
       (SELECT COUNT(*) FROM ops_errors WHERE created_at >= date('now', '+9 hours', '-1 day') AND created_at < ${TODAY}) AS errYesterday,
@@ -138,13 +139,14 @@ export async function opsSummary() {
   const alerts = [];
   if (rtState !== 'ok') alerts.push({ key: 'rt', level: rtState, area: '채팅', title: '실시간 연결 끊김이 늘었어요', detail: `최근 10분 동안 ${n(counts.rtNow)}번 끊김 (평소 ${rtBase}번 안팎)`, link: 'data:ops_realtime_events?mins=10' });
   for (const b of loginBursts.filter((x) => n(x.hour) >= 3)) {
-    alerts.push({ key: `login:${b.username}`, level: n(b.hour) >= 5 ? 'critical' : 'warn', area: '로그인', title: '같은 계정 로그인 실패가 반복돼요', detail: `${b.username} · 1시간에 ${n(b.hour)}번 실패 · IP ${n(b.ips)}곳`, at: hm(b.at), link: `data:ops_login_failures:${b.username}?days=1` });
+    alerts.push({ key: `login:${b.username}`, level: n(b.hour) >= 5 ? 'critical' : 'warn', area: '로그인', title: '같은 계정 로그인 실패가 반복돼요', detail: `${b.username} · 1시간에 ${n(b.hour)}번 실패 · IP ${n(b.ips)}곳`, at: hm(b.at), link: `data:ops_login_failures:${b.username}?days=1||org:${b.username}` });
   }
   if (n(counts.errToday) > 0) alerts.push({ key: 'err', level: n(counts.errToday) >= 10 ? 'critical' : 'warn', area: '오류', title: '서버 오류(500)가 생겼어요', detail: `오늘 ${n(counts.errToday)}번${errPaths[0] ? ` · 가장 많은 곳 ${errPaths[0].path}` : ''}`, at: hm(errPaths[0]?.at), link: 'data:ops_errors?days=0' });
   if (stuck.length) alerts.push({ key: 'appr', level: stuck[0].days >= 7 ? 'critical' : 'warn', area: '결재', title: '3일 넘게 멈춘 결재가 있어요', detail: `${stuck.length}건 · 가장 오래된 건 ${stuck[0].days}일째`, link: 'approval' });
-  if (botFailed.length) alerts.push({ key: 'bot', level: 'warn', area: '봇', title: '봇이 읽지 못한 파일이 있어요', detail: `${botFailed.length}개 · 봇 답변에 쓰이지 않아요`, link: 'data:bot_index?f=status:error|unsupported' });
+  if (botFailed.length) alerts.push({ key: 'bot', level: 'warn', area: '봇', title: '봇이 읽지 못한 파일이 있어요', detail: `${botFailed.length}개 · 봇 답변에 쓰이지 않아요`, link: 'data:bot_index?f=status:error|unsupported||logs:drive' });
   if (n(counts.flagsNew)) alerts.push({ key: 'flags', level: 'warn', area: '채팅', title: '확인 전인 채팅 신고 · 금칙어가 있어요', detail: `${n(counts.flagsNew)}건`, link: 'data:ops_chat_flags?f=state:new' });
   if (n(counts.reportsOpen)) alerts.push({ key: 'reports', level: 'warn', area: '신고', title: '처리 안 된 오류 신고가 있어요', detail: `${n(counts.reportsOpen)}건 (오늘 ${n(counts.reportsToday)}건)`, link: 'data:ops_reports' });
+  if (n(counts.resetsOpen)) alerts.push({ key: 'resets', level: 'warn', area: '계정', title: '비밀번호 찾기 요청이 있어요', detail: `${n(counts.resetsOpen)}건 · 임시 비밀번호를 만들어 주세요`, link: 'accounts' });
   if (storageState !== 'ok') alerts.push({ key: 'storage', level: storageState, area: '저장소', title: '저장소 한도에 가까워요', detail: `용량 ${storagePct}% · 오늘 쓰기 ${writesPct}%`, link: 'data' });
   if (jobState !== 'ok') alerts.push({ key: 'cron', level: jobState, area: '예약', title: jobsStale ? '예약 실행이 멈춘 것 같아요' : '예약 실행에 확인할 결과가 있어요', detail: jobs.filter((j) => j.state !== 'ok').map((j) => `${JOB_LABEL[j.job] ?? j.job}: ${j.detail}`).join(' · ') || '3시간 넘게 기록 없음', link: 'data:ops_job_runs' });
   const rank = { critical: 0, warn: 1, ok: 2 };
@@ -154,11 +156,11 @@ export async function opsSummary() {
   const pct = (a, b) => (b ? `${a >= b ? '+' : ''}${Math.round(((a - b) / b) * 100)}%` : a ? '새로 생김' : '0');
   const kpis = [
     { key: 'msg', label: '오늘 메시지', value: n(counts.msgToday), unit: '건', delta: `어제보다 ${pct(n(counts.msgToday), n(counts.msgYesterday))}`, source: '✅ messages', link: 'data:messages?days=0' },
-    { key: 'online', label: '지금 접속 중', value: live ? live.users : '-', unit: '명', delta: `전체 ${n(counts.people)}명 중`, source: '✅ 실시간 서버' },
+    { key: 'online', label: '지금 접속 중', value: live ? live.users : '-', unit: '명', delta: `전체 ${n(counts.people)}명 중`, source: '✅ 실시간 서버', link: 'org' },
     { key: 'rooms', label: '대화가 있었던 방', value: n(counts.roomsToday), unit: '곳', delta: `어제 ${n(counts.roomsYesterday)}곳`, source: '✅ messages · rooms', link: 'data:rooms' },
     { key: 'bot', label: '봇 호출', value: n(counts.botCalls), unit: '번', delta: '봇 방 + "@봇"', source: '✅ messages' },
     { key: 'appr', label: '결재 진행 중', value: n(counts.apprPending), unit: '건', delta: `3일 넘음 ${stuck.length}건`, source: '✅ approval_docs', link: 'approval' },
-    { key: 'docs', label: '공문 처리 중', value: n(counts.docsOpen), unit: '건', delta: `기한 3일 안 ${n(counts.docsDue)}건`, source: '✅ official_docs', link: 'data:official_docs' },
+    { key: 'docs', label: '공문 처리 중', value: n(counts.docsOpen), unit: '건', delta: `기한 3일 안 ${n(counts.docsDue)}건`, source: '✅ official_docs', link: 'data:official_docs||logs:work' },
     { key: 'reports', label: '오류 신고 (미처리)', value: n(counts.reportsOpen), unit: '건', delta: `오늘 접수 ${n(counts.reportsToday)}건`, source: '🧪 ops_reports', link: 'data:ops_reports' },
     { key: 'err', label: '서버 오류 (오늘)', value: n(counts.errToday), unit: '번', delta: `어제 ${n(counts.errYesterday)}번`, source: '🧪 ops_errors', link: 'data:ops_errors?days=0' },
   ];
@@ -172,9 +174,9 @@ export async function opsSummary() {
 
   // 보안 · 로그인 기록 (최근 것부터 섞어서)
   const security = [
-    ...loginBursts.map((b) => ({ at: b.at, level: n(b.hour) >= 5 ? 'critical' : n(b.n) >= 3 ? 'warn' : 'ok', event: `로그인 실패 ${n(b.n)}번 (하루)`, who: b.username, detail: `IP ${n(b.ips)}곳`, link: `data:ops_login_failures:${b.username}?days=1` })),
+    ...loginBursts.map((b) => ({ at: b.at, level: n(b.hour) >= 5 ? 'critical' : n(b.n) >= 3 ? 'warn' : 'ok', event: `로그인 실패 ${n(b.n)}번 (하루)`, who: b.username, detail: `IP ${n(b.ips)}곳`, link: `org:${b.username}` })),
     ...resets.map((r) => ({ at: r.at, level: 'warn', event: '비밀번호 찾기 요청 (처리 전)', who: `${r.nickname} (${r.username})`, detail: '', link: 'accounts' })),
-    ...tempPw.map((t) => ({ at: t.at, level: 'ok', event: '임시 비밀번호 발급', who: t.who, detail: `대상 ${t.target}`, link: 'logs' })),
+    ...tempPw.map((t) => ({ at: t.at, level: 'ok', event: '임시 비밀번호 발급', who: t.who, detail: `대상 ${t.target}`, link: `logs:admin:${t.target ?? ''}` })),
   ].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 8);
 
   const botCount = Object.fromEntries(botStatus.map((r) => [r.status, n(r.n)]));

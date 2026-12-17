@@ -21,8 +21,14 @@ const ACK_KEY = 'tt.opsAck';
 const REFRESH_MS = 60_000;
 
 // 서버가 준 link 키 → 주소. 데이터 탭은 최종 관리자만 (아니면 null = 누를 수 없음)
+// 'A||B': A 로 못 가면(데이터 탭은 최종 관리자만) B 로
+//   accounts · logs[:종류[:찾기]] · org[:찾기] → 그 탭을 찾기 조건과 함께 (?kind= · ?q=)
 function linkTo(link, owner) {
   if (!link) return null;
+  if (link.includes('||')) {
+    const [first, ...alt] = link.split('||');
+    return linkTo(first, owner) ?? linkTo(alt.join('||'), owner);
+  }
   // 'data:표:찾기?days=0&f=state:new' — 찾기 글자 뒤 '?' 는 기간(days) · 걸러 보기(f) (데이터 탭 주소 그대로)
   const [head, extra = ''] = link.split('?');
   const [kind, table, ...rest] = head.split(':');
@@ -34,10 +40,15 @@ function linkTo(link, owner) {
     if (rest.length) qs.set('q', rest.join(':'));
     return `/admin/data?${qs}`;
   }
-  // 결재: 최종 관리자는 데이터 탭 '결재 문서' (진행 중만), 그 밖의 관리자는 결재 화면
-  if (kind === 'approval') return owner ? `/admin/data?${new URLSearchParams({ table: 'approval_docs', f: 'status:진행' })}` : '/w/approval';
+  // 결재: 최종 관리자는 데이터 탭 '결재 문서' (진행 중만), 그 밖의 관리자는 로그 '업무 처리'
+  if (kind === 'approval') return owner ? `/admin/data?${new URLSearchParams({ table: 'approval_docs', f: 'status:진행' })}` : '/admin/logs?kind=work';
+  const tab = (path, params) => {
+    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v));
+    return qs.size ? `${path}?${qs}` : path;
+  };
   if (kind === 'accounts') return '/admin/accounts';
-  if (kind === 'logs') return '/admin/logs';
+  if (kind === 'org') return tab('/admin/org', { q: [table, ...rest].filter(Boolean).join(':') });
+  if (kind === 'logs') return tab('/admin/logs', { kind: table, q: rest.join(':') });
   return null;
 }
 
@@ -247,7 +258,7 @@ export default function OpsDashboardPanel() {
           ) : (
             <ul className="ops-list">
               {d.approvalsStuck.map((a) => (
-                <Row key={a.id} to={owner ? `/admin/data?${new URLSearchParams({ table: 'approval_docs', q: a.docNo, row: a.id })}` : `/w/approval?doc=${a.id}`}>
+                <Row key={a.id} to={owner ? `/admin/data?${new URLSearchParams({ table: 'approval_docs', q: a.docNo, row: a.id })}` : `/admin/logs?${new URLSearchParams({ kind: 'work', q: a.docNo })}`}>
                   <div className="ops-list-main">
                     <strong>{a.title}</strong>
                     <small className="muted">
@@ -273,7 +284,7 @@ export default function OpsDashboardPanel() {
           <div className="ops-bot-nums">
             <Cell to={linkTo('data:bot_index', owner)}><strong>{d.bot.ok}</strong><small className="muted">봇이 읽은 파일</small></Cell>
             <Cell to={linkTo('data:files', owner)}><strong>{d.bot.notIndexed}</strong><small className="muted">아직 안 읽은 파일</small></Cell>
-            <Cell to={linkTo('data:bot_index?f=status:error|unsupported', owner)} className={d.bot.failed ? 'bad' : ''}><strong>{d.bot.failed}</strong><small className="muted">읽기 실패</small></Cell>
+            <Cell to={linkTo('data:bot_index?f=status:error|unsupported||logs:drive', owner)} className={d.bot.failed ? 'bad' : ''}><strong>{d.bot.failed}</strong><small className="muted">읽기 실패</small></Cell>
           </div>
           {d.bot.failedFiles.length > 0 && (
             <ul className="ops-list ops-list-tight">
@@ -334,7 +345,9 @@ export default function OpsDashboardPanel() {
               ))}
             </ul>
           )}
-          <p className="adm-hint muted">비밀번호를 90일 넘게 안 바꾼 사람: {d.pwOld}명</p>
+          <p className="adm-hint muted">
+            <Link to="/admin/accounts" className="ops-hint-link">비밀번호를 90일 넘게 안 바꾼 사람: {d.pwOld}명 →</Link>
+          </p>
           <Src pad>🧪 ops_login_failures · ✅ password_reset_requests · admin_audit · users</Src>
         </section>
       </div>

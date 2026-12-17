@@ -29,6 +29,8 @@
 .ops-alert.critical { background: color-mix(in srgb, var(--d-red-soft, #fdecea) 70%, transparent); }
 .ops-alert.acked { background: none; opacity: 0.55; }
 .ops-alert.go { cursor: pointer; }
+.ops-hint-link { color: inherit; text-decoration: none; }
+.ops-hint-link:hover { color: var(--primary); text-decoration: underline; }
 .ops-alert.go:hover { background: color-mix(in srgb, var(--primary) 7%, transparent); }
 .ops-alert.go:hover .ops-alert-text strong { color: var(--primary); }
 .ops-alert-text a { color: inherit; text-decoration: none; }

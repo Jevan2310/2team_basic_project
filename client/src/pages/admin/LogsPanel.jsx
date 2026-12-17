@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth.js';
 import { api } from '../../lib/api.js';
 
@@ -56,9 +57,11 @@ const PAGE = 50;
 
 export default function LogsPanel() {
   const { token } = useAuth();
-  const [kind, setKind] = useState('admin');
-  const [keyword, setKeyword] = useState('');
-  const [q, setQ] = useState(''); // 잠시 멈춘 뒤 찾기
+  // 대시보드에서 올 때: /admin/logs?kind=work&q=A-20261209-001 (종류 · 찾기를 채워서 열기)
+  const [params] = useSearchParams();
+  const [kind, setKind] = useState(() => (KINDS.some((k) => k.key === params.get('kind')) ? params.get('kind') : 'admin'));
+  const [keyword, setKeyword] = useState(() => params.get('q') ?? '');
+  const [q, setQ] = useState(() => (params.get('q') ?? '').trim()); // 잠시 멈춘 뒤 찾기
   const [result, setResult] = useState(null); // { key, logs, more, soon } 또는 { key, error }
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState('');
