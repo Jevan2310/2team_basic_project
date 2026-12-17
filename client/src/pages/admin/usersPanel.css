@@ -1,0 +1,32 @@
+/* 관리자 페이지 '사용자' 탭 (UsersPanel.jsx, 2026-12-17). 표 · 칩 · 버튼 모양은 index.css 의 adm-* 를 같이 씀 */
+.usr-row { grid-template-columns: minmax(180px, 1.5fr) 84px 104px minmax(130px, 1fr); }
+button.usr-row { width: 100%; border: none; background: none; font: inherit; font-size: 13.5px; color: var(--text); text-align: left; cursor: pointer; }
+button.usr-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.usr-when { color: var(--muted); font-variant-numeric: tabular-nums; }
+.usr-where { display: flex; flex-direction: column; min-width: 0; }
+.usr-where > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usr-where small { font-size: 12px; }
+
+/* 한 사람 창 */
+.dialog.usr-dialog { width: min(520px, 100%); max-height: 80vh; }
+.usr-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.usr-dialog .usr-hint { margin: 8px 0 0; font-size: 13px; }
+.usr-logs-head { display: flex; align-items: baseline; justify-content: space-between; margin-top: 18px; }
+.dialog .usr-logs-head h3 { margin: 0; font-size: 14px; }
+.usr-logs { list-style: none; max-height: 300px; margin: 8px 0 0; padding: 0; overflow-y: auto; border-top: 1px solid var(--border); }
+.usr-logs li { display: grid; grid-template-columns: 84px 112px minmax(0, 1fr); align-items: start; gap: 8px; padding: 9px 2px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); font-size: 13px; }
+.usr-logs time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.usr-logs .adm-chip { justify-self: start; }
+.usr-log-text { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.usr-log-text small { font-size: 12px; }
+.usr-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.usr-foot small { font-size: 12.5px; }
+.usr-ask { margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: var(--d-fill, #f8f9fb); font-size: 14px; word-break: keep-all; }
+.usr-ask .dialog-buttons { margin-top: 12px; }
+.usr-done { margin-top: 14px; color: var(--d-green-text, #18794e); font-size: 14px; font-weight: 600; }
+
+@media (max-width: 720px) {
+  .usr-row { grid-template-columns: auto auto minmax(0, 1fr); }
+  .usr-logs li { grid-template-columns: 84px minmax(0, 1fr); }
+  .usr-log-text { grid-column: 1 / -1; }
+}

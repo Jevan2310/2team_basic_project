@@ -41,6 +41,12 @@ export function getIo() {
   };
 }
 
+// 지금 접속해 있는 사람 id 목록, 신호가 끊긴 소켓은 뺀 것 (관리자 페이지 '사용자' 탭)
+export async function activeUserIds() {
+  const local = getStore()?.realtime;
+  return local ? local.activeUserIds() : realtimeStub().activeUserIds();
+}
+
 // 지금 접속해 있는 사람 id 목록 (Socket.IO 의 fetchSockets 대신)
 export async function onlineUserIds() {
   const local = getStore()?.realtime;

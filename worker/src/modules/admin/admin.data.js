@@ -14,6 +14,7 @@ const TABLES = {
   admin_audit: ['관리자 작업 기록', '계정'],
   user_signatures: ['결재 서명', '계정'],
   user_consents: ['약관 동의 기록', '계정'],
+  login_logs: ['로그인 기록', '계정'],
   rooms: ['채팅방', '채팅'],
   room_members: ['채팅방 참여자', '채팅'],
   messages: ['메시지', '채팅'],
@@ -58,7 +59,7 @@ const TABLES = {
 };
 const AREAS = ['운영', '계정', '채팅', '드라이브', '업무', '캘린더', 'AI 봇', '시스템', '기타'];
 // 가릴 칸: 비밀(해시 · 토큰 · 비밀 주소)은 '•••', 본인에게만 보이는 연락처(핸드폰 · 구글 메일)는 '(본인만)', 서명 이미지는 '(이미지)'
-const SECRET = /(password_hash|_hash$|token|secret|refresh|code_verifier|ical_url|feed_url|^url$)/i;
+const SECRET = /(password_hash|_hash$|token|session_id|secret|refresh|code_verifier|ical_url|feed_url|^url$)/i;
 const PRIVATE = /^(mobile_phone|google_email)$/i;
 const IMAGE = /(signature|image|avatar_data)/i;
 // 본문 가림 (2026-12-16 결정): 메시지 본문(대화 내용) · 봇 문서 조각(드라이브 문서 본문) — 필요하면 그 채팅방 · 드라이브에서 확인
@@ -253,10 +254,11 @@ export const CLEANUPS = [
 ];
 
 // 운영 기록(ops_*)은 사람이 누르지 않아도 예약 실행(2시간마다, index.js scheduled)에서 자동으로 지움
-//   오류 · 로그인 실패: 90일, 연결 끊김 · 예약 실행 결과: 30일, 처리 끝난 신고: 180일
+//   오류 · 로그인 성공/실패 기록: 90일, 연결 끊김 · 예약 실행 결과: 30일, 처리 끝난 신고: 180일
 export const AUTO_CLEANUPS = [
   "FROM ops_errors WHERE created_at < datetime('now', '+9 hours', '-90 days')",
   "FROM ops_login_failures WHERE created_at < datetime('now', '+9 hours', '-90 days')",
+  "FROM login_logs WHERE created_at < datetime('now', '+9 hours', '-90 days')",
   "FROM ops_realtime_events WHERE created_at < datetime('now', '+9 hours', '-30 days')",
   "FROM ops_job_runs WHERE created_at < datetime('now', '+9 hours', '-30 days')",
   "FROM ops_reports WHERE state = 'done' AND created_at < datetime('now', '+9 hours', '-180 days')",

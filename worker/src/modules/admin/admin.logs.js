@@ -1,10 +1,11 @@
 import { pool } from '../../lib/db.js';
+import { deviceLabel } from '../../lib/userAgent.js';
 
 // 관리자 페이지 '로그' 탭 (관리자 이상, 2026-12-11) — 이미 쌓이는 기록을 한 모양으로 보여 줌
 //   admin  관리자 작업 기록 (admin_audit, 0013)
 //   drive  드라이브 활동 (file_activity)
 //   work   업무 처리 기록 (결재 처리 이력 approval_history + 공문 자동 기록 official_doc_notes kind='event')
-//   login  로그인 기록 — 세션 작업이 들어오면 채움 (지금은 빈 목록 + soon)
+//   login  로그인 기록 — 성공(login_logs, 0020) + 실패(ops_login_failures, 0019), 90일 보관
 // 한 줄 모양: { id, at, who, action, target, detail }  (action 은 키 — 화면이 글로 바꿈)
 // 최근 것부터, offset · limit 로 더 보기. q: 사람 · 대상 · 내용에서 글자 찾기
 export const LOG_KINDS = ['admin', 'drive', 'work', 'login'];
@@ -13,7 +14,21 @@ const like = (q) => `%${String(q ?? '').trim().slice(0, 50)}%`;
 
 export async function listLogs(kind, { offset = 0, limit = 50, q = '' } = {}) {
   const word = String(q ?? '').trim();
-  if (kind === 'login') return { logs: [], soon: true };
+  if (kind === 'login') {
+    // 성공 · 실패를 시각 순으로 합침. id 가 겹치지 않게 's12' · 'f34'. 내용: IP · 기기(성공만)
+    const sql = `SELECT * FROM (
+        SELECT 's' || l.id AS id, l.id AS n, l.created_at AS at, u.nickname AS who, 'login:ok' AS action, '@' || u.username AS target, l.ip AS ip, l.user_agent AS ua
+          FROM login_logs l JOIN users u ON u.id = l.user_id
+        UNION ALL
+        SELECT 'f' || f.id AS id, f.id AS n, f.created_at AS at, COALESCE(u.nickname, '—') AS who, 'login:' || f.reason AS action,
+               CASE WHEN f.username LIKE '(%' THEN f.username ELSE '@' || f.username END AS target, f.ip AS ip, '' AS ua
+          FROM ops_login_failures f LEFT JOIN users u ON lower(u.username) = lower(f.username)
+      ) ${word ? 'WHERE who LIKE ? OR target LIKE ? OR ip LIKE ?' : ''}
+      ORDER BY at DESC, n DESC LIMIT ? OFFSET ?`;
+    const args = word ? [like(word), like(word), like(word)] : [];
+    const [rows] = await pool.query(sql, [...args, limit + 1, offset]);
+    return page(rows.map(({ ip, ua, n: _n, ...r }) => ({ ...r, detail: [ip, deviceLabel(ua)].filter(Boolean).join(' · ') })), limit);
+  }
 
   if (kind === 'admin') {
     const where = word ? 'WHERE actor_name LIKE ? OR target LIKE ? OR detail LIKE ?' : '';

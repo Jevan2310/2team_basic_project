@@ -48,7 +48,27 @@ const REASON_KEY = 'tt.logoutReason';
 export const IDLE_MESSAGE = '장시간 동작이 없어 로그아웃되었어요. 다시 로그인해 주세요.';
 // 중복 로그인 막기 (2026-12-11): 다른 곳(다른 브라우저·기기)에서 같은 아이디로 로그인하면 여기는 로그아웃
 export const REPLACED_MESSAGE = '다른 곳에서 로그인해서 로그아웃되었어요.';
-const REASON_MESSAGES = { idle: IDLE_MESSAGE, replaced: REPLACED_MESSAGE };
+// 관리자 페이지 '사용자' 탭의 강제 로그아웃 (2026-12-17)
+export const FORCED_MESSAGE = '관리자가 로그아웃시켰어요. 다시 로그인해 주세요.';
+const REASON_MESSAGES = { idle: IDLE_MESSAGE, replaced: REPLACED_MESSAGE, forced: FORCED_MESSAGE };
+
+// 서버에도 로그아웃을 알린다 (2026-12-17) → 세션을 끝내고, 관리자 페이지의 접속 상태 · 로그인 기록이 맞게 남는다.
+//   reason: logout 버튼 · idle 1시간 동작 없음 · closed 브라우저를 껐다 켬
+// 답은 기다리지 않는다: 실패해도(네트워크 끊김 등) 이 브라우저에서는 이미 로그아웃됨. keepalive: 바로 창을 닫아도 보내지게.
+// api() 를 안 쓰는 이유: 이미 끝난 세션이라는 401 이 "로그아웃 안내"로 이어지지 않게
+function tellLogout(token, reason) {
+  if (!token) return;
+  try {
+    fetch('/api/auth/logout', {
+      method: 'POST',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ reason }),
+    }).catch(() => {});
+  } catch {
+    // 못 보내도 로그아웃은 그대로
+  }
+}
 
 // 토큰 안의 세션 값(sid) 꺼내기. 서명 확인은 서버가 하고, 화면은 "내 세션인지" 비교만 한다
 function tokenSid(token) {
@@ -134,12 +154,14 @@ function readToken() {
     if (token && !hasAliveCookie()) {
       localStorage.removeItem(TOKEN_KEY);
       clearOpenFiles();
+      tellLogout(token, 'closed');
       return null;
     }
     // 마지막 동작에서 1시간이 지났으면 → 로그아웃 + 안내 문구
     if (token && isIdle()) {
       writeToken(null);
       saveReason('idle');
+      tellLogout(token, 'idle');
       return null;
     }
     if (token && !readLastActive()) markActive(); // 예전에 로그인해 둔 사람: 지금부터 잰다
@@ -185,7 +207,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(Boolean(readToken())); // 저장된 토큰이 있으면 확인하는 동안 로딩
 
-  // 이유가 있는 로그아웃 (idle = 1시간 동작 없음, replaced = 다른 곳에서 로그인) → 로그인 화면에 안내 문구.
+  // 이유가 있는 로그아웃 (idle = 1시간 동작 없음, replaced = 다른 곳에서 로그인, forced = 관리자가 로그아웃시킴, ended = 다른 탭에서 로그아웃 — 안내 없음) → 로그인 화면에 안내 문구.
   // 이유를 localStorage 에도 잠깐 남겨서, 같이 로그아웃되는 다른 탭들도 같은 안내를 띄우게 (아래 storage effect)
   const kickOut = useCallback((reason) => {
     shareReason(reason);
@@ -198,7 +220,8 @@ export function AuthProvider({ children }) {
 
   // "다른 곳에서 로그인" 신호를 받았는데, 그 "다른 곳"이 같은 브라우저의 다른 탭이면 로그아웃 대신 새 토큰을 이어받는다
   // (그 탭이 localStorage 에 새 토큰을 이미 써 뒀음. 여기서 지워 버리면 방금 로그인한 탭까지 풀려 버림)
-  const replacedBy = useCallback((myToken) => {
+  // reason: 서버가 알려 준 이유 (replaced · forced · ended)
+  const sessionOver = useCallback((myToken, reason = 'replaced') => {
     const stored = readStoredToken();
     if (stored && stored !== myToken) {
       setToken(stored);
@@ -206,7 +229,7 @@ export function AuthProvider({ children }) {
       setLoading(true);
       return;
     }
-    kickOut('replaced');
+    kickOut(reason);
   }, [kickOut]);
 
   const [retry, setRetry] = useState(0); // 서버·네트워크 문제로 내 정보를 못 받았을 때 다시 시도한 횟수
@@ -243,7 +266,9 @@ export function AuthProvider({ children }) {
     let timer;
     const onConnectError = (err) => {
       if (err.message === 'session_replaced') {
-        replacedBy(token); // 다른 곳에서 로그인 → 안내와 함께 로그아웃 (같은 브라우저 다른 탭이면 새 토큰 이어받기)
+        sessionOver(token, 'replaced'); // 다른 곳에서 로그인 → 안내와 함께 로그아웃 (같은 브라우저 다른 탭이면 새 토큰 이어받기)
+      } else if (err.message === 'session_forced') {
+        sessionOver(token, 'forced'); // 끊겨 있는 동안 관리자가 로그아웃시켰으면 다시 연결할 때 알게 됨
       } else if (err.message === 'unauthorized') {
         writeToken(null);
         setToken(null);
@@ -258,7 +283,7 @@ export function AuthProvider({ children }) {
       socket.off('connect_error', onConnectError);
       socket.disconnect();
     };
-  }, [token, replacedBy]);
+  }, [token, sessionOver]);
 
   const saveLogin = useCallback((data) => {
     saveReason(null); // 다시 로그인했으면 "동작 없음" 안내는 끝
@@ -306,16 +331,21 @@ export function AuthProvider({ children }) {
   }, [updateUser]);
 
   const logout = useCallback(() => {
+    tellLogout(token, 'logout');
+    shareReason(null); // 직접 누른 로그아웃은 안내 없음 → 조금 전(10초 안) 다른 이유가 남아 있으면 다른 탭에 그 안내가 뜨므로 비움
     writeToken(null);
     setToken(null);
     setUser(null);
-  }, []);
+  }, [token]);
 
   // 1시간 동작 없음 → 로그아웃 + 안내 (위 IDLE_LIMIT_MS 설명 참고)
   const loggedIn = Boolean(token);
   useEffect(() => {
     if (!loggedIn) return;
-    const idleLogout = () => kickOut('idle');
+    const idleLogout = () => {
+      tellLogout(readStoredToken(), 'idle'); // 탭이 여러 개면 먼저 알아챈 탭이 보냄 (나머지는 토큰이 이미 지워져 있음)
+      kickOut('idle');
+    };
     const check = () => {
       if (isIdle()) idleLogout();
     };
@@ -346,22 +376,30 @@ export function AuthProvider({ children }) {
   // 중복 로그인: 다른 곳에서 같은 아이디로 로그인했을 때
   //  - 서버가 바로 알려 줌 (소켓 account:session-replaced { sid }) → sid 가 내 토큰 것과 다르면 로그아웃.
   //    방금 로그인한 쪽에도 같은 이벤트가 갈 수 있는데, sid 가 같으니 무시
-  //  - 놓쳤더라도 다음 API 요청이 401 SESSION_REPLACED → lib/api.js 가 알림 → 로그아웃
+  //  - 놓쳤더라도 다음 API 요청이 401 SESSION_REPLACED(· _FORCED · _ENDED) → lib/api.js 가 알림 → 로그아웃
   useEffect(() => {
     if (!token) return;
     const mySid = tokenSid(token);
     const onReplaced = (d) => {
       if (d?.sid && d.sid === mySid) return;
-      replacedBy(token);
+      sessionOver(token, 'replaced');
     };
-    const onApiReplaced = () => replacedBy(token);
+    // 로그아웃 · 강제 로그아웃 (2026-12-17): 서버가 바로 그 세션의 화면에만 보냄 { sid, reason: 'forced' | 'ended' }
+    const onEnded = (d) => {
+      if ((d?.sid ?? null) === mySid) sessionOver(token, d?.reason);
+    };
+    const onApiOver = (e) => {
+      if (!e.detail.token || e.detail.token === token) sessionOver(token, e.detail.reason);
+    };
     socket.on('account:session-replaced', onReplaced);
-    window.addEventListener('auth:session-replaced', onApiReplaced);
+    socket.on('account:session-ended', onEnded);
+    window.addEventListener('auth:session-over', onApiOver);
     return () => {
       socket.off('account:session-replaced', onReplaced);
-      window.removeEventListener('auth:session-replaced', onApiReplaced);
+      socket.off('account:session-ended', onEnded);
+      window.removeEventListener('auth:session-over', onApiOver);
     };
-  }, [token, replacedBy]);
+  }, [token, sessionOver]);
 
   // 다른 탭에서 로그아웃하면(직접 눌렀거나 동작 없음) 이 탭도 같이 로그아웃.
   // storage 이벤트는 "다른 탭"이 localStorage 를 바꿨을 때만 온다

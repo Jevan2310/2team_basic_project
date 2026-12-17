@@ -12,6 +12,8 @@ import { dataOverview, tableRows, tableRow, cleanupList, runCleanup } from './ad
 import { getLinkDays, setLinkDays, parseLinkDays, expiryPreview, expireDue, MAX_LINK_DAYS } from '../google/google.expiry.js';
 import { listLogs, LOG_KINDS } from './admin.logs.js';
 import { opsSummary } from './admin.ops.js';
+import { listSessions, personSessions } from './admin.sessions.js';
+import { endSession } from '../auth/session.service.js';
 
 // 관리자 페이지 API (2026-12-09 계정 관리 · 2026-12-11 권한 3단계 — lib/roles.js)
 // 비밀번호 찾기 요청 · 임시 비밀번호 · 부서 · 직책: 관리자 이상(admin · owner)
@@ -328,9 +330,30 @@ router.put('/google-expiry', async (c) => {
   return c.json({ days, expired });
 });
 
+// ── 사용자 (관리자 이상, 2026-12-17) — 접속 상태 · 로그인 기록 · 강제 로그아웃 (admin.sessions.js) ──
+// GET /api/admin/sessions → { users: [{ id, …, state, lastLoginAt, lastIp, lastDevice, endedAt, endReason }], onlineKnown }
+router.get('/sessions', async (c) => c.json(await listSessions()));
+// GET /api/admin/users/:userId/sessions → { user, onlineKnown, logs: [{ id, at, result, ip, device, endedAt, endReason }] } 최근 30개
+router.get('/users/:userId{[0-9]+}/sessions', async (c) => {
+  const data = await personSessions(Number(c.req.param('userId')));
+  return data ? c.json(data) : c.json({ message: '없는 사용자예요.' }, 404);
+});
+// POST /api/admin/users/:userId/logout → { ok } — 강제 로그아웃: 열린 화면을 바로 닫고 지금 토큰을 무효로 (다시 로그인은 할 수 있음)
+router.post('/users/:userId{[0-9]+}/logout', async (c) => {
+  const userId = Number(c.req.param('userId'));
+  if (userId === c.get('user').id) return c.json({ message: '나는 로그아웃 버튼으로 로그아웃해 주세요.' }, 400);
+  const [[target]] = await pool.query("SELECT role, session_id AS sid FROM users WHERE id = ? AND role <> 'bot'", [userId]);
+  if (!target) return c.json({ message: '없는 사용자예요.' }, 404);
+  // 관리자 · 최종 관리자는 최종 관리자만 (임시 비밀번호와 같은 규칙)
+  if (isAdmin(target) && !isOwner(c.get('user'))) return c.json({ message: '관리자 계정은 최종 관리자만 로그아웃시킬 수 있어요.' }, 403);
+  if (!(await endSession(userId, target.sid ?? null, 'forced'))) return c.json({ message: '그사이 로그인 상태가 바뀌었어요. 다시 시도해 주세요.' }, 409);
+  await audit(c.get('user'), 'force_logout', await personLabel(userId));
+  return c.json({ ok: true });
+});
+
 // ── 로그 (관리자 이상) ──
-// GET /api/admin/logs/:kind?offset&limit&q → { logs: [{ id, at, who, action, target, detail }], more, soon? }
-//   kind: admin(관리자 작업) · drive(드라이브 활동) · work(결재 · 공문 처리) · login(준비 중)
+// GET /api/admin/logs/:kind?offset&limit&q → { logs: [{ id, at, who, action, target, detail }], more }
+//   kind: admin(관리자 작업) · drive(드라이브 활동) · work(결재 · 공문 처리) · login(로그인 성공 · 실패)
 const pageArgs = (c) => ({
   offset: Math.max(0, Math.min(100000, Number(c.req.query('offset')) || 0)),
   limit: Math.max(1, Math.min(100, Number(c.req.query('limit')) || 50)),
