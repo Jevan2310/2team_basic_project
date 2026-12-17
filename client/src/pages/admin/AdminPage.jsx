@@ -35,8 +35,8 @@ export default function AdminPage() {
 
   if (!isAdmin(user)) return <Navigate to="/" replace />;
   const tabs = TABS.filter((t) => !t.ownerOnly || isOwner(user));
-  const current = tabs.find((t) => t.key === tab); // /admin 처럼 탭이 없거나 모르는 탭이면 '조직'으로 (탭 표시가 맞게 주소도 바꿈)
-  if (!current) return <Navigate to="/admin/org" replace />;
+  const current = tabs.find((t) => t.key === tab); // /admin 처럼 탭이 없거나 모르는 탭이면 '대시보드'로 (탭 표시가 맞게 주소도 바꿈)
+  if (!current) return <Navigate to="/admin/ops" replace />;
 
   return (
     <main className="page adm-page">

@@ -151,6 +151,7 @@ export async function tableRows(name, { offset = 0, limit = 30, q = '', sort = '
 }
 // 칸 값만으로는 알 수 없는 것을 줄마다 덧붙임 { 칸: { rowid: '덧붙일 말' } }
 //   결재 문서의 결재 차례: '1' → 화면에서 '1차 · 김테스트' (그 차례 결재자 = approval_lines)
+const DONE_STEP = '#done'; // 화면(dataLabels.js)에서 '-' 로 보임
 async function notesFor(name, rows) {
   if (name !== 'approval_docs' || !rows.length) return {};
   const ids = rows.map((r) => r.id).filter((v) => v != null);
@@ -158,7 +159,10 @@ async function notesFor(name, rows) {
   const [lines] = await pool.query('SELECT doc_id, step, user_name FROM approval_lines WHERE doc_id IN (?)', [ids]);
   const who = Object.fromEntries(lines.map((l) => [`${l.doc_id}:${l.step}`, l.user_name]));
   const step = {};
-  for (const r of rows) if (r.current_step && who[`${r.id}:${r.current_step}`]) step[r.__rowid] = who[`${r.id}:${r.current_step}`];
+  for (const r of rows) {
+    if (r.status && r.status !== '진행') step[r.__rowid] = DONE_STEP; // 승인 · 반려 · 회수 · 임시: 기다리는 차례 없음
+    else if (r.current_step && who[`${r.id}:${r.current_step}`]) step[r.__rowid] = who[`${r.id}:${r.current_step}`];
+  }
   return { current_step: step };
 }
 

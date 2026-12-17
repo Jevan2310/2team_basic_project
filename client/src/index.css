@@ -994,7 +994,10 @@ select.adm-level { width: 92px; }
 .adm-v-ref small, .adm-v-date small { margin-left: 4px; font-size: 11px; font-weight: 400; color: var(--muted); }
 .adm-v-json-short { color: var(--muted); }
 .adm-v-raw { margin-left: 6px; font: 11px ui-monospace, Consolas, monospace; color: var(--muted); }
-.adm-auto-note { padding: 6px 16px 12px; }
+.adm-auto-note { margin: 0; padding: 4px 16px 14px; }
+.adm-clean-none { margin: 0; padding: 14px 16px 2px; }
+/* 자세히 보기를 열면 표 칸이 좁아짐 — 옆으로 넘길 수 있게 스크롤 막대를 늘 보여 줌 */
+.adm-viewer-body.with-detail .adm-grid-wrap { overflow-x: scroll; }
 .adm-v-date { font-variant-numeric: tabular-nums; }
 .adm-chip { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--d-fill-2, #f1f3f5); color: var(--muted); font-size: 12px; font-weight: 700; line-height: 18px; }
 .adm-chip.blue { background: var(--d-indigo-soft, #eef2ff); color: var(--d-indigo-text, #4338ca); }

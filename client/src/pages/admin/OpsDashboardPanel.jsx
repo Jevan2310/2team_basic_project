@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth.js';
 import { api } from '../../lib/api.js';
 import './opsDashboard.css';
@@ -34,7 +34,8 @@ function linkTo(link, owner) {
     if (rest.length) qs.set('q', rest.join(':'));
     return `/admin/data?${qs}`;
   }
-  if (kind === 'approval') return '/w/approval';
+  // 결재: 최종 관리자는 데이터 탭 '결재 문서' (진행 중만), 그 밖의 관리자는 결재 화면
+  if (kind === 'approval') return owner ? `/admin/data?${new URLSearchParams({ table: 'approval_docs', f: 'status:진행' })}` : '/w/approval';
   if (kind === 'accounts') return '/admin/accounts';
   if (kind === 'logs') return '/admin/logs';
   return null;
@@ -54,6 +55,7 @@ export default function OpsDashboardPanel() {
   const [error, setError] = useState('');
   const [showSources, setShowSources] = useState(false);
   const [ack, setAck] = useState(readAck);
+  const navigate = useNavigate();
 
   const load = useCallback(() => {
     api('/admin/ops', { token })
@@ -116,7 +118,8 @@ export default function OpsDashboardPanel() {
               const to = linkTo(a.link, owner);
               const acked = isAcked(a);
               return (
-                <li key={a.key} className={`ops-alert ${a.level} ${acked ? 'acked' : ''}`}>
+                // 줄 어디를 눌러도 그 기록으로 ('확인' 버튼은 확인 표시만)
+                <li key={a.key} className={`ops-alert ${a.level} ${acked ? 'acked' : ''} ${to ? 'go' : ''}`} onClick={to ? () => navigate(to) : undefined}>
                   <StateDot state={a.level} />
                   <span className="ops-alert-area">{a.area}</span>
                   <div className="ops-alert-text">
@@ -124,7 +127,15 @@ export default function OpsDashboardPanel() {
                     <small className="muted">{a.detail}</small>
                   </div>
                   {a.at && <time className="muted">{a.at}</time>}
-                  <button type="button" className="adm-btn" onClick={() => toggleAck(a)} aria-pressed={acked}>
+                  <button
+                    type="button"
+                    className="adm-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleAck(a);
+                    }}
+                    aria-pressed={acked}
+                  >
                     {acked ? '확인함' : '확인'}
                   </button>
                 </li>
@@ -236,7 +247,7 @@ export default function OpsDashboardPanel() {
           ) : (
             <ul className="ops-list">
               {d.approvalsStuck.map((a) => (
-                <Row key={a.id} to={`/w/approval?doc=${a.id}`}>
+                <Row key={a.id} to={owner ? `/admin/data?${new URLSearchParams({ table: 'approval_docs', q: a.docNo, row: a.id })}` : `/w/approval?doc=${a.id}`}>
                   <div className="ops-list-main">
                     <strong>{a.title}</strong>
                     <small className="muted">

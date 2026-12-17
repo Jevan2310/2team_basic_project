@@ -31,7 +31,7 @@ export default function DataPanel() {
   const [params] = useSearchParams();
   const [open, setOpen] = useState(() => params.get('table')); // 보고 있는 표 이름 (주소의 ?table= 로 처음부터 열 수 있음)
   // 주소로 열린 표의 처음 조건 (?q= 찾기 글자 · ?days= 기간 · ?f= 'status:진행' 걸러 보기)
-  const [first] = useState(() => ({ q: params.get('q') ?? '', days: params.get('days'), mins: params.get('mins'), f: params.get('f') ?? '' }));
+  const [first] = useState(() => ({ q: params.get('q') ?? '', days: params.get('days'), mins: params.get('mins'), f: params.get('f') ?? '', row: params.get('row') }));
   const [listQ, setListQ] = useState(''); // 표 목록 찾기
   const [showEmpty, setShowEmpty] = useState(false); // 빈 표(0줄)도 보기
   const [showCleanups, setShowCleanups] = useState(false); // 지울 게 없어도 정리 목록 펼치기
@@ -125,7 +125,7 @@ export default function DataPanel() {
         </header>
         {!cleanups && !error && <p className="muted adm-pad">불러오는 중…</p>}
         {/* 지울 게 없으면 한 줄로 접음. 있으면 지울 줄이 있는 것부터 */}
-        {cleanups && cleanTotal === 0 && !showCleanups && <p className="muted adm-pad">지금은 정리할 기록이 없어요.</p>}
+        {cleanups && cleanTotal === 0 && !showCleanups && <p className="muted adm-clean-none">지금은 정리할 기록이 없어요.</p>}
         {(cleanTotal > 0 || showCleanups) && (
         <ul className="adm-depts">
           {(cleanTotal > 0 || showCleanups ? [...(cleanups ?? [])].sort((a, b) => (b.count > 0) - (a.count > 0)) : []).map((c) => (
@@ -236,7 +236,7 @@ function TableViewer({ name, initial, token, onClose }) {
   const [sort, setSort] = useState(null); // { col, dir }
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [sel, setSel] = useState(null); // 자세히 보는 줄의 rowid
+  const [sel, setSel] = useState(initial?.row ? Number(initial.row) : null); // 자세히 보는 줄의 rowid (대시보드 '멈춘 결재'는 그 문서를 열어 둠)
   const [pref, setPref] = useState(() => readCols()[name] ?? {}); // { 칸: true(보임) | false(숨김) }
   const [picker, setPicker] = useState(false);
   const box = useRef(null);

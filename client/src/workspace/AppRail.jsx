@@ -43,9 +43,9 @@ export default function AppRail({ onClickCapture }) {
         </div>
       </div>
       <div className="rail-group rail-bottom">
-        {/* 관리자 페이지: 관리자 이상에게만 (빨간 숫자 = 비밀번호 찾기 요청) */}
+        {/* 관리자 페이지: 관리자 이상에게만 (빨간 숫자 = 비밀번호 찾기 요청). 누르면 늘 대시보드 — 요청은 대시보드 '보안 · 로그인 기록'에서 계정 탭으로 */}
         {isAdmin(user) && (
-          <NavLink to={resetCount ? '/admin/accounts' : '/admin'} className={item} title={resetCount ? `관리자 페이지 — 비밀번호 찾기 요청 ${resetCount}건` : '관리자 페이지'} aria-label={resetCount ? `관리자 페이지, 비밀번호 찾기 요청 ${resetCount}건` : '관리자 페이지'}>
+          <NavLink to="/admin" className={item} title={resetCount ? `관리자 페이지 — 비밀번호 찾기 요청 ${resetCount}건` : '관리자 페이지'} aria-label={resetCount ? `관리자 페이지, 비밀번호 찾기 요청 ${resetCount}건` : '관리자 페이지'}>
             <Icon name="lock" className="rail-drawn" />
             {resetCount > 0 && <span className="rail-badge" aria-hidden="true">{resetCount > 9 ? '9+' : resetCount}</span>}
           </NavLink>

@@ -162,7 +162,7 @@ export function formatCell(table, column, value, refs, { full = false, note = nu
   if (value == null) return { kind: 'null', text: full ? '비어 있음' : '' };
   if (column.hidden) return { kind: 'hidden', text: value };
   const v = String(value);
-  if (col === 'current_step' && table === 'approval_docs') return { kind: 'text', text: v === '0' ? '-' : note ? `${v}차 · ${note}` : `${v}차` };
+  if (col === 'current_step' && table === 'approval_docs') return { kind: 'text', text: v === '0' || note === '#done' ? '-' : note ? `${v}차 · ${note}` : `${v}차` };
   // 전결 규칙의 양식 목록 ["*"] · ["vacation", …]
   if (col === 'forms' && table === 'approval_rules') {
     const list = parseJson(v);
