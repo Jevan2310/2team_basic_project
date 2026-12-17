@@ -5,6 +5,7 @@ import { socket } from '../../lib/socket.js';
 import Avatar from '../../components/users/Avatar.jsx';
 import Dialog from '../../components/common/Dialog.jsx';
 import { isAdmin, roleLabel } from '../../lib/roles.js';
+import GoogleExpiryCard from './GoogleExpiryCard.jsx';
 
 // 관리자 페이지 '계정' 탭 (/admin/accounts, 관리자 이상) — 2026-12-09 포너 (비밀번호 찾기 A안), 12/11 관리자 페이지 탭으로
 //   위: 비밀번호 찾기 요청 (사용자가 "비밀번호 찾기"에서 보낸 것, 오래된 것부터)
@@ -73,6 +74,8 @@ export default function AccountsPanel() {
           ))}
         </ul>
       </section>
+
+      <GoogleExpiryCard />
 
       <section className="admin-section" aria-labelledby="admin-people">
         <h2 id="admin-people">전체 사람 {people ? <small className="muted">{people.length}명</small> : null}</h2>

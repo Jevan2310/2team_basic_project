@@ -1,6 +1,7 @@
-import { pool, NOW } from '../../lib/db.js';
+import { pool, batch, NOW } from '../../lib/db.js';
 import { config } from '../../env.js';
 import { lockText, unlockText } from '../../lib/crypto.js';
+import { getIo } from '../../realtime/io.js';
 import { refreshAccessToken, reconnectError, googleError } from './google.oauth.js';
 
 // 구글 연결 정보를 DB 에 넣고 꺼내는 곳.
@@ -20,6 +21,7 @@ export async function saveAccount(userId, { email, refreshToken, scope, accessTo
        scope = excluded.scope, connected_at = ${NOW}`,
     [userId, email, await lock(refreshToken), scope.slice(0, 500)],
   );
+  await clearLostLink(userId); // 다시 연결했으니 "끊겼어요" 알림은 필요 없음
   if (accessToken) accessCache.set(userId, { token: accessToken, expiresAt: Date.now() + expiresIn * 1000 });
 }
 
@@ -36,6 +38,29 @@ export async function removeAccount(userId) {
   return gone[0] ? unlock(gone[0].refresh_token) : null;
 }
 
+// 본인이 끊은 것이 아닌 끊김 (유지기간 지남 'expired' · 구글 쪽에서 끊김 'revoked'): 알림을 남기고 지운다 → 지운 줄들
+//   where 는 이 파일 · google.expiry.js 의 정해진 글만. 두 쿼리가 한 묶음이라 알림 없이 끊기거나 그 반대가 되지 않음
+//   접속 중이면 google:lost 로 바로, 아니면 다음에 들어올 때 GET /api/google/lost 로 본다
+export async function dropAccounts(where, params, reason) {
+  const [, res] = await batch([
+    [
+      `INSERT INTO google_lost_links (user_id, google_email, reason) SELECT user_id, google_email, ? FROM google_accounts WHERE ${where}
+       ON CONFLICT (user_id) DO UPDATE SET google_email = excluded.google_email, reason = excluded.reason, lost_at = ${NOW}`,
+      [reason, ...params],
+    ],
+    [`DELETE FROM google_accounts WHERE ${where} RETURNING user_id, google_email, refresh_token`, params],
+  ]);
+  for (const row of res.results) accessCache.delete(row.user_id);
+  getIo().to(res.results.map((r) => `user:${r.user_id}`)).emit('google:lost', { reason });
+  return res.results;
+}
+
+export async function getLostLink(userId) {
+  const [[row]] = await pool.query('SELECT google_email AS email, reason, lost_at AS lostAt FROM google_lost_links WHERE user_id = ?', [userId]);
+  return row ?? null;
+}
+export const clearLostLink = (userId) => pool.query('DELETE FROM google_lost_links WHERE user_id = ?', [userId]);
+
 export const forgetAccessToken = (userId) => accessCache.delete(userId);
 
 // 지금 쓸 수 있는 access token. 1분 안에 만료될 것이면 미리 새로 받는다
@@ -46,8 +71,10 @@ export async function accessTokenFor(userId) {
   const [[row]] = await pool.query('SELECT refresh_token FROM google_accounts WHERE user_id = ?', [userId]);
   if (!row) throw googleError(409, '구글 캘린더가 연결돼 있지 않아요.', 'google_not_connected');
   const refreshToken = await unlock(row.refresh_token);
+  // 확인한 그 표일 때만 지움 (그사이 다시 연결했으면 새 연결은 그대로)
+  const lost = () => dropAccounts('user_id = ? AND refresh_token = ?', [userId, row.refresh_token], 'revoked');
   if (!refreshToken) {
-    await removeAccount(userId);
+    await lost();
     throw reconnectError();
   }
   try {
@@ -56,7 +83,7 @@ export async function accessTokenFor(userId) {
     if (fresh.refreshToken) await pool.query('UPDATE google_accounts SET refresh_token = ? WHERE user_id = ?', [await lock(fresh.refreshToken), userId]);
     return fresh.accessToken;
   } catch (err) {
-    if (err.code === 'google_reconnect') await removeAccount(userId); // 구글에서 허락을 취소했거나 만료 → 다시 연결하게
+    if (err.code === 'google_reconnect') await lost(); // 구글에서 허락을 취소했거나 만료 → 다시 연결하게
     throw err;
   }
 }

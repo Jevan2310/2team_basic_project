@@ -4,7 +4,7 @@ import { config } from '../../env.js';
 import { randomHex } from '../../lib/crypto.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { isConfigured, buildAuthUrl, exchangeCode, revokeToken, googleError, hasScope, CALENDAR_SCOPE, DRIVE_SCOPE } from './google.oauth.js';
-import { saveAccount, getAccount, removeAccount } from './google.store.js';
+import { saveAccount, getAccount, removeAccount, getLostLink, clearLostLink } from './google.store.js';
 import { pool } from '../../lib/db.js';
 import { listEvents, createEvent } from './google.calendar.js';
 import { getFeed, saveFeed, removeFeed, feedResponse, HOLIDAY_FEED } from './google.ical.js';
@@ -22,6 +22,8 @@ import { getFeed, saveFeed, removeFeed, feedResponse, HOLIDAY_FEED } from './goo
 //   GET    /auth-url?back=/drive/3?file=9   구글 허락 화면 주소 { url } (② 설정 없으면 503). back: 끝나고 돌아갈 화면 (없으면 캘린더)
 //   GET    /callback     구글이 돌려보내는 곳 (state 로 누구인지 확인) → back 화면으로 이동
 //   DELETE /             연결 끊기 (두 방법 모두)
+//   GET    /lost         본인이 끊지 않았는데 끊긴 연결 알림 { lost: { email, reason: 'expired'|'revoked', lostAt } | null }
+//   DELETE /lost         알림 닫기 (다시 연결해도 지워짐)
 //   GET    /events?from&to   ② 이면 { mode: 'oauth', events }, ① 이면 { mode: 'ical', feed: '/api/google/ical-feed' }
 //   POST   /events       일정 추가 (② 만)
 const router = new Hono();
@@ -131,6 +133,12 @@ router.delete('/', requireAuth, async (c) => {
   await removeFeed(userId);
   const refreshToken = await removeAccount(userId);
   if (refreshToken) await revokeToken(refreshToken);
+  return c.json({ ok: true });
+});
+
+router.get('/lost', requireAuth, async (c) => c.json({ lost: await getLostLink(c.get('user').id) }));
+router.delete('/lost', requireAuth, async (c) => {
+  await clearLostLink(c.get('user').id);
   return c.json({ ok: true });
 });
 
