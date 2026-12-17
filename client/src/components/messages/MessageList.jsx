@@ -21,6 +21,15 @@ function isContinued(m, prev) {
   );
 }
 
+// 말풍선 옆 시간: 같은 사람이 같은 분(시:분)에 이어 보낸 글은 묶음의 마지막 글에만 (2026-12-16)
+// - 전송 중 · 실패한 글은 늘 보여 줌 ("전송 중" 글자가 시간 자리에 나오므로)
+// - 다음 글이 전송에 실패한 글이면 그건 아직 안 보내진 글이라 묶음으로 치지 않음 → 이 글에 시간을 남김
+const minuteOf = (createdAt) => createdAt?.slice(0, 16) ?? ''; // 'YYYY-MM-DD HH:MM'
+function showsTime(m, next) {
+  if (m.pending || !next || next.failed) return true;
+  return !(isContinued(next, m) && minuteOf(next.createdAt) === minuteOf(m.createdAt));
+}
+
 // 메시지 목록 + 스크롤 관리
 // - 새 메시지: 맨 아래를 보고 있었거나 내가 보낸 거면 맨 아래로
 // - 이전 대화 불러오기: 보던 위치 그대로 유지
@@ -171,6 +180,7 @@ export default function MessageList({ messages, newAfterId, hasMore, loadingOlde
           <MessageItem
             message={m}
             continued={isContinued(m, messages[i - 1])}
+            showTime={showsTime(m, messages[i + 1])}
             mine={fromPerson(m) && m.user?.id === myId}
             unread={m.deletedAt || m.pending ? 0 : (unreadCountOf?.(m) ?? 0)} // 보내는 중인 글은 아직 숫자 없음
             selected={menu?.messageId === m.id}

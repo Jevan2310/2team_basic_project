@@ -1,9 +1,13 @@
+import Icon from '../components/common/Icon.jsx';
+
 // 왼쪽 메뉴 묶음 제목 (피그마 시안의 "Today · 12 Total"): ▾ · 제목 · 개수, 누르면 접고 펼침. children = 오른쪽 ＋ 같은 버튼
 export default function GroupHead({ title, count, open, onToggle, children }) {
   return (
     <h3 className="tt-group-head">
       <button type="button" className="tt-group-toggle" onClick={onToggle} aria-expanded={open}>
-        <span className={`tt-group-caret ${open ? '' : 'closed'}`} aria-hidden="true">▾</span>
+        <span className={`tt-group-caret ${open ? '' : 'closed'}`} aria-hidden="true">
+          <Icon name="chevron-down" size={14} />
+        </span>
         <span className="tt-group-title">{title}</span>
         {count != null && <span className="tt-group-count">{count}</span>}
       </button>

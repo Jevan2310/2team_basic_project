@@ -1,11 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Avatar from '../users/Avatar.jsx';
 import { useProfileCard } from '../users/useProfileCard.js';
 import FileCard from './FileCard.jsx';
 import FolderCard from './FolderCard.jsx';
 import WorkCard from './WorkCard.jsx';
 import BotReplyBody from './BotReplyBody.jsx';
-import { BOT_MENTION } from '../../lib/botMention.js';
 
 // 메시지 종류(type)마다 그리는 컴포넌트를 고른다.
 // 새 종류(예: 챗봇 bot, 휴가 vacation)를 추가하려면 컴포넌트를 만들고 아래 표에 한 줄 추가한다.
@@ -13,19 +12,6 @@ import { BOT_MENTION } from '../../lib/botMention.js';
 const timeOf = (createdAt) => createdAt?.slice(11, 16) ?? ''; // "2026-11-27 13:19:58" → "13:19"
 
 // 수정 입력칸: Enter 저장, Shift+Enter 줄바꿈, Esc 취소
-// 보낸 글이 "@봇 …" 이면 "@봇" 만 파란 글씨로 (2026-12-14). 나머지 글은 그대로
-function withBotMention(content) {
-  const m = typeof content === 'string' ? BOT_MENTION.exec(content) : null;
-  if (!m) return content;
-  return (
-    <>
-      {m[1]}
-      <span className="bot-mention">@봇</span>
-      {content.slice(m[0].length)}
-    </>
-  );
-}
-
 function EditBox({ initial, onSave, onCancel }) {
   const [text, setText] = useState(initial);
   const [saving, setSaving] = useState(false);
@@ -82,11 +68,35 @@ function Reactions({ reactions, myId, nameOf, onReact }) {
   );
 }
 
+// 전송 중인 글의 시간 자리: 보통 0.1~0.3초면 끝나서 처음엔 시간 그대로, 1초가 넘으면 "전송 중" (평소에 글자가 깜빡이지 않게)
+const SLOW_MS = 1000;
+function SendingTime({ createdAt }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return <span className="msg-time">{slow ? '전송 중' : timeOf(createdAt)}</span>;
+}
+
+// 전송에 실패한 글 아래: 전송 실패 · 재전송 · 삭제
+function SendFailed({ message, ctx }) {
+  return (
+    <div className="msg-failed" role="status">
+      <span title={message.reason || '서버 응답이 없었어요'}>전송 실패{message.reason && ` (${message.reason})`}</span>
+      <button type="button" onClick={() => ctx.onResend(message)} disabled={!ctx.connected} title={ctx.connected ? undefined : '연결되면 다시 보낼 수 있어요'}>재전송</button>
+      <button type="button" onClick={() => ctx.onDiscard(message)}>삭제</button>
+    </div>
+  );
+}
+
 // body: 말풍선 안에 글 대신 그릴 것 (파일 카드 등). 없으면 글
-function TextMessage({ message, mine, continued, unread, selected, editing, ctx, body }) {
+function TextMessage({ message, mine, continued, showTime = true, unread, selected, editing, ctx, body }) {
   const deleted = Boolean(message.deletedAt);
   // 보내는 중 (서버 응답 전에 먼저 보여 준 내 글): 흐리게, 메뉴(반응·수정·삭제)는 아직 못 엶
   const pending = Boolean(message.pending);
+  const failed = pending && Boolean(message.failed); // 전송 실패: 흐리지 않게 두고 아래에 재전송 · 삭제
+  const sending = pending && !failed;
   const react = (emoji) => ctx.onReact(message, emoji);
   const pointerType = useRef('mouse'); // 마우스로 눌렀는지, 손가락(터치)으로 눌렀는지
   // 사진·이름을 누르면 프로필 카드 (봇·나간 사람처럼 정보가 없으면 누를 수 없음)
@@ -116,7 +126,7 @@ function TextMessage({ message, mine, continued, unread, selected, editing, ctx,
   };
 
   return (
-    <div className={`msg ${mine ? 'msg-mine' : ''} ${continued ? 'msg-continued' : ''} ${pending ? 'msg-pending' : ''}`} aria-busy={pending || undefined}>
+    <div className={`msg ${mine ? 'msg-mine' : ''} ${continued ? 'msg-continued' : ''} ${sending ? 'msg-pending' : ''}`} aria-busy={sending || undefined}>
       {/* 왼쪽에 프로필 (이어 보낸 글은 자리만 비워 둠).
           내 글의 프로필·이름은 메인 화면(피그마 시안: 모두 왼쪽 정렬)에서만 보이고, 채팅 팝업에서는 CSS 로 숨긴다 (index.css .msg-avatar-mine) */}
       <div className={`msg-avatar ${mine ? 'msg-avatar-mine' : ''}`}>
@@ -140,7 +150,6 @@ function TextMessage({ message, mine, continued, unread, selected, editing, ctx,
               (message.user?.nickname ?? '알 수 없음')
             )}
             {message.user?.department && <small> · {message.user.department}</small>}
-            <span className="msg-author-time">{timeOf(message.createdAt)}</span>
           </div>
         )}
         <div className="msg-row">
@@ -171,7 +180,13 @@ function TextMessage({ message, mine, continued, unread, selected, editing, ctx,
                 }
               }}
             >
-              {body ?? withBotMention(message.content)}
+              {message.metadata?.forwarded && message.type !== 'bot' && (
+                <span className="msg-forwarded">
+                  ↪ 전달 · {message.metadata.forwarded.room ? `${message.metadata.forwarded.room} · ` : ''}
+                  {message.metadata.forwarded.from}님 글
+                </span>
+              )}
+              {body ?? message.content}
               {message.editedAt && <span className="msg-edited"> (수정됨)</span>}
             </div>
           )}
@@ -186,9 +201,10 @@ function TextMessage({ message, mine, continued, unread, selected, editing, ctx,
                 {unread}
               </button>
             )}
-            <span className="msg-time">{timeOf(message.createdAt)}</span>
+            {sending ? <SendingTime createdAt={message.createdAt} /> : showTime && <span className="msg-time">{timeOf(message.createdAt)}</span>}
           </span>
         </div>
+        {failed && <SendFailed message={message} ctx={ctx} />}
         {!deleted && <Reactions reactions={message.reactions} myId={ctx.myId} nameOf={ctx.nameOf} onReact={react} />}
       </div>
     </div>
@@ -229,6 +245,7 @@ const RENDERERS = {
   card: CardMessage,
 };
 
+// showTime: 말풍선 옆 시간을 보일지 (같은 분에 이어 보낸 글은 마지막에만 — MessageList showsTime)
 // continued: 같은 사람이 이어 보낸 글이면 프로필·이름 생략 / selected: 메뉴가 열린 글
 // ctx: myId, nameOf, onOpenMenu, onCloseMenu, onStartEdit, onEdit, onDelete, onReact, onShowReaders
 export default function MessageItem(props) {

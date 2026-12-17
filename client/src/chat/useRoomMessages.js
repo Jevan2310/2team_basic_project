@@ -3,6 +3,7 @@ import { api } from '../lib/api.js';
 import { socket, useSocketConnected, emitAck } from '../lib/socket.js';
 import { useAuth } from '../auth/useAuth.js';
 import { holdFiles } from '../bot/botAttachments.js';
+import { outboxKey, useOutbox, hasOutgoing, addOutgoing, patchOutgoing, removeOutgoing, confirmOutgoing, settleOutgoing, clearOutbox } from './outbox.js';
 
 // 입력 중 표시: 2초에 한 번 "쓰는 중" 신호를 보내고, 받는 쪽은 4초 동안 다음 신호가 없으면 지운다
 const TYPING_SEND_EVERY_MS = 2000;
@@ -41,7 +42,6 @@ export function prefetchRoom(token, id) {
 
 // 서버 시각과 같은 모양의 "지금" ('YYYY-MM-DD HH:MM:SS', 한국 시간) — 보내는 중인 글에 잠깐 붙이는 시각
 const kstNow = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ');
-let pendingSeq = 0; // 보내는 중인 글의 임시 번호
 
 // 같은 id는 한 번만, id 순서대로 (소켓으로 온 것과 API로 받은 것이 겹칠 수 있음)
 export function mergeMessages(...lists) {
@@ -74,8 +74,9 @@ export function useRoomMessages(id, { onGone }) {
   // 들어오기 전 내 책갈피 ("여기까지 읽었어요" 선, ch3). 서버 읽음 처리(message:read)는 방 정보를 받은 뒤라 이 값은 들어오기 전 것
   // undefined = 아직 모름, null = 선 없음
   const [readAtEntry, setReadAtEntry] = useState(undefined);
-  // 보내는 중인 내 글 (서버 응답 전에 화면에 먼저 흐리게 보여 줌). 응답이 오면 진짜 메시지로 바뀜
-  const [pending, setPending] = useState([]);
+  // 전송 중이거나 실패한 내 글 (outbox.js). 응답이 오면 진짜 메시지로 바뀜
+  const boxKey = outboxKey(me?.id, id);
+  const pending = useOutbox(boxKey);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [error, setError] = useState('');
   const [botTyping, setBotTyping] = useState(false); // 12단계: 봇이 답을 만드는 중
@@ -115,6 +116,7 @@ export function useRoomMessages(id, { onGone }) {
         const lastLoaded = history.messages.at(-1)?.id ?? 0;
         setRoom(detail.room);
         setMembers(detail.members);
+        settleOutgoing(boxKey, history.messages, myIdRef.current); // 실패한 줄 알았는데 저장돼 있던 글
         // 받아 온 최근 대화가 기준. 기억해 둔 화면(오래됐을 수 있음)의 같은 구간은 버리고,
         // 그보다 뒤 번호(불러오는 사이 소켓으로 온 것)만 남긴다.
         // 기억해 둔 방과 만든 시각이 다르면 = 지워진 방의 번호를 새 방이 받은 것 → 기억한 글은 하나도 남기지 않음
@@ -145,7 +147,7 @@ export function useRoomMessages(id, { onGone }) {
       cancelled = true;
       socket.emit('room:leave', { roomId: id });
     };
-  }, [id, token]);
+  }, [id, token, boxKey]);
 
   // 실시간: 새 메시지, 메시지 변경(수정·삭제·반응), 참여자 변화, 소켓 재연결 (연결 상태 표시는 useSocketConnected)
   useEffect(() => {
@@ -157,12 +159,9 @@ export function useRoomMessages(id, { onGone }) {
     const onNewMessage = (message) => {
       onNew(message);
       if (message.roomId === id && message.user) setTypers((prev) => withoutTyper(prev, message.user.id));
-      // 내 글이 소켓으로 먼저 도착하면 (보내기 응답보다 빠를 수 있음) 같은 내용의 "보내는 중" 하나를 바로 치운다 → 두 번 보이지 않게
+      // 내 글이 소켓으로 먼저 도착하면 (보내기 응답보다 빠를 수 있음) 같은 내용의 임시 글 하나를 바로 치운다 → 두 번 보이지 않게 (실패로 끝난 뒤 늦게 도착해도)
       if (message.roomId === id && message.user?.id === myIdRef.current) {
-        setPending((prev) => {
-          const i = prev.findIndex((p) => p.content === message.content);
-          return i < 0 ? prev : prev.filter((_, j) => j !== i);
-        });
+        settleOutgoing(boxKey, [message], myIdRef.current);
       }
     };
     // 누가 입력 중 / 입력을 멈춤. 내 것(다른 탭에서 쓰는 중)은 보여 주지 않는다
@@ -203,6 +202,7 @@ export function useRoomMessages(id, { onGone }) {
         if (!res.hasMore) {
           // 끊긴 사이 수정·삭제·반응도 반영되게 최근 대화도 한 번 더 받아 합친다
           const latest = await api(`/rooms/${id}/messages`, { token }).catch(() => null);
+          settleOutgoing(boxKey, caught, myIdRef.current);
           setMessages((prev) => mergeMessages(prev, caught, latest?.messages ?? []));
           return;
         }
@@ -211,6 +211,7 @@ export function useRoomMessages(id, { onGone }) {
       // 1000개 넘게 밀렸으면(또는 받은 게 없었으면) 최근 대화로 새로 시작 → 중간이 빈 채로 남지 않게
       const latest = await api(`/rooms/${id}/messages`, { token }).catch(() => null);
       if (latest) {
+        settleOutgoing(boxKey, latest.messages, myIdRef.current);
         setMessages(latest.messages);
         setHasMore(latest.hasMore);
       }
@@ -263,7 +264,7 @@ export function useRoomMessages(id, { onGone }) {
       socket.off('read:update', onReadUpdate);
       socket.off('connect', onConnect);
     };
-  }, [id, token]);
+  }, [id, token, boxKey]);
 
   // 입력 중 목록이 비어 있지 않을 때만 1초마다 만료된 사람을 뺀다
   // (typing:false 를 못 받는 경우: 상대 탭이 닫힘, 연결 끊김 등)
@@ -355,25 +356,42 @@ export function useRoomMessages(id, { onGone }) {
 
   // 일반 글 보내기: 서버 응답을 기다리지 않고 내 화면에 먼저 흐리게 띄운다 (배포 환경은 응답까지 수백 ms 걸림).
   // 응답이 오면 임시 글을 빼고 진짜 메시지를 끼운다 (두 setState 가 같은 순간이라 화면이 깜빡이지 않음).
-  // 실패하면 임시 글만 빼고 실패 결과를 돌려준다 → 입력칸이 보낸 글을 되돌려 놓고 안내를 띄움
+  // 실패하면 말풍선을 "전송 실패 · 재전송 · 삭제"로 남겨 둔다 (outbox.js). 입력칸으로 되돌리지 않으니 새로 쓰던 글과 부딪히지 않음
+  const deliver = useCallback(
+    async (item) => {
+      const result = await emitAck('message:send', { roomId: id, content: item.content });
+      if (result.ok) {
+        confirmOutgoing(boxKey, item.id, result.message.id);
+        setMessages((prev) => mergeMessages(prev, [result.message]));
+      } else patchOutgoing(boxKey, item.id, { failed: true, reason: result.network || result.message === '메시지를 보내지 못했어요.' ? '' : result.message }); // 서버가 거절한 이유가 있으면 보여 줌 (서버 오류의 뻔한 문구는 빼고)
+    },
+    [id, boxKey],
+  );
   const send = useCallback(
     async (content) => {
       notifyTyping(false); // 보냈으니 입력 중 끝
-      if (!socket.connected) return { ok: false, message: '연결이 끊겨 있어요. 잠시 후 다시 보내 주세요.' };
-      const tempId = `pending-${++pendingSeq}`;
       const author = me && { id: me.id, nickname: me.nickname, department: me.department, role: me.role, avatarUrl: me.avatarUrl };
-      setPending((prev) => [
-        ...prev,
-        { id: tempId, pending: true, roomId: id, type: 'text', content, createdAt: kstNow(), reactions: [], user: author },
-      ]);
-      const result = await emitAck('message:send', { roomId: id, content });
-      // 진짜 글 끼우기와 임시 글 빼기를 같은 자리에서 → 한 번에 그려짐
-      if (result.ok) setMessages((prev) => mergeMessages(prev, [result.message]));
-      setPending((prev) => prev.filter((p) => p.id !== tempId));
-      return result;
+      await deliver(addOutgoing(boxKey, { afterId: lastIdRef.current, roomId: id, type: 'text', content, createdAt: kstNow(), reactions: [], user: author }));
+      return { ok: true }; // 실패해도 말풍선이 맡으므로 입력칸은 할 일 없음
     },
-    [id, notifyTyping, me],
+    [id, boxKey, notifyTyping, me, deliver],
   );
+  // 재전송: 답만 못 받았고 사실은 저장된 글일 수 있다 → 보낸 뒤로 온 메시지를 먼저 받아 보고, 있으면 다시 보내지 않는다 (중복 방지)
+  const resend = useCallback(
+    async (item) => {
+      patchOutgoing(boxKey, item.id, { failed: false, reason: '', createdAt: kstNow() });
+      const recent = await Promise.race([
+        api(`/rooms/${id}/messages${item.afterId ? `?after=${item.afterId}&limit=100` : ''}`, { token }).catch(() => null),
+        new Promise((resolve) => setTimeout(resolve, 8000, null)), // 먹통이면 8초까지만
+      ]);
+      if (!recent) return patchOutgoing(boxKey, item.id, { failed: true });
+      settleOutgoing(boxKey, recent.messages, me?.id);
+      setMessages((prev) => mergeMessages(prev, recent.messages));
+      if (hasOutgoing(boxKey, item.id)) await deliver(item);
+    },
+    [id, boxKey, token, me?.id, deliver],
+  );
+  const discard = useCallback((item) => removeOutgoing(boxKey, item.id), [boxKey]);
 
   // 지금 화면을 기억해 두기 (다른 방에 갔다 돌아올 때 바로 그리려고). 보내는 중인 글은 넣지 않는다
   useEffect(() => {
@@ -381,7 +399,10 @@ export function useRoomMessages(id, { onGone }) {
     roomCache.set(id, { room, members, messages: messages.slice(-CACHE_MESSAGES), hasMore: hasMore || messages.length > CACHE_MESSAGES });
   }, [id, room, members, messages, hasMore]);
   // 방을 나가거나 삭제돼서 사라지면 기억도 지운다 (다음에 열 때 지워진 방이 잠깐 보이지 않게)
-  const forget = useCallback(() => roomCache.delete(id), [id]);
+  const forget = useCallback(() => {
+    roomCache.delete(id);
+    clearOutbox(boxKey);
+  }, [id, boxKey]);
   // 봇 방 (챗봇 확장): 질문을 bot:ask 로 (붙인 파일은 이름·크기만 서버로, 내용은 이 탭에 — bot/botAttachments.js)
   const askBot = useCallback(
     (content, files = []) => {
@@ -459,7 +480,7 @@ export function useRoomMessages(id, { onGone }) {
     }
   }, [id, token, forget]);
 
-  // 화면에 그릴 목록 = 받은 글 + 끝에 보내는 중인 내 글 (pending: true → 흐리게, 메뉴·안 읽은 숫자 없음)
+  // 화면에 그릴 목록 = 받은 글 + 끝에 전송 중 · 실패한 내 글 (pending: true → 메뉴·안 읽은 숫자 없음)
   const shown = useMemo(() => (pending.length ? [...messages, ...pending] : messages), [messages, pending]);
 
   return {
@@ -478,6 +499,8 @@ export function useRoomMessages(id, { onGone }) {
     unreadCountOf,
     readersOf,
     send,
+    resend,
+    discard,
     askBot,
     shareFile,
     shareFolder,

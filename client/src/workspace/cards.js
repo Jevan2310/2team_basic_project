@@ -7,7 +7,6 @@ export const SLASH_COMMANDS = [
   { id: 'meeting', cmd: '/회의실', label: '회의실 예약', icon: '', desc: '회의실 예약 (실제 저장) + 이 방에 카드' },
   { id: 'report', cmd: '/주간보고', label: '주간보고', icon: '', desc: '이번 주 보고 쓰기 (실제 저장) + 이 방에 카드' },
   { id: 'notice', cmd: '/공지', label: '공지', icon: '', desc: '공지 올리기 (실제 저장) + 이 방에 카드' },
-  { id: 'bot', cmd: '/봇', label: '봇에게 묻기', icon: '', desc: '"@봇 질문" — 드라이브 문서에서 찾아 답해요', insert: '@봇 ' },
 ];
 
 const md = (key) => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import ChatRoom from '../chat/ChatRoom.jsx';
 import { roomTitle } from '../chat/roomTitle.js';
@@ -17,6 +17,8 @@ import NoticePage from '../notices/NoticePage.jsx';
 import ApprovalPage from './ApprovalPage.jsx';
 import OrgPage from './OrgPage.jsx';
 import { useRooms } from './useRooms.js';
+import { sideViewing } from '../notifications/sideViewing.js';
+import { useUnread } from '../notifications/useUnread.js';
 import Icon from '../components/common/Icon.jsx';
 import './workspace.css';
 
@@ -30,12 +32,14 @@ const isNarrow = () => window.matchMedia('(max-width: 860px)').matches;
 
 const PAGES = { notice: NoticePage, approval: ApprovalPage, meeting: MeetingPage, calendar: CalendarPage, report: ReportPage, request: DocumentPage, org: OrgPage };
 
-const PANEL_LABELS = { shared: '최근 공유', info: '참여자', drive: '드라이브' };
+const PANEL_LABELS = { shared: '최근 공유', info: '참여자', drive: '드라이브', bot: 'AI 봇' };
 // 대화 헤더 오른쪽 패널 버튼 순서 · 아이콘 (2026-12-14). 내부 이름 info = 참여자 (2026-12-09 "정보" → "참여자")
+const PANEL_W_KEY = 'tt.panelWidth';
 const PANEL_BUTTONS = [
   { key: 'shared', icon: 'clock' },
   { key: 'info', icon: 'users' },
   { key: 'drive', icon: 'folder' },
+  { key: 'bot', icon: 'cpu-bot' }, // AI 봇 (나만 보는 대화, 2026-12-16) — 오른쪽 아래 🤖 물풍선과 같은 패널
 ];
 
 export default function MainPage() {
@@ -60,8 +64,7 @@ export default function MainPage() {
   }
   const [panelEnter, setPanelEnter] = useState(false); // 패널을 버튼으로 막 열었을 때만 true (등장 효과용)
   const [navOpen, setNavOpen] = useState(false); // 휴대폰: 왼쪽 메뉴 열림
-  const [toastText, setToastText] = useState('');
-  const timer = useRef(null);
+  const { notify } = useUnread(); // 안내 알림은 앱 알림 줄(오른쪽 위, 하나씩)로 (2026-12-16)
 
   // 가운데에 떠 있는 방 → 알림·안 읽은 수 계산에서 "보고 있는 방"
   useEffect(() => {
@@ -79,11 +82,7 @@ export default function MainPage() {
     navigate(team ? `/rooms/${team.id}` : '/', { replace: true });
   }, [isTeamChat, roomsApi.loading, roomsApi.rooms, navigate]);
 
-  const toast = useCallback((text) => {
-    setToastText(text);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setToastText(''), 2600);
-  }, []);
+  const toast = useCallback((text) => notify({ content: text, ms: 3200 }), [notify]);
   useApprovalAlerts(toast); // 결재 차례 · 내 기안 결과 알림 (어느 화면에 있든)
 
   // 업무 카드를 "알릴 채널" 목록. 봇 방과 1:1 방은 뺀다 (공지 등이 개인 대화로 잘못 가지 않게)
@@ -93,6 +92,82 @@ export default function MainPage() {
   const Page = menu ? PAGES[menu] : null;
   const menuLabel = MENUS.find((m) => m.key === menu)?.label ?? { notice: '공지', calendar: '캘린더', org: '조직도' }[menu];
 
+  // AI 봇 (2026-12-16): 채팅방 오른쪽 아래 🤖 → 오른쪽 패널에 내 봇 방(나만 보는 방)을 열어 대화. 봇 방이 없으면 이때 만든다
+  const botRoom = roomsApi.rooms.find((r) => r.type === 'bot');
+  // 오른쪽 패널 너비: 경계를 끌어서 바꿈 (280px ~ 화면의 절반쯤), 두 번 누르면 처음 너비. 이 브라우저에 저장
+  const [panelW, setPanelW] = useState(() => {
+    try {
+      return Number(localStorage.getItem(PANEL_W_KEY)) || null;
+    } catch {
+      return null;
+    }
+  });
+  const startResize = (e) => {
+    const aside = e.currentTarget.parentElement;
+    const startX = e.clientX;
+    const startW = aside.getBoundingClientRect().width;
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    handle.classList.add('dragging');
+    document.body.style.userSelect = 'none';
+    let w = startW;
+    const move = (ev) => {
+      w = Math.round(Math.min(Math.max(startW + (startX - ev.clientX), 280), Math.max(320, Math.min(760, window.innerWidth - 700))));
+      setPanelW(w);
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.classList.remove('dragging');
+      document.body.style.userSelect = '';
+      try {
+        localStorage.setItem(PANEL_W_KEY, String(w));
+      } catch {
+        // 저장 못 해도 이번 화면에서는 그 너비로
+      }
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+  };
+  const resetResize = () => {
+    setPanelW(null);
+    try {
+      localStorage.removeItem(PANEL_W_KEY);
+    } catch {
+      // 무시
+    }
+  };
+  const botPanelId = roomId && panel === 'bot' ? botRoom?.id : null;
+  useEffect(() => {
+    if (!botPanelId) return;
+    sideViewing.add(botPanelId); // 패널에서 보고 있는 동안 봇 답 알림 띠를 안 띄움
+    return () => sideViewing.delete(botPanelId);
+  }, [botPanelId]);
+  // 패널 닫기: 미끄러져 나가는 효과가 끝난 뒤에 지운다 (onAnimationEnd). "움직임 줄이기" 설정이면 바로 (2026-12-16)
+  const [panelClosing, setPanelClosing] = useState(false);
+  const [leaving, setLeaving] = useState(null); // 다른 패널로 바꿀 때 아래로 내려가며 사라지는 이전 패널
+  const closePanel = () => {
+    if (!panel) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return setPanel(null);
+    setPanelClosing(true);
+  };
+  // 패널 열기 · 바꾸기: 새 패널은 미끄러져 들어와 위를 덮고(enter), 열려 있던 패널은 아래로 내려가며 사라짐(leaving) (2026-12-16)
+  const switchTo = (key) => {
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; // 움직임 줄이기면 겹치지 않고 바로 바꿈
+    if (panel && panel !== key && !panelClosing && !still) setLeaving(panel);
+    setPanelClosing(false);
+    setPanelEnter(true);
+    setPanel(key);
+  };
+  const openBotPanel = async () => {
+    try {
+      if (!botRoom) await roomsApi.openBot();
+      switchTo('bot');
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+
   let center;
   if (roomId) {
     // 오른쪽 패널 켜고 끄기 버튼 셋 (2026-12-14 포너: 패널 안 탭 줄 대신 여기서 고름).
@@ -100,28 +175,56 @@ export default function MainPage() {
     // 봇 방은 패널이 없어서 버튼도 없음. 초대 · 나가기 · 삭제는 바로 뒤 ⋯ 메뉴 안 (ChatRoom)
     // (시연용 "알림 센터" 🔔 버튼은 뺌 — 알림은 홈 화면, 채팅 알림은 왼쪽 채팅 목록에서 봄)
     const toggle = (key) => {
-      if (!panel) setPanelEnter(true); // 닫혀 있다 열 때만 미끄러져 들어오는 효과
-      setPanel(panel === key ? null : key);
+      if (key === 'bot' && panel !== 'bot') return openBotPanel(); // 봇 방이 없으면 만들고 열기
+      if (panel === key) return closePanel();
+      switchTo(key);
     };
     // 오른쪽 패널 — 대화 헤더 "아래"에 붙도록 ChatRoom 에 넘김 (2026-12-14: 열고 닫을 때 헤더 버튼이 안 움직이게).
     // ChatRoom 은 방마다 새로 그려져서(key=roomId) 패널도 새로 생기는데, 방을 옮길 때마다 미끄러지는 효과가 반복되지 않게
     // 버튼으로 열었을 때만 enter 클래스를 붙이고 효과가 끝나면 뗀다
-    const side = !isBot && panel && (
-      <aside className={`tt-panel ${panelEnter ? 'enter' : ''}`} aria-label={PANEL_LABELS[panel]} onAnimationEnd={() => setPanelEnter(false)}>
-        {/* 탭 줄 대신 지금 보고 있는 패널 이름만 (2026-12-14) — 고르기는 대화 헤더의 버튼 셋으로 */}
-        <header>
-          <h2 className="tt-panel-title">{PANEL_LABELS[panel]}</h2>
-          <button type="button" className="tt-icon-btn" onClick={() => setPanel(null)} aria-label="패널 닫기"><Icon name="close" size={20} /></button>
-        </header>
-        {panel === 'drive' ? (
-          <DrivePanel roomId={roomId} roomName={room ? roomTitle(room) : ''} />
-        ) : panel === 'shared' ? (
-          <RecentShared roomId={roomId} />
-        ) : (
-          <RoomInfo roomId={roomId} />
-        )}
-      </aside>
-    );
+    // 패널 하나 그리기 (k = 어떤 패널). 바꿀 때는 이전 패널(leaving)과 새 패널을 잠깐 같이 그린다 — 같은 key 라 이전 패널 내용은 다시 안 받음
+    const renderPanel = (k) => {
+      const isLeaving = k === leaving && k !== panel;
+      const cls = isLeaving ? 'leaving' : `${panelEnter ? 'enter' : ''} ${panelClosing ? 'closing' : ''}`;
+      return (
+        <aside
+          key={k}
+          className={`tt-panel ${k === 'bot' ? 'tt-panel-bot' : ''} ${cls}`}
+          aria-label={PANEL_LABELS[k]}
+          aria-hidden={isLeaving || undefined}
+          inert={isLeaving || undefined}
+          style={panelW ? { '--panel-w': `${panelW}px` } : undefined}
+          onAnimationEnd={(e) => {
+            if (e.target !== e.currentTarget) return; // 안쪽 요소의 효과는 무시
+            if (isLeaving) return setLeaving(null);
+            if (panelClosing) {
+              setPanelClosing(false);
+              setPanel(null);
+            } else setPanelEnter(false);
+          }}
+        >
+          {!isLeaving && <div className="tt-panel-resize" onPointerDown={startResize} onDoubleClick={resetResize} role="separator" aria-orientation="vertical" aria-label="패널 너비 조절 (끌기 · 두 번 누르면 처음 크기)" title="끌어서 너비 조절 · 두 번 누르면 처음 크기" />}
+          {/* 탭 줄 대신 지금 보고 있는 패널 이름만 (2026-12-14) — 고르기는 대화 헤더의 버튼으로 */}
+          <header>
+            <h2 className="tt-panel-title">
+              {PANEL_LABELS[k]}
+              {k === 'bot' && <small className="tt-panel-sub">나만 보는 대화</small>}
+            </h2>
+            <button type="button" className="tt-icon-btn" onClick={closePanel} aria-label="패널 닫기"><Icon name="close" size={20} /></button>
+          </header>
+          {k === 'bot' ? (
+            botRoom ? <ChatRoom key={`bot-${botRoom.id}`} id={botRoom.id} hideHeader onBack={closePanel} onMinimize={closePanel} /> : <p className="muted tt-side-note">봇 방을 여는 중…</p>
+          ) : k === 'drive' ? (
+            <DrivePanel roomId={roomId} roomName={room ? roomTitle(room) : ''} />
+          ) : k === 'shared' ? (
+            <RecentShared roomId={roomId} />
+          ) : (
+            <RoomInfo roomId={roomId} />
+          )}
+        </aside>
+      );
+    };
+    const side = !isBot && (panel || leaving) && <>{[leaving, panel].filter((k, i, all) => k && all.indexOf(k) === i).map(renderPanel)}</>;
     const extra = (
       <div className="tt-room-tools">
         {!isBot &&
@@ -133,7 +236,19 @@ export default function MainPage() {
       </div>
     );
     center = (
-      <div className="tt-chat">
+      // 오른쪽 패널(참여자 · 최근 공유 · 드라이브 · AI 봇)이 열려 있을 때 대화 쪽 아무 데나 누르면 닫힘 (2026-12-16)
+      // 패널 안 · 머리줄 버튼 · 물풍선 · 너비 조절 손잡이 · 입력칸은 빼고. 드라이브에서 끌어다 놓기는 누르기가 아니라 그대로 됨
+      <div
+        className="tt-chat"
+        onPointerDown={(e) => {
+          if (!panel || e.button > 0) return; // 오른쪽 클릭(메시지 메뉴)은 그대로
+          // 메시지 메뉴 · 전달 창 · 프로필 카드처럼 body 에 따로 그린 창(portal) 안을 누른 것도 React 에선 여기로 올라옴 → 실제로 대화 영역 안을 누른 것만
+          if (!e.currentTarget.contains(e.target)) return;
+          // 입력칸(.msg-input)도 뺌 — 오른쪽 AI 봇 대화를 보면서 가운데 방에 글을 쓸 수 있게 (2026-12-16)
+          if (e.target.closest('.tt-panel, .room-header, .tt-bubbles, .tt-panel-resize, .msg-input')) return;
+          closePanel();
+        }}
+      >
         {/* 휴대폰: 위쪽 "☰ 방 이름" 줄을 따로 두지 않고 대화 헤더 맨 왼쪽에 ☰ 를 넣어 한 줄로 (방 이름이 두 번 보이던 것) */}
         <ChatRoom
           key={roomId}
@@ -149,11 +264,17 @@ export default function MainPage() {
           onBack={() => navigate('/')}
           onMinimize={() => navigate('/')}
         />
-        {/* 물풍선: 패널이 닫혀 있을 때 대화 오른쪽 아래에 떠 있다 → 누르면 드라이브 패널이 옆에 붙어 열림 (메시지를 가리지 않음) */}
+        {/* 물풍선: 패널이 닫혀 있을 때 대화 오른쪽 아래에 떠 있다 → 누르면 그 패널이 옆에 붙어 열림 (메시지를 가리지 않음)
+            🤖 AI 봇 (2026-12-16: 봇은 여기서만 — "@봇" · 입력칸 🤖 는 뺌) / 📁 드라이브 */}
         {!isBot && !panel && (
-          <button type="button" className="tt-bubble" onClick={() => { setPanelEnter(true); setPanel('drive'); }} title="드라이브 열기 — 파일·폴더를 끌어다 공유">
-            <Icon name="folder" size={26} className="tt-drawn" />
-          </button>
+          <div className="tt-bubbles">
+            <button type="button" className="tt-bubble tt-bubble-bot" onClick={openBotPanel} title="AI 봇에게 묻기 — 나만 보는 대화" aria-label="AI 봇에게 묻기">
+              <Icon name="cpu-bot" size={28} />
+            </button>
+            <button type="button" className="tt-bubble" onClick={() => switchTo('drive')} title="드라이브 열기 — 파일·폴더를 끌어다 공유" aria-label="드라이브 열기">
+              <Icon name="folder" size={26} className="tt-drawn" />
+            </button>
+          </div>
         )}
       </div>
     );
@@ -175,11 +296,6 @@ export default function MainPage() {
       {navOpen && <div className="tt-scrim" onClick={() => setNavOpen(false)} />}
       <Sidebar roomsApi={roomsApi} open={navOpen} onClose={() => setNavOpen(false)} />
       <main className="tt-main">{center}</main>
-      {toastText && (
-        <div className="tt-toast" role="status">
-          {toastText}
-        </div>
-      )}
     </div>
   );
 }

@@ -214,11 +214,12 @@ export function useSocketConnected() {
   return useSyncExternalStore(subscribe, () => socket.connected);
 }
 
+// network: true = 서버가 거절한 게 아니라 응답을 못 받은 것 (저장됐을 수도 있음)
 // 서버 응답(ack)을 기다리되 ms 안에 안 오면 실패로 끝낸다 (끊긴 순간 보내기 버튼이 멈춰 있지 않게)
 export function emitAck(event, data, ms = 8000) {
   return new Promise((resolve) => {
     socket.timeout(ms).emit(event, data, (err, res) => {
-      resolve(err ? { ok: false, message: '서버 응답이 없어요. 연결을 확인하고 다시 시도해 주세요.' } : (res ?? { ok: true }));
+      resolve(err ? { ok: false, network: true, message: '서버 응답이 없어요. 연결을 확인하고 다시 시도해 주세요.' } : (res ?? { ok: true }));
     });
   });
 }

@@ -9,6 +9,7 @@ import { checkProfile, isUnknownDepartment, UNKNOWN_DEPARTMENT } from '../users/
 import { isAdmin, isOwner, ROLES } from '../../lib/roles.js';
 import { audit, personLabel } from '../../lib/audit.js';
 import { dataOverview, tableRows, tableRow, cleanupList, runCleanup } from './admin.data.js';
+import { getLinkDays, setLinkDays, parseLinkDays, expiryPreview, expireDue, MAX_LINK_DAYS } from '../google/google.expiry.js';
 import { listLogs, LOG_KINDS } from './admin.logs.js';
 import { opsSummary } from './admin.ops.js';
 
@@ -303,6 +304,28 @@ router.delete('/positions/:id{[0-9]+}', async (c) => {
   positionsChanged();
   await audit(c.get('user'), 'pos_delete', pos.name);
   return c.json({ ok: true });
+});
+
+// ── 구글 연결 유지기간 (관리자 페이지 '계정' 탭, 관리자 이상, 2026-12-17) ──
+// days: 1~3650 일, null = 무제한. 연결한 날부터 사람마다 따로 세고, 이미 연결한 사람에게도 바로 적용
+const badDays = (c) => c.json({ message: `유지기간은 1~${MAX_LINK_DAYS}일 사이의 숫자로 적어 주세요.` }, 400);
+const daysLabel = (days) => (days === null ? '무제한' : `${days}일`);
+// GET /api/admin/google-expiry → { days, connected }
+router.get('/google-expiry', async (c) => c.json({ days: await getLinkDays(), connected: (await expiryPreview(null)).connected }));
+// GET /api/admin/google-expiry/preview?days=30 → { connected, expiring, docs } — 저장하면 바로 끊기는 사람 수 · 그 사람들의 구글 문서 수
+router.get('/google-expiry/preview', async (c) => {
+  const days = parseLinkDays(Number(c.req.query('days') || NaN));
+  return days === undefined ? badDays(c) : c.json(await expiryPreview(days));
+});
+// PUT /api/admin/google-expiry { days } → { days, expired } — 저장하고 이미 지난 연결은 바로 끊음
+router.put('/google-expiry', async (c) => {
+  const days = parseLinkDays(((await c.req.json().catch(() => ({}))) ?? {}).days);
+  if (days === undefined) return badDays(c);
+  const before = await getLinkDays();
+  await setLinkDays(days);
+  const expired = await expireDue();
+  if (before !== days || expired) await audit(c.get('user'), 'google_expiry', '구글 연결 유지기간', `${daysLabel(before)} → ${daysLabel(days)}${expired ? ` (${expired}명 만료)` : ''}`);
+  return c.json({ days, expired });
 });
 
 // ── 로그 (관리자 이상) ──
