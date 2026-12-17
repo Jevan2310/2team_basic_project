@@ -13,7 +13,7 @@ import { useNotices, noticeApi, noticeCard, NOTICE_LIMITS } from './noticeStore.
 //   notice: 고칠 공지 (없으면 새로 쓰기)
 //   rooms: 새 공지를 카드로 알릴 수 있는 방 목록, defaultRoomId: 처음 고른 방 (채팅방에서 /공지 로 열면 그 방)
 //   onSaved(notice, roomName?, cardError?) → 부른 쪽이 안내·선택 (cardError: 공지는 올렸지만 채팅 카드를 못 보냄)
-// 대상: 관리자 = 전체 + 모든 부서, 그 밖 = 내 부서만 (서버가 최종 확인)
+// 대상: 최종 관리자 = 전체 + 모든 부서, 관리자 = 전체 + 내 부서, 그 밖 = 내 부서만 (서버가 최종 확인)
 // 첨부: 드라이브에서 고르거나 컴퓨터에서 올린 파일 (보는 사람 권한으로 다시 확인돼서, 못 보는 사람에게는 🔒)
 
 
@@ -25,7 +25,10 @@ export default function NoticeEditor({ notice, rooms, defaultRoomId = '', onClos
   const current = notice ? (notice.scope === 'all' ? 'all' : `dept:${notice.department}`) : '';
   if (current && !targets.some((t) => t.value === current)) targets.unshift({ value: current, label: notice.scope === 'all' ? '전체 공지 (모든 직원)' : `부서 공지 · ${notice.department}` });
 
-  const [target, setTarget] = useState(current || (targets.find((t) => t.value.startsWith('dept:'))?.value ?? targets[0]?.value ?? ''));
+  // 새 공지는 대상을 미리 고르지 않는다 (2026-12-17): 부서 목록 맨 앞(경영지원팀)이 골라져 있어서 엉뚱한 부서로 올릴 수 있었음 → 직접 고르게.
+  // 고를 수 있는 곳이 하나뿐이면(일반 직원 = 내 부서) 그대로 골라 둠. 목록은 창을 연 뒤에 늦게 올 수 있어서 그때그때 계산
+  const [picked, setPicked] = useState(current);
+  const target = picked || (targets.length === 1 ? targets[0].value : '');
   const [title, setTitle] = useState(notice?.title ?? '');
   const [body, setBody] = useState(notice?.body ?? '');
   const [must, setMust] = useState(notice?.must ?? false);
@@ -45,7 +48,8 @@ export default function NoticeEditor({ notice, rooms, defaultRoomId = '', onClos
   const submit = async (e) => {
     e.preventDefault();
     if (saved) return onClose(); // 이미 올렸음 (카드만 실패) → 다시 올리지 않고 닫기
-    if (!target) return setError('공지를 쓸 수 있는 대상이 없어요. 프로필에서 부서를 정해 주세요.');
+    if (!targets.length) return setError('공지를 쓸 수 있는 대상이 없어요. 관리자에게 부서를 정해 달라고 해 주세요.');
+    if (!target) return setError('공지할 대상을 골라 주세요.');
     if (!title.trim()) return setError('공지 제목을 적어 주세요.');
     const timed = Boolean(eventDate) && !allDay;
     if (timed && !eventStart) return setError('시작 시각을 넣거나 종일을 골라 주세요.');
@@ -94,8 +98,13 @@ export default function NoticeEditor({ notice, rooms, defaultRoomId = '', onClos
       <form className="nt-form" onSubmit={submit}>
         <label className="nt-field">
           <span>대상</span>
-          <select value={target} onChange={(e) => setTarget(e.target.value)} disabled={!targets.length}>
+          <select value={target} onChange={(e) => setPicked(e.target.value)} disabled={!targets.length}>
             {targets.length === 0 && <option value="">쓸 수 있는 대상이 없어요</option>}
+            {targets.length > 1 && !target && (
+              <option value="" disabled>
+                대상을 골라 주세요
+              </option>
+            )}
             {targets.map((t) => (
               <option key={t.value} value={t.value}>
                 {t.label}

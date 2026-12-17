@@ -9,7 +9,7 @@ export default function NoticeGuide({ onClose }) {
           <h3>누가 쓰나요</h3>
           <ul>
             <li>
-              <strong>전체 공지</strong>는 관리자가, <strong>부서 공지</strong>는 그 부서 사람이 써요. 부서 공지는 그 부서 사람만 봐요.
+              <strong>전체 공지</strong>는 관리자가, <strong>부서 공지</strong>는 그 부서 사람이 써요. 다른 부서에 쓰는 건 최종 관리자만 할 수 있어요.
             </li>
             <li>고치기·지우기·다시 알리기는 쓴 사람과 관리자만 할 수 있어요.</li>
             <li>

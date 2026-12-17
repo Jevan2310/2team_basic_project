@@ -3,14 +3,14 @@ import { getIo } from '../../realtime/io.js';
 import { findFile } from '../drive/drive.service.js';
 import { cleanNotice, badRequest, forbidden, notFound, REMIND_GAP_MIN } from './notices.rules.js';
 import { checkRange } from '../calendar/calendar.rules.js';
-import { isAdmin, ADMIN_ROLES_SQL } from '../../lib/roles.js';
+import { isAdmin, isOwner, ADMIN_ROLES_SQL } from '../../lib/roles.js';
 
 // 공지 다루기. 화면(REST, notices.routes.js)과 봇 도구(bot/tools/notices.js)가 같은 함수를 쓴다.
 // 모든 함수는 "누가 하는지(user)"를 받는다 → 봇도 묻는 사람 권한을 넘지 못함
 //   listNotices(user, { q, offset, limit }) → { notices, total, unread, canWrite }  (검색·페이지)
 //   listNoticeEvents(user, from, to) → 캘린더에 띄울 일시 있는 공지 (내가 대상·내가 쓴 것)
 //   getNotice(user, id)            → notice (+ 고칠 수 있으면 readers: { read, unread })
-//   createNotice(user, input)      → notice     전체 공지는 관리자만, 부서 공지는 그 부서 사람 (관리자는 아무 부서)
+//   createNotice(user, input)      → notice     전체 공지는 관리자만, 부서 공지는 그 부서 사람 (최종 관리자만 아무 부서)
 //   updateNotice(user, id, input)  → notice     쓴 사람·관리자만
 //   deleteNotice(user, id)         → true       쓴 사람·관리자만
 //   markRead(user, id)             → true       공지를 열면 화면이 부름
@@ -101,13 +101,14 @@ async function visibleRow(user, id) {
   return row;
 }
 
-// 쓸 수 있는 곳: 관리자 = 전체 + 모든 부서, 나머지 = 내 부서만
+// 쓸 수 있는 곳: 최종 관리자 = 전체 + 모든 부서, 관리자 = 전체 + 내 부서, 나머지 = 내 부서만
+// (2026-12-17: 관리자도 남의 부서에는 못 보내게. 여러 부서에 알릴 일은 전체 공지로)
 export async function writeOptions(user) {
-  if (isAdmin(user)) {
+  if (isOwner(user)) {
     const [rows] = await pool.query('SELECT name FROM departments ORDER BY sort_order, name');
     return { all: true, departments: rows.map((r) => r.name) };
   }
-  return { all: false, departments: user.department ? [user.department] : [] };
+  return { all: isAdmin(user), departments: user.department ? [user.department] : [] };
 }
 
 // ── 실시간 ──
@@ -137,15 +138,15 @@ async function announceNew(user, n) {
 }
 
 // ── 쓰기 권한·값 확인 ──
-// before: 고칠 때 원래 공지 — 쓴 사람이 다른 부서로 옮긴 뒤에도 원래 부서 공지는 그대로 고칠 수 있게
+// before: 고칠 때 원래 공지 — 쓴 사람이 다른 부서로 옮겼거나 관리자가 남의 부서 공지를 고칠 때, 대상을 그대로 두면 고칠 수 있게
 async function checkTarget(user, v, before = null) {
   if (v.scope === 'all') {
     if (!isAdmin(user)) throw forbidden('전체 공지는 관리자만 쓸 수 있어요. 부서 공지로 써 주세요.');
     return v;
   }
-  if (!isAdmin(user)) {
+  if (!isOwner(user)) {
     if (before?.scope === 'department' && (!v.department || v.department === before.department)) return { ...v, department: before.department };
-    if (!user.department) throw forbidden('부서가 없어서 부서 공지를 쓸 수 없어요. 프로필에서 부서를 정해 주세요.');
+    if (!user.department) throw forbidden('부서가 없어서 부서 공지를 쓸 수 없어요. 관리자에게 부서를 정해 달라고 해 주세요.');
     if (v.department && v.department !== user.department) throw forbidden('내 부서에만 공지를 쓸 수 있어요.');
     return { ...v, department: user.department };
   }
