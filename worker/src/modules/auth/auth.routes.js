@@ -79,15 +79,16 @@ router.post('/signup', async (c) => {
 // 중복 로그인 막기 (0015, 2026-12-11): 세션 값을 새로 만들어 저장하고 토큰에 넣는다 → 다른 곳의 예전 토큰은 그 순간부터 401.
 // 그리고 그 사람의 소켓들에 account:session-replaced { sid } 를 보내서, 다른 곳에 열려 있는 화면이 다음 요청을 기다리지 않고 바로 로그아웃되게.
 //   (실시간 서버는 이 이벤트를 받으면 sid 가 다른 소켓을 끊는다 — Realtime.broadcast. 방금 로그인한 쪽은 sid 가 같아서 무시)
-async function issueLogin(c, user) {
-  const sid = await startSession(user.id, { ip: clientIp(c), userAgent: c.req.header('User-Agent') }); // 로그인 기록도 같이 남김 (0020)
+async function issueLogin(c, user, { remember = false } = {}) {
+  const sid = await startSession(user.id, { ip: clientIp(c), userAgent: c.req.header('User-Agent'), remember }); // 로그인 기록도 같이 남김 (0020)
   getIo().to(`user:${user.id}`).emit('account:session-replaced', { sid });
-  return signToken(user, sid);
+  return signToken(user, sid, { remember });
 }
 
-// POST /api/auth/login  { username, password } → { token, user }
+// POST /api/auth/login  { username, password, remember? } → { token, user }
+//   remember: "로그인 유지" 체크 (2026-12-17) → 토큰 30일 + 브라우저를 닫아도 유지 (signToken 설명)
 router.post('/login', async (c) => {
-  const { username, password } = (await body(c)) ?? {};
+  const { username, password, remember } = (await body(c)) ?? {};
   const ip = clientIp(c);
   const userKey = `${ip}|${String(username ?? '').toLowerCase()}`;
   const wait = Math.max(loginPerUser.blockedFor(userKey), loginPerIp.blockedFor(ip));
@@ -105,7 +106,7 @@ router.post('/login', async (c) => {
   // 비밀번호 찾기 요청을 해 둔 사람이 로그인에 성공했으면 그 요청은 취소 (관리자 목록에서 빠짐).
   // 취소에 실패해도 로그인은 그대로 되게 (요청이 목록에 남을 뿐)
   await cancelResetRequestOnLogin(user.id).catch((err) => console.error('비밀번호 찾기 요청 취소 실패', err));
-  return c.json({ token: await issueLogin(c, user), user });
+  return c.json({ token: await issueLogin(c, user, { remember: remember === true }), user });
 });
 
 // POST /api/auth/logout  { reason?: 'logout' | 'idle' | 'closed' } → { ok: true }  (2026-12-17)

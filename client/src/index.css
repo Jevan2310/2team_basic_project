@@ -928,13 +928,17 @@ button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.og-person):not(.pe
 .auth-form .pw-toggle:active { background: #e8ebf0; }
 .auth-form .pw-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 0; }
 /* 위쪽 안내 한 줄 · 아이디/비밀번호 찾기 링크 줄 */
-.auth-notice { margin: 0; padding: 11px 14px; border-radius: 8px; background: var(--primary-soft); color: var(--text); font-size: 14px; line-height: 1.55; } /* 로그인 화면 안내 (1시간 동작 없음 로그아웃) */
+.auth-notice { margin: 0; padding: 11px 14px; border-radius: 8px; background: var(--primary-soft); color: var(--text); font-size: 14px; line-height: 1.55; } /* 로그인 화면 안내 (로그아웃된 이유) */
 .auth-note { margin: 0 0 2px; color: var(--muted); font-size: 13px; line-height: 1.65; }
 .auth-note small { font-size: inherit; }
 /* 긴 설명은 한 문장씩 줄로 (가운뎃점 목록) */
 .hint-lines { display: block; margin: 2px 0 0; font-size: 12.5px; font-weight: 400; line-height: 1.6; color: var(--muted); }
 .hint-lines > span { display: block; position: relative; padding-left: 12px; }
 .hint-lines > span::before { content: '·'; position: absolute; left: 2px; font-weight: 700; }
+/* 로그인 유지 체크 (2026-12-17): 비밀번호 칸 아래 왼쪽, 공용 PC 주의는 옆에 작게 */
+.auth-form .auth-keep { flex-direction: row; align-items: center; gap: 8px; margin: -4px 0 -2px; font-size: 14px; font-weight: 500; color: var(--text); cursor: pointer; user-select: none; flex-wrap: wrap; } /* .auth-form label(세로 쌓기)보다 앞서게 */
+.auth-form .auth-keep input { width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--primary); cursor: pointer; flex: none; }
+.auth-form .auth-keep small { font-size: 12.5px; }
 .auth-find { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 0; font-size: 13.5px; color: var(--muted); }
 .auth-find-sep { color: #c9ced8; font-size: 12px; }
 /* "아이디가 기억나지 않나요? 아이디 찾기" — 링크를 보라 굵은 글씨로 눈에 띄게 */
