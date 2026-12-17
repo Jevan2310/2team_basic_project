@@ -8,6 +8,8 @@ export default function LoginPage() {
   const { user, login, logoutNotice } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ username: '', password: '' });
+  // 로그인 유지 (2026-12-17): 기본은 꺼짐. 켜면 브라우저를 닫아도 유지 (7일 안 쓰면 · 30일이 지나면 로그아웃, AuthContext)
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -29,7 +31,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       // 임시 비밀번호로 들어온 사람은 RequireAuth 가 비밀번호 바꾸기 화면(/password)으로 보낸다
-      await login(form.username.trim(), form.password);
+      await login(form.username.trim(), form.password, remember);
       navigate(goTo, { replace: true });
     } catch (err) {
       setError(err.message);
@@ -45,7 +47,7 @@ export default function LoginPage() {
         <Logo size={44} className="auth-logo" />
       </h1>
       <form className="auth-form" onSubmit={onSubmit} noValidate>
-        {/* 1시간 동안 동작이 없어서 로그아웃됐을 때 안내 (AuthContext, 2026-12-11). 다시 로그인하면 사라짐 */}
+        {/* 로그아웃된 이유 안내 (7일 동안 안 씀 · 기간 끝 · 다른 곳에서 로그인 · 관리자, AuthContext). 다시 로그인하면 사라짐 */}
         {logoutNotice && (
           <p className="auth-notice" role="status">
             {logoutNotice}
@@ -59,6 +61,11 @@ export default function LoginPage() {
         <FloatField id="login-password" label="비밀번호" filled={Boolean(form.password)}>
           <PasswordInput id="login-password" name="password" value={form.password} onChange={onChange} autoComplete="current-password" required />
         </FloatField>
+        <label className="auth-keep" title="브라우저를 닫아도 로그인이 유지돼요. 7일 동안 쓰지 않거나 30일이 지나면 다시 로그인해요.">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+          <span>로그인 유지</span>
+          <small>공용 PC에서는 체크하지 마세요</small>
+        </label>
         <FormError>{error}</FormError>
         <button type="submit" className="auth-submit" disabled={submitting}>{submitting ? '로그인 중…' : '로그인'}</button>
         {/* 아이디·비밀번호 찾기 (2026-12-09). 메일 발송이 없어서 비밀번호는 관리자가 임시 비밀번호를 만들어 준다 */}

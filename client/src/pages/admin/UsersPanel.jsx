@@ -28,7 +28,7 @@ const RESULTS = {
   blocked: ['시도 초과로 잠김', 'red'],
   no_user: ['없는 아이디', 'amber'], // 그때는 없던 아이디로 시도한 기록 (나중에 그 아이디로 가입)
 };
-const END_REASONS = { logout: '로그아웃', idle: '1시간 동작 없어 로그아웃', closed: '브라우저를 닫아 로그아웃', replaced: '새로 로그인해서 끝남', forced: '관리자가 로그아웃시킴' };
+const END_REASONS = { logout: '로그아웃', idle: '오래 쓰지 않아 로그아웃', closed: '브라우저를 닫아 로그아웃', replaced: '새로 로그인해서 끝남', forced: '관리자가 로그아웃시킴' };
 const REFRESH_MS = 30_000; // 접속 상태는 계속 바뀌니까 화면을 보고 있는 동안 30초마다 다시 받음
 
 const when = (at) => (at ? `${at.slice(5, 7)}/${at.slice(8, 10)} ${at.slice(11, 16)}` : '');
@@ -194,7 +194,8 @@ function PersonDialog({ userId, onClose, onChanged }) {
                   <time title={l.at}>{when(l.at)}</time>
                   <span className={`adm-chip ${tone}`}>{label}</span>
                   <span className="usr-log-text">
-                    <span>{[l.device, ipText(l.ip)].filter(Boolean).join(' · ')}</span>
+                    {/* keep: 로그인 화면에서 "로그인 유지"를 체크한 로그인 (2026-12-17) */}
+                    <span>{[l.device, ipText(l.ip), l.keep && '로그인 유지'].filter(Boolean).join(' · ')}</span>
                     {l.endedAt && <small className="muted">{when(l.endedAt)} {END_REASONS[l.endReason]}</small>}
                   </span>
                 </li>

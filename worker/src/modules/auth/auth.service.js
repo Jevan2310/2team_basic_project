@@ -72,8 +72,18 @@ const key = () => new TextEncoder().encode(config.jwtSecret);
 
 // 토큰 = "이 사람은 id N번, 세션 sid" 라는 서명된 표. 7일 동안 유효
 // sid: 로그인할 때 만든 세션 값 (startSession). 요청마다 DB 의 session_id 와 비교해서 다르면 401 (중복 로그인)
-export function signToken(user, sid = null) {
-  return new SignJWT(sid ? { sid } : {}).setProtectedHeader({ alg: 'HS256' }).setSubject(String(user.id)).setIssuedAt().setExpirationTime('7d').sign(key());
+// remember: 로그인 화면의 "로그인 유지" (2026-12-17) → 30일 유효 + rem: 1 표시.
+//   30일은 "최대" 기간이다: 계속 써도 30일이 지나면 다시 로그인. "7일 동안 안 쓰면 로그아웃"은 화면(AuthContext)이 rem 을 보고 잰다
+//   체크 안 함: 예전처럼 7일 (실제로는 브라우저를 닫으면 화면이 먼저 로그아웃시킴)
+export const KEEP_LOGIN_DAYS = 30;
+export function signToken(user, sid = null, { remember = false } = {}) {
+  const claims = { ...(sid ? { sid } : {}), ...(remember ? { rem: 1 } : {}) };
+  return new SignJWT(claims)
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(String(user.id))
+    .setIssuedAt()
+    .setExpirationTime(remember ? `${KEEP_LOGIN_DAYS}d` : '7d')
+    .sign(key());
 }
 
 // 토큰이 위조·만료면 예외. → { userId, sid } (sid 는 이 기능 전에 받은 토큰이면 null)

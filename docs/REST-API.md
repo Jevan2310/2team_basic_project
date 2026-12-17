@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|
 | GET | `/api/health` | — | — | `{ ok, db, rooms, time }` | 503 `{ ok: false, db: false, message }` (오류 내용은 서버 로그에만) |
 | POST | `/api/auth/signup` | — | `{ username, password, nickname, department?, workEmail, officePhone, googleEmail?, mobilePhone? }` (회사 메일·사내 전화번호 필수) | `201 { token, user }` (로그인과 같이 새 세션) | 400 입력 규칙, 409 아이디 중복 · 남이 쓰는 회사 메일·구글 메일 |
-| POST | `/api/auth/login` | — | `{ username, password }` | `{ token, user }` 새 세션 → 다른 곳의 예전 토큰은 무효 + 그 사람 소켓에 `account:session-replaced` | 401 아이디·비밀번호 틀림 |
+| POST | `/api/auth/login` | — | `{ username, password, remember? }` | `{ token, user }` `remember: true`(로그인 유지, 2026-12-17)면 토큰 30일 + `rem: 1`, 아니면 7일. 새 세션 → 다른 곳의 예전 토큰은 무효 + 그 사람 소켓에 `account:session-replaced` | 401 아이디·비밀번호 틀림 |
 | POST | `/api/auth/logout` | 토큰만 | `{ reason?: 'logout' \| 'idle' \| 'closed' }` | `{ ok: true }` 서버에서도 세션을 끝냄 (같은 세션의 다른 탭에 `account:session-ended`). 이미 끝난 · 틀린 토큰이어도 ok (2026-12-17) | — |
 | GET | `/api/auth/me` | ✅ | — | `{ user }` | 401 토큰 없음·만료 · `SESSION_REPLACED` (화면은 401 일 때만 로그아웃, 500·네트워크 오류면 3초 뒤 다시 시도) |
 | POST | `/api/auth/find-id` | — | `{ nickname, workEmail }` | `{ username: "te**1" }` 아이디 일부를 가려서 (앞 2글자 + 끝 1글자) | 400 빈 칸, 404 맞는 계정 없음, 429 같은 곳에서 15분에 10번 넘게 (비밀번호 찾기와 같이 셈) |

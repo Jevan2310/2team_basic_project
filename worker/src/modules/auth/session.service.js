@@ -16,12 +16,16 @@ export const SESSION_OVER = {
   ended: { code: 'SESSION_ENDED', message: '로그인이 끝났어요. 다시 로그인해 주세요.' }, // 본인이 로그아웃 (다른 탭 등)
 };
 
+// "로그인 유지"로 들어온 세션은 세션 값 앞에 k 를 붙인다 (2026-12-17). 나머지는 16진수라 겹치지 않음.
+// DB 칸을 새로 만들지 않고도 관리자 페이지가 토큰 기간(7일 · 30일)을 구분하게 (admin.sessions)
+export const KEEP_SID_PREFIX = 'k';
+
 const quiet = (what) => (err) => console.error(`[session] ${what} 실패`, err);
 
-// 새로 로그인: 세션 값을 새로 만들어 저장 → 다른 곳의 예전 토큰은 이 순간부터 전부 무효.
+// 새로 로그인: 세션 값을 새로 만들어 저장 (remember: 로그인 유지 → 앞에 k) → 다른 곳의 예전 토큰은 이 순간부터 전부 무효.
 // 기록: 아직 열려 있던 예전 로그인은 'replaced' 로 닫고, 새 줄을 넣는다
-export async function startSession(userId, { ip = '', userAgent = '' } = {}) {
-  const sid = randomHex(16);
+export async function startSession(userId, { ip = '', userAgent = '', remember = false } = {}) {
+  const sid = (remember ? KEEP_SID_PREFIX : '') + randomHex(16);
   await pool.query('UPDATE users SET session_id = ? WHERE id = ?', [sid, userId]);
   await batch([
     [`UPDATE login_logs SET ended_at = ${NOW}, end_reason = 'replaced' WHERE user_id = ? AND ended_at IS NULL`, [userId]],
@@ -30,7 +34,8 @@ export async function startSession(userId, { ip = '', userAgent = '' } = {}) {
   return sid;
 }
 
-// 세션 끝내기. reason: logout · idle · closed (본인) · forced (관리자)
+// 세션 끝내기. reason: logout · idle(로그인 유지 중 7일 동안 안 씀, 2026-12-17 전에는 1시간 동작 없음) · closed(브라우저 닫음) (본인) · forced (관리자)
+// (토큰 기간이 다 된 것은 여기로 안 옴: 만료된 토큰으로는 /logout 이 누구인지 모름 → 기록은 열린 채로, 접속 상태는 admin.sessions 가 기간으로 판단)
 // - 세션 값을 비우지 않고 새 무작위 값으로 바꾼다: 비어 있으면(NULL) sessionMatches 가 예전 토큰을 통과시킴
 // - 지금 값이 sid 일 때만 바꾼다(IS 는 NULL 끼리도 같다고 봄): 그사이 새로 로그인했으면 그 로그인은 건드리지 않음
 // 반환: 끝냈으면 true, 그사이 세션이 바뀌었으면 false

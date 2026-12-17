@@ -1,19 +1,23 @@
 import { pool } from '../../lib/db.js';
 import { activeUserIds } from '../../realtime/io.js';
 import { deviceLabel } from '../../lib/userAgent.js';
+import { KEEP_SID_PREFIX } from '../auth/session.service.js';
+import { KEEP_LOGIN_DAYS } from '../auth/auth.service.js';
 
 // 관리자 페이지 '사용자' 탭 (관리자 이상, 2026-12-17) — 누가 접속 중인지 · 마지막 로그인 · 한 사람의 로그인 기록
 // 상태 state
 //   online     접속 중 — 화면이 열려 실시간 서버에 붙어 있음
 //   signed_in  로그인됨 — 로그아웃하지 않았지만 지금 열린 화면은 없음 (브라우저를 그냥 닫은 경우 등)
-//   out        로그아웃 — 끝난 로그인이거나 토큰 기간(7일)이 지남
+//   out        로그아웃 — 끝난 로그인이거나 토큰 기간이 지남 (보통 7일, "로그인 유지"면 30일)
 //   unknown    기록 없음 — 최근 90일에 로그인한 기록이 없음 (이 기능이 생기기 전 로그인 포함)
 const TOKEN_DAYS = 7; // 토큰 기간 (auth.service signToken 의 7d)
+// 로그인 유지 세션인지 (세션 값이 k 로 시작, session.service startSession). SQL 안의 글자라 값을 바로 넣음 — 우리가 정한 상수뿐
+const KEEP = (col) => `(${col} LIKE '${KEEP_SID_PREFIX}%')`;
 
 const LAST_LOGIN = `LEFT JOIN login_logs l ON l.id = (SELECT MAX(id) FROM login_logs WHERE user_id = u.id)`;
 const FIELDS = `u.id, u.username, u.nickname, u.department, u.role, u.title, u.avatar_url AS avatarUrl,
   l.created_at AS lastLoginAt, l.ip AS lastIp, l.user_agent AS ua, l.ended_at AS endedAt, l.end_reason AS endReason,
-  (l.created_at < datetime('now', '+9 hours', '-${TOKEN_DAYS} days')) AS expired`;
+  (l.created_at < datetime('now', '+9 hours', '-' || (CASE WHEN ${KEEP('l.session_id')} THEN ${KEEP_LOGIN_DAYS} ELSE ${TOKEN_DAYS} END) || ' days')) AS expired`;
 
 function toPerson({ ua, expired, ...u }, online) {
   const state = online ? 'online' : !u.lastLoginAt ? 'unknown' : u.endedAt || expired ? 'out' : 'signed_in';
@@ -46,11 +50,11 @@ export async function personSessions(userId, limit = 30) {
   const [logs] = await pool.query(
     // n: 같은 초에 여러 번이면 번호 순 ('f9' 와 'f10' 은 글자로 비교하면 순서가 뒤집힘)
     `SELECT * FROM (
-       SELECT 's' || id AS id, id AS n, created_at AS at, 'ok' AS result, ip, user_agent AS ua, ended_at AS endedAt, end_reason AS endReason FROM login_logs WHERE user_id = ?
+       SELECT 's' || id AS id, id AS n, created_at AS at, 'ok' AS result, ip, user_agent AS ua, ended_at AS endedAt, end_reason AS endReason, ${KEEP('session_id')} AS keep FROM login_logs WHERE user_id = ?
        UNION ALL
-       SELECT 'f' || id, id, created_at, reason, ip, '', NULL, NULL FROM ops_login_failures WHERE lower(username) = lower(?)
+       SELECT 'f' || id, id, created_at, reason, ip, '', NULL, NULL, 0 FROM ops_login_failures WHERE lower(username) = lower(?)
      ) ORDER BY at DESC, n DESC LIMIT ?`,
     [userId, rows[0].username, limit],
   );
-  return { user: toPerson(rows[0], on.ids.has(userId)), onlineKnown: on.known, logs: logs.map(({ ua, n: _n, ...l }) => ({ ...l, device: deviceLabel(ua) })) };
+  return { user: toPerson(rows[0], on.ids.has(userId)), onlineKnown: on.known, logs: logs.map(({ ua, n: _n, keep, ...l }) => ({ ...l, device: deviceLabel(ua), keep: Boolean(keep) })) };
 }

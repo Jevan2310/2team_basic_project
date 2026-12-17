@@ -5,7 +5,14 @@ import { socket } from '../lib/socket.js';
 
 const TOKEN_KEY = 'chat.token';
 
-// ── 브라우저를 완전히 닫으면 로그아웃 (2026-12-11) ──
+// ── 로그인 유지 (2026-12-17) ──
+// 로그인 화면의 "로그인 유지" 체크 → 서버가 토큰에 rem: 1 을 넣고 30일짜리로 준다 (worker auth.service signToken).
+//   체크 안 함: 브라우저를 닫으면 로그아웃 (아래 세션 쿠키). 켜 둔 동안은 아무것도 안 해도 유지
+//   체크함:     브라우저를 닫아도 유지. 7일 동안 아무 동작이 없으면 로그아웃, 계속 써도 30일(토큰 기간)이 지나면 다시 로그인
+// 예전(2026-12-11~)의 "1시간 동안 동작이 없으면 로그아웃"은 뺐다 — 채팅 앱이라 창을 띄워 두고 다른 일을 하는 게 보통이고,
+// 로그아웃되면 그사이 온 메시지 알림을 못 받음. 자리 비움은 컴퓨터 화면 잠금이 맡을 일
+
+// ── 체크 안 함: 브라우저를 완전히 닫으면 로그아웃 (2026-12-11) ──
 // 토큰은 그대로 localStorage 에 둔다 → 같은 브라우저의 새 탭·탭 전환에서는 로그인이 유지된다.
 // 대신 "브라우저가 켜져 있는 동안만" 살아 있는 세션 쿠키(만료일 없는 쿠키)를 표시로 같이 둔다.
 //   - 세션 쿠키는 같은 브라우저의 모든 탭이 같이 쓰고, 브라우저를 완전히 끄면 브라우저가 지운다.
@@ -32,28 +39,29 @@ function setAliveCookie(on) {
   }
 }
 
-// ── 1시간 동안 아무 동작이 없으면 로그아웃 (2026-12-11) ──
+// ── 체크함: 7일 동안 아무 동작이 없으면 로그아웃 ──
 // "마지막 동작 시각"을 localStorage 에 적어 두고 모든 탭이 같이 본다 → 어느 탭에서든 움직이면 전체가 연장된다.
 // 동작 = 마우스 움직임·클릭·키보드·휠·터치. 가만히 열어 두기만 한 탭이나 알림·소켓 같은 백그라운드 통신은 동작으로 치지 않는다.
-// 30초마다 + 탭으로 돌아왔을 때(노트북을 덮었다 열었을 때 포함) 확인하고, 1시간이 지났으면 로그아웃 + 로그인 화면에 안내 문구.
-// 탭을 다 닫아 뒀다가(브라우저는 켜 둔 채) 1시간 뒤에 다시 열어도 처음 열 때(readToken) 같은 검사로 로그아웃.
-// ※ 서버의 토큰 자체(7일)는 그대로다 — 토큰을 짧게 바꾸면 쓰는 중에 토큰을 자꾸 새로 받아야 하고,
-//   그때마다 토큰을 쓰는 화면들이 다시 불러와서 깜빡인다. 그래서 "동작 없음" 판단은 화면에서 한다.
-export const IDLE_LIMIT_MS = 60 * 60 * 1000;
+// 앱을 열 때(readToken) + 30초마다 + 탭으로 돌아왔을 때 확인. 토큰 기간(30일)이 지난 것도 같이 본다 (expired)
+// ※ "동작 없음"을 서버가 아니라 화면에서 재는 이유: 서버가 재려면 쓰는 중에 토큰을 자꾸 새로 받아야 하고,
+//   그때마다 토큰을 쓰는 화면들이 다시 불러와서 깜빡인다
+export const IDLE_LIMIT_MS = 7 * 24 * 60 * 60 * 1000;
 const ACTIVE_KEY = 'tt.lastActive';
 const ACTIVE_WRITE_GAP_MS = 15 * 1000; // 마우스를 움직일 때마다 저장하지 않게 15초에 한 번만
 const IDLE_CHECK_MS = 30 * 1000;
 // 로그아웃 이유는 탭마다 (sessionStorage): 새로고침해도 로그인 화면의 안내 문구가 남아 있게
 const REASON_KEY = 'tt.logoutReason';
-export const IDLE_MESSAGE = '장시간 동작이 없어 로그아웃되었어요. 다시 로그인해 주세요.';
+export const IDLE_MESSAGE = '7일 동안 쓰지 않아 로그아웃되었어요. 다시 로그인해 주세요.';
+// 토큰 기간이 끝남 (로그인 유지는 30일, 아니면 7일)
+export const EXPIRED_MESSAGE = '로그인 기간이 끝났어요. 다시 로그인해 주세요.';
 // 중복 로그인 막기 (2026-12-11): 다른 곳(다른 브라우저·기기)에서 같은 아이디로 로그인하면 여기는 로그아웃
 export const REPLACED_MESSAGE = '다른 곳에서 로그인해서 로그아웃되었어요.';
 // 관리자 페이지 '사용자' 탭의 강제 로그아웃 (2026-12-17)
 export const FORCED_MESSAGE = '관리자가 로그아웃시켰어요. 다시 로그인해 주세요.';
-const REASON_MESSAGES = { idle: IDLE_MESSAGE, replaced: REPLACED_MESSAGE, forced: FORCED_MESSAGE };
+const REASON_MESSAGES = { idle: IDLE_MESSAGE, expired: EXPIRED_MESSAGE, replaced: REPLACED_MESSAGE, forced: FORCED_MESSAGE };
 
 // 서버에도 로그아웃을 알린다 (2026-12-17) → 세션을 끝내고, 관리자 페이지의 접속 상태 · 로그인 기록이 맞게 남는다.
-//   reason: logout 버튼 · idle 1시간 동작 없음 · closed 브라우저를 껐다 켬
+//   reason: logout 버튼 · idle 로그인 유지 중 7일 동안 안 씀 · closed 브라우저를 껐다 켬
 // 답은 기다리지 않는다: 실패해도(네트워크 끊김 등) 이 브라우저에서는 이미 로그아웃됨. keepalive: 바로 창을 닫아도 보내지게.
 // api() 를 안 쓰는 이유: 이미 끝난 세션이라는 401 이 "로그아웃 안내"로 이어지지 않게
 function tellLogout(token, reason) {
@@ -70,14 +78,21 @@ function tellLogout(token, reason) {
   }
 }
 
-// 토큰 안의 세션 값(sid) 꺼내기. 서명 확인은 서버가 하고, 화면은 "내 세션인지" 비교만 한다
-function tokenSid(token) {
+// 토큰 안의 값 꺼내기 → { sid, rem, exp }. 서명 확인은 서버가 하고, 화면은 "내 세션인지 · 로그인 유지인지 · 기간"만 본다
+function tokenClaims(token) {
   try {
     const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    return JSON.parse(atob(part)).sid ?? null;
+    return JSON.parse(atob(part)) ?? {};
   } catch {
-    return null;
+    return {};
   }
+}
+const tokenSid = (token) => tokenClaims(token).sid ?? null;
+const isKept = (token) => tokenClaims(token).rem === 1; // 로그인 유지로 받은 토큰
+// 토큰 기간이 지났나 (exp 는 초). 값이 없으면 지나지 않은 것으로 (서버가 최종 판단)
+function isExpired(token, now = Date.now()) {
+  const { exp } = tokenClaims(token);
+  return typeof exp === 'number' && exp * 1000 <= now;
 }
 
 function readLastActive() {
@@ -96,7 +111,7 @@ function markActive(now = Date.now()) {
   }
 }
 
-// 기록이 없으면(이 기능 전에 로그인해 둔 사람) 동작 없음으로 치지 않는다
+// 기록이 없으면(이 기능 전에 로그인해 둔 사람) 동작 없음으로 치지 않는다. 로그인 유지 토큰에만 쓴다
 function isIdle(now = Date.now()) {
   const last = readLastActive();
   return last > 0 && now - last >= IDLE_LIMIT_MS;
@@ -150,15 +165,22 @@ function readStoredToken() {
 function readToken() {
   try {
     const token = localStorage.getItem(TOKEN_KEY);
-    // 토큰은 남아 있는데 "켜져 있음" 표시가 없으면 브라우저를 껐다 켠 것 → 로그아웃
-    if (token && !hasAliveCookie()) {
+    // 토큰 기간이 끝났으면 → 로그아웃 + 안내 (서버에 알릴 수 없음: 만료된 토큰이라 누구인지 모름)
+    if (token && isExpired(token)) {
+      writeToken(null);
+      saveReason('expired');
+      return null;
+    }
+    const kept = token && isKept(token);
+    // 로그인 유지가 아닌데 "켜져 있음" 표시가 없으면 브라우저를 껐다 켠 것 → 로그아웃
+    if (token && !kept && !hasAliveCookie()) {
       localStorage.removeItem(TOKEN_KEY);
       clearOpenFiles();
       tellLogout(token, 'closed');
       return null;
     }
-    // 마지막 동작에서 1시간이 지났으면 → 로그아웃 + 안내 문구
-    if (token && isIdle()) {
+    // 로그인 유지인데 마지막 동작에서 7일이 지났으면 → 로그아웃 + 안내 문구
+    if (kept && isIdle()) {
       writeToken(null);
       saveReason('idle');
       tellLogout(token, 'idle');
@@ -202,12 +224,12 @@ function writeToken(token) {
 // 로그인 상태(토큰·사용자)를 앱 전체에 나눠 준다. 소켓 연결도 로그인 상태를 따라간다.
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(readToken);
-  // 로그인 화면에 띄울 안내 (예: 1시간 동작 없음). readToken 이 먼저 불려서 이유를 남긴 뒤에 읽어야 하므로 token 다음 줄
+  // 로그인 화면에 띄울 안내 (예: 7일 동안 안 씀). readToken 이 먼저 불려서 이유를 남긴 뒤에 읽어야 하므로 token 다음 줄
   const [logoutNotice, setLogoutNotice] = useState(takeReason);
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(Boolean(readToken())); // 저장된 토큰이 있으면 확인하는 동안 로딩
 
-  // 이유가 있는 로그아웃 (idle = 1시간 동작 없음, replaced = 다른 곳에서 로그인, forced = 관리자가 로그아웃시킴, ended = 다른 탭에서 로그아웃 — 안내 없음) → 로그인 화면에 안내 문구.
+  // 이유가 있는 로그아웃 (idle = 로그인 유지 중 7일 동안 안 씀, expired = 토큰 기간 끝, replaced = 다른 곳에서 로그인, forced = 관리자가 로그아웃시킴, ended = 다른 탭에서 로그아웃 — 안내 없음) → 로그인 화면에 안내 문구.
   // 이유를 localStorage 에도 잠깐 남겨서, 같이 로그아웃되는 다른 탭들도 같은 안내를 띄우게 (아래 storage effect)
   const kickOut = useCallback((reason) => {
     shareReason(reason);
@@ -294,8 +316,9 @@ export function AuthProvider({ children }) {
     setLoading(false);
   }, []);
 
+  // remember: 로그인 화면의 "로그인 유지" 체크 (2026-12-17) → 브라우저를 닫아도 유지, 7일 안 쓰면 · 30일이 지나면 로그아웃
   const login = useCallback(
-    async (username, password) => saveLogin(await api('/auth/login', { method: 'POST', body: { username, password } })),
+    async (username, password, remember = false) => saveLogin(await api('/auth/login', { method: 'POST', body: { username, password, remember: Boolean(remember) } })),
     [saveLogin],
   );
 
@@ -338,24 +361,28 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, [token]);
 
-  // 1시간 동작 없음 → 로그아웃 + 안내 (위 IDLE_LIMIT_MS 설명 참고)
+  // 토큰 기간 끝 · (로그인 유지일 때) 7일 동작 없음 → 로그아웃 + 안내 (위 IDLE_LIMIT_MS 설명 참고)
   const loggedIn = Boolean(token);
+  const kept = Boolean(token) && isKept(token);
   useEffect(() => {
     if (!loggedIn) return;
     const idleLogout = () => {
+      if (!kept) return; // 로그인 유지가 아니면 동작 없음으로는 로그아웃하지 않음 (브라우저를 닫을 때만)
       tellLogout(readStoredToken(), 'idle'); // 탭이 여러 개면 먼저 알아챈 탭이 보냄 (나머지는 토큰이 이미 지워져 있음)
       kickOut('idle');
     };
     const check = () => {
-      if (isIdle()) idleLogout();
+      const stored = readStoredToken();
+      if (stored && isExpired(stored)) return kickOut('expired');
+      if (kept && isIdle()) idleLogout();
     };
     // 동작이 있으면 마지막 동작 시각을 갱신 (15초에 한 번만 저장)
     let lastWrite = 0;
     const onActivity = () => {
       const now = Date.now();
       if (now - lastWrite < ACTIVE_WRITE_GAP_MS) return;
-      // 노트북을 덮어 둔 사이 1시간이 지났다면, 깨어나자마자 움직인 걸로 연장되기 전에 먼저 로그아웃
-      if (isIdle(now)) return idleLogout();
+      // 노트북을 덮어 둔 사이 7일이 지났다면, 깨어나자마자 움직인 걸로 연장되기 전에 먼저 로그아웃
+      if (kept && isIdle(now)) return idleLogout();
       lastWrite = now;
       markActive(now);
     };
@@ -371,7 +398,7 @@ export function AuthProvider({ children }) {
       document.removeEventListener('visibilitychange', onVisible);
       clearInterval(timer);
     };
-  }, [loggedIn, kickOut]);
+  }, [loggedIn, kept, kickOut]);
 
   // 중복 로그인: 다른 곳에서 같은 아이디로 로그인했을 때
   //  - 서버가 바로 알려 줌 (소켓 account:session-replaced { sid }) → sid 가 내 토큰 것과 다르면 로그아웃.
@@ -401,7 +428,7 @@ export function AuthProvider({ children }) {
     };
   }, [token, sessionOver]);
 
-  // 다른 탭에서 로그아웃하면(직접 눌렀거나 동작 없음) 이 탭도 같이 로그아웃.
+  // 다른 탭에서 로그아웃하면(직접 눌렀거나 동작 없음 · 기간 끝) 이 탭도 같이 로그아웃.
   // storage 이벤트는 "다른 탭"이 localStorage 를 바꿨을 때만 온다
   useEffect(() => {
     const onStorage = (e) => {
@@ -413,8 +440,8 @@ export function AuthProvider({ children }) {
         setLoading(true);
         return;
       }
-      // 다른 탭이 이유가 있는 로그아웃을 했으면 같은 안내 (이유가 안 남아 있어도 1시간이 지났으면 동작 없음으로)
-      const reason = sharedReason() ?? (isIdle() ? 'idle' : null);
+      // 다른 탭이 이유가 있는 로그아웃을 했으면 같은 안내
+      const reason = sharedReason();
       if (reason) {
         saveReason(reason);
         setLogoutNotice(REASON_MESSAGES[reason] ?? '');
