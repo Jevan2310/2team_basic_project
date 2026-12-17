@@ -1,8 +1,33 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import Logo from '../components/common/Logo.jsx';
 import { FloatField, FormError, PasswordInput } from '../components/auth/AuthFields.jsx';
+import { usePopover } from '../components/common/usePopover.js';
+
+// "로그인 유지" 옆의 흐린 ? (2026-12-17): 누르면 얼마나 유지되는지 설명 (마우스를 올려야 뜨던 title 대신 — 휴대폰에서도 보이게)
+// <label> 밖에 둔다: 안에 두면 ? 를 눌러도 체크가 같이 바뀜. 바깥을 누르거나 Esc 면 닫힘 (usePopover)
+function KeepLoginHelp() {
+  const p = usePopover({ width: 260, height: 120 });
+  return (
+    <>
+      <button ref={p.btn} type="button" className={`auth-help ${p.open ? 'open' : ''}`} onClick={p.toggle} aria-label="로그인 유지 설명" aria-expanded={p.open}>
+        ?
+      </button>
+      {p.open &&
+        p.pos &&
+        createPortal(
+          <div ref={p.pop} className="auth-help-pop" role="tooltip" style={{ ...p.style, maxHeight: undefined }}>
+            브라우저를 닫아도 로그인이 유지돼요.
+            <br />
+            <b>7일 동안 쓰지 않으면</b> 로그아웃되고, 계속 써도 <b>30일이 지나면</b> 다시 로그인해야 해요.
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
 
 export default function LoginPage() {
   const { user, login, logoutNotice } = useAuth();
@@ -61,11 +86,14 @@ export default function LoginPage() {
         <FloatField id="login-password" label="비밀번호" filled={Boolean(form.password)}>
           <PasswordInput id="login-password" name="password" value={form.password} onChange={onChange} autoComplete="current-password" required />
         </FloatField>
-        <label className="auth-keep" title="브라우저를 닫아도 로그인이 유지돼요. 7일 동안 쓰지 않거나 30일이 지나면 다시 로그인해요.">
-          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-          <span>로그인 유지</span>
+        <div className="auth-keep-row">
+          <label className="auth-keep">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            <span>로그인 유지</span>
+          </label>
+          <KeepLoginHelp />
           <small>공용 PC에서는 체크하지 마세요</small>
-        </label>
+        </div>
         <FormError>{error}</FormError>
         <button type="submit" className="auth-submit" disabled={submitting}>{submitting ? '로그인 중…' : '로그인'}</button>
         {/* 아이디·비밀번호 찾기 (2026-12-09). 메일 발송이 없어서 비밀번호는 관리자가 임시 비밀번호를 만들어 준다 */}
