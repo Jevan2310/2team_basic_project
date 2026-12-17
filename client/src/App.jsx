@@ -9,6 +9,7 @@ import FindAccountPage from './pages/FindAccountPage.jsx';
 import PasswordPage from './pages/PasswordPage.jsx';
 import LegalPage from './pages/LegalPage.jsx';
 import PasswordAgeNotice from './components/auth/PasswordAgeNotice.jsx';
+import GoogleLostNotice from './google/GoogleLostNotice.jsx';
 import AdminPage from './pages/admin/AdminPage.jsx';
 import ChatWidget from './chat/ChatWidget.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
@@ -84,6 +85,8 @@ export default function App() {
       {shell && <Toasts />}
       {/* 비밀번호 90일 변경 알림 (강제 아님, 2026-12-15) */}
       {shell && <PasswordAgeNotice />}
+      {/* 구글 연결이 끊겼다는 알림 (유지기간 지남 · 구글 쪽 취소, 2026-12-17) */}
+      {shell && <GoogleLostNotice />}
       {/* 메인(메신저)에서는 채팅이 가운데에 있으니 팝업을 띄우지 않는다 */}
       {!messenger && !locked && <ChatWidget />}
       </ProfileCardProvider>

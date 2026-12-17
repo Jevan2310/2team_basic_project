@@ -45,6 +45,8 @@ const TABLES = {
   calendar_event_departments: ['일정 공유(부서)', '캘린더'],
   calendar_feeds: ['구글 캘린더 주소', '캘린더'],
   google_accounts: ['구글 계정 연결', '캘린더'],
+  google_lost_links: ['구글 연결 끊김 알림', '캘린더'],
+  app_settings: ['관리자 설정 값', '시스템'],
   r2_usage: ['저장소 쓰기 횟수', '시스템'],
 };
 const AREAS = ['계정', '채팅', '드라이브', '업무', '캘린더', 'AI 봇', '시스템', '기타'];

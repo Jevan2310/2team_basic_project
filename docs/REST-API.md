@@ -57,6 +57,9 @@
 | PUT | `/api/admin/users/:userId/department` | — | `{ department }` (부서 이름, `null`·빈 글자 = 부서 없음) → `{ user }` 공개 정보. 관리자 페이지 '조직' 탭 (12/11 부터, 조직도는 보기 전용). 모두에게 `user:updated` → 그 사람 부서방도 방 목록을 다시 받을 때 새 부서로 | 400 없는 부서·빈 값, 403, 404 없는 사람·봇 |
 | PUT | `/api/admin/users/:userId/position` | — | `{ title: '대리' \| null }` → `{ user }` 직책 목록(positions)에 있는 이름만. 그 직책의 팀원 · 팀장급으로 `position`(사원 · 팀장)도 맞춤 → 결재선 자동 채움 · 전결 · 주간보고 확인은 예전처럼 `position`. 모두에게 `user:updated` | 400 목록에 없음 / 404 |
 | PUT | `/api/admin/users/:userId/role` | — | `{ role: 'user' \| 'admin' \| 'owner' }` → `{ user }` **최종 관리자만**. 모두에게 `user:updated` | 403 최종 관리자 아님 / 400 / 404 / 409 마지막 최종 관리자는 못 내림 |
+| GET | `/api/admin/google-expiry` | — | `{ days, connected }` 구글 연결 유지기간(`null` = 무제한, 처음 상태) · 지금 연결된 사람 수 (DB `0018_google_expiry.sql`) | 403 |
+| GET | `/api/admin/google-expiry/preview?days=` | — | `{ connected, expiring, docs }` 이 기간으로 저장하면 바로 끊기는 사람 수 · 그 사람들이 만든 구글 문서 수 | 400 / 403 |
+| PUT | `/api/admin/google-expiry` | `{ days }` 1~3650 정수 또는 `null` | `{ days, expired }` 저장하고 이미 지난 연결은 바로 끊음. 이후는 예약 실행(2시간마다). 끊긴 사람에게 `google:lost` | 400 / 403 |
 | GET | `/api/admin/departments` | — | `{ departments: [{ id, name, sortOrder, people }] }` 부서 + 인원 (관리자 페이지 '조직' 탭) | 403 |
 | POST | `/api/admin/departments` | `{ name }` (1~30자) | 201 `{ department }` 맨 뒤에. 모두에게 `departments:changed` | 400 / 409 이미 있음 |
 | PUT | `/api/admin/departments/order` | `{ ids: [부서 id …] }` | `{ ok }` 보이는 순서. `departments:changed` | 400 |
@@ -202,6 +205,8 @@
 | `GET /api/google/auth-url?back=` | ② 구글 허락 화면 주소 (설정 없으면 503). `back`: 끝나고 돌아갈 화면 — `/w/calendar` 또는 `/drive/3?file=9` 모양만 (없으면 캘린더) | `{ url }` |
 | `GET /api/google/callback?code&state` | ② 구글이 돌려보내는 곳 (로그인 표 없음, `state` 로 사람·돌아갈 화면 확인) | `<back>?google=connected·denied·scope·expired·error` 로 이동 |
 | `DELETE /api/google` | 연결 끊기 (두 방법 모두, ② 는 구글 쪽 허락도 취소) | `{ ok: true }` |
+| `GET /api/google/lost` | 본인이 끊지 않았는데 끊긴 연결 알림 | `{ lost: { email, reason: 'expired'·'revoked', lostAt } \| null }` — `expired` 관리자가 정한 유지기간이 지남, `revoked` 구글 쪽에서 끊김 |
+| `DELETE /api/google/lost` | 그 알림 닫기 (다시 연결해도 지워짐) | `{ ok: true }` |
 | `GET /api/google/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | 내 일정 (최대 62일) | ② `{ mode: 'oauth', events: [{ id, date, time('HH:MM'·'종일'), end, title, location, link, allDay, fromTeamTalk, (여러 날 종일만) spanKey, spanStart, spanEnd(포함) }] }` — 여러 날 종일 일정은 날짜마다 한 줄씩, 같은 spanKey 로 달력에서 한 막대로 이어 그림 / ① `{ mode: 'ical', feed: '/api/google/ical-feed' }` → 화면이 feed 를 받아 같은 모양으로 해석 |
 | `GET /api/google/ical-feed` | ① 만: `.ics` 파일 그대로 (`text/calendar`, 5MB 까지) | 브라우저가 `ical.js` 로 해석 (`client/src/google/icalFeed.js`) |
 | `GET /api/google/holidays` | 대한민국 공휴일 `.ics` 그대로 (구글 공개 공휴일 캘린더, 구글 연결 없어도 됨, 브라우저가 하루 저장) | 브라우저가 설명이 "공휴일"인 것만 골라 씀 (`client/src/calendar/holidays.js`) |

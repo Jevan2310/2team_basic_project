@@ -1102,6 +1102,11 @@ select.adm-level { width: 92px; }
 /* ── 계정 관리 (관리자 페이지 '계정' 탭, pages/admin/AccountsPanel.jsx) ── */
 .admin-section { margin-top: 24px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .admin-section h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 16px; }
+/* 구글 연결 유지기간 */
+.gexp-desc { margin: 0 0 12px; font-size: 13.5px; line-height: 1.6; }
+.gexp-form { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; font-size: 14px; }
+.gexp-form label { display: inline-flex; align-items: center; gap: 6px; }
+.gexp-form input[type='number'] { width: 96px; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
 .admin-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 12px; }
 .admin-search { width: 100%; box-sizing: border-box; margin-bottom: 10px; padding: 9px 12px; border: 1px solid var(--border-strong, var(--border)); border-radius: 8px; font: inherit; }
 .admin-search:focus { outline: 2px solid var(--primary); outline-offset: -1px; }

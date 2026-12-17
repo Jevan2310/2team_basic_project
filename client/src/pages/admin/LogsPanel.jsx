@@ -27,6 +27,7 @@ const ACTIONS = {
   pos_order: ['직책 순서'],
   pos_delete: ['직책 삭제', 'bad'],
   cleanup: ['데이터 정리', 'bad'],
+  google_expiry: ['구글 유지기간', 'warn'],
   // 드라이브
   upload: ['올리기'],
   create_folder: ['폴더 만들기'],

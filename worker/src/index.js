@@ -20,6 +20,7 @@ import documentRoutes from './modules/documents/documents.routes.js';
 import { REALTIME_NAME } from './realtime/io.js';
 import { pullGoogleChanges } from './modules/drive/googleFiles.js';
 import { autoSubmitDue } from './modules/reports/reports.service.js';
+import { expireDue } from './modules/google/google.expiry.js';
 import { remindDue } from './modules/documents/documents.service.js';
 export { Realtime } from './realtime/Realtime.js';
 
@@ -73,7 +74,7 @@ app.onError((err, c) => {
   return c.json({ message: '서버 오류가 났어요.' }, 500);
 });
 
-// 예약 실행 (wrangler.jsonc triggers.crons, 2시간마다): 구글에서 지우거나 되살린 구글 문서를 TeamTalk 드라이브에 맞춤 + 주간보고 마감 자동 제출 + 공문 회신 기한 알림
+// 예약 실행 (wrangler.jsonc triggers.crons, 2시간마다): 구글에서 지우거나 되살린 구글 문서를 TeamTalk 드라이브에 맞춤 + 주간보고 마감 자동 제출 + 공문 회신 기한 알림 + 유지기간이 지난 구글 연결 끊기
 export default {
   fetch: app.fetch,
   async scheduled(event, env, ctx) {
@@ -88,6 +89,9 @@ export default {
         // 공문: 회신 기한 하루 전 · 당일 알림
         const due = await remindDue().catch((err) => console.error('[document due]', err));
         if (due) console.log('[document due]', due);
+        // 구글 연결: 관리자가 정한 유지기간이 지났으면 끊고 본인에게 알림
+        const expired = await expireDue().catch((err) => console.error('[google expiry]', err));
+        if (expired) console.log('[google expiry]', expired);
       }),
     );
   },
