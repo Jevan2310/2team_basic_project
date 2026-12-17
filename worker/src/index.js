@@ -22,6 +22,7 @@ import { pullGoogleChanges } from './modules/drive/googleFiles.js';
 import { autoSubmitDue } from './modules/reports/reports.service.js';
 import { expireDue } from './modules/google/google.expiry.js';
 import { remindDue } from './modules/documents/documents.service.js';
+import { autoCleanupOps } from './modules/admin/admin.data.js';
 export { Realtime } from './realtime/Realtime.js';
 
 // TeamTalk Worker 입구: /api/* 는 Hono 라우터, /ws 는 실시간(Durable Object), /uploads/* 는 R2 의 사진, 나머지는 화면(정적 파일)
@@ -74,7 +75,7 @@ app.onError((err, c) => {
   return c.json({ message: '서버 오류가 났어요.' }, 500);
 });
 
-// 예약 실행 (wrangler.jsonc triggers.crons, 2시간마다): 구글에서 지우거나 되살린 구글 문서를 TeamTalk 드라이브에 맞춤 + 주간보고 마감 자동 제출 + 공문 회신 기한 알림 + 유지기간이 지난 구글 연결 끊기
+// 예약 실행 (wrangler.jsonc triggers.crons, 2시간마다): 구글에서 지우거나 되살린 구글 문서를 TeamTalk 드라이브에 맞춤 + 주간보고 마감 자동 제출 + 공문 회신 기한 알림 + 유지기간이 지난 구글 연결 끊기 + 오래된 운영 기록 정리
 export default {
   fetch: app.fetch,
   async scheduled(event, env, ctx) {
@@ -92,6 +93,9 @@ export default {
         // 구글 연결: 관리자가 정한 유지기간이 지났으면 끊고 본인에게 알림
         const expired = await expireDue().catch((err) => console.error('[google expiry]', err));
         if (expired) console.log('[google expiry]', expired);
+        // 운영 기록(ops_*): 오래된 것 자동 정리 (관리자 페이지 데이터 탭의 '정리' 버튼 대신)
+        const ops = await autoCleanupOps().catch((err) => console.error('[ops cleanup]', err));
+        if (ops) console.log('[ops cleanup]', ops);
       }),
     );
   },

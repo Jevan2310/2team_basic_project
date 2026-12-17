@@ -8,9 +8,10 @@ import { updateProfile } from '../users/users.service.js';
 import { checkProfile, isUnknownDepartment, UNKNOWN_DEPARTMENT } from '../users/users.rules.js';
 import { isAdmin, isOwner, ROLES } from '../../lib/roles.js';
 import { audit, personLabel } from '../../lib/audit.js';
-import { dataOverview, tableRows, cleanupList, runCleanup } from './admin.data.js';
+import { dataOverview, tableRows, tableRow, cleanupList, runCleanup } from './admin.data.js';
 import { getLinkDays, setLinkDays, parseLinkDays, expiryPreview, expireDue, MAX_LINK_DAYS } from '../google/google.expiry.js';
 import { listLogs, LOG_KINDS } from './admin.logs.js';
+import { opsSummary } from './admin.ops.js';
 
 // 관리자 페이지 API (2026-12-09 계정 관리 · 2026-12-11 권한 3단계 — lib/roles.js)
 // 비밀번호 찾기 요청 · 임시 비밀번호 · 부서 · 직책: 관리자 이상(admin · owner)
@@ -341,18 +342,33 @@ router.get('/logs/:kind', async (c) => {
   return c.json(await listLogs(kind, pageArgs(c)));
 });
 
+// ── 대시보드 (관리자 이상) — 운영 요약. 자세히 보기(데이터 탭 연결)는 화면에서 최종 관리자에게만 ──
+// GET /api/admin/ops → { at, alerts, services, kpis, week, … } (admin.ops.js)
+router.get('/ops', async (c) => c.json({ ...(await opsSummary()), owner: isOwner(c.get('user')) }));
+
 // ── 데이터 (최종 관리자만) — 현황 · 보기(읽기 전용, 비밀 칸 가림) · 정해 둔 정리 ──
 const ownerOnly = (c) => (isOwner(c.get('user')) ? null : c.json({ message: '데이터 관리는 최종 관리자만 볼 수 있어요.' }, 403));
 // GET /api/admin/data → { db, storage, tables }
 router.get('/data', async (c) => ownerOnly(c) ?? c.json(await dataOverview()));
-// GET /api/admin/data/tables/:name?offset&limit&q → { table, label, columns, rows, total, offset, limit }
+// GET /api/admin/data/tables/:name?offset&limit&q&sort&dir&days&mins&f → { table, label, columns, rows, rowids, refs, notes, dateColumn, total, all, offset, limit }
 router.get('/data/tables/:name{[a-z_0-9]+}', async (c) => {
   const denied = ownerOnly(c);
   if (denied) return denied;
   const { offset, q } = pageArgs(c);
-  const data = await tableRows(c.req.param('name'), { offset, limit: Math.max(1, Math.min(100, Number(c.req.query('limit')) || 30)), q });
+  const data = await tableRows(c.req.param('name'), {
+    offset, limit: Math.max(1, Math.min(100, Number(c.req.query('limit')) || 30)), q,
+    sort: c.req.query('sort') ?? '', dir: c.req.query('dir') ?? 'desc', days: c.req.query('days') ?? null, mins: c.req.query('mins') ?? null, f: c.req.query('f') ?? '',
+  });
   if (!data) return c.json({ message: '없는 표예요.' }, 404);
   if (data.error) return c.json({ message: data.error }, 400);
+  return c.json(data);
+});
+// GET /api/admin/data/tables/:name/rows/:rowid → { table, label, columns, row, refs } (자세히 보기)
+router.get('/data/tables/:name{[a-z_0-9]+}/rows/:rowid{[0-9]+}', async (c) => {
+  const denied = ownerOnly(c);
+  if (denied) return denied;
+  const data = await tableRow(c.req.param('name'), Number(c.req.param('rowid')));
+  if (!data) return c.json({ message: '없는 줄이에요.' }, 404);
   return c.json(data);
 });
 // GET /api/admin/data/cleanups → { cleanups: [{ key, label, desc, count }] }

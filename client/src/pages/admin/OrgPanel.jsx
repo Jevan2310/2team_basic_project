@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth.js';
 import { api } from '../../lib/api.js';
 import { socket } from '../../lib/socket.js';
@@ -29,7 +30,10 @@ export default function OrgPanel() {
   const [newName, setNewName] = useState('');
   const [renaming, setRenaming] = useState(null); // 이름 바꿀 부서
   const [removing, setRemoving] = useState(null); // 지울 부서 (확인 창)
-  const [keyword, setKeyword] = useState('');
+  // 대시보드에서 올 때: /admin/org?q=test4 → '사람'에서 찾은 채로, 그 자리로 내려감
+  const [params] = useSearchParams();
+  const [keyword, setKeyword] = useState(() => params.get('q') ?? '');
+  const jumpTo = useRef(Boolean(params.get('q'))); // 처음 한 번만 '사람'으로 내려감 (다시 받아 올 때는 그대로)
   const [busy, setBusy] = useState(null); // 바꾸는 중인 사람 id
   const owner = isOwner(user);
 
@@ -43,6 +47,11 @@ export default function OrgPanel() {
       })
       .catch((e) => setError(e.message));
   }, [token]);
+  useEffect(() => {
+    if (!jumpTo.current || !people) return;
+    jumpTo.current = false;
+    document.getElementById('adm-people')?.scrollIntoView({ block: 'start' });
+  }, [people]);
   useEffect(() => {
     load();
     // 다른 관리자가 바꿔도 반영. 부서 · 직책 이름을 바꾸면 사람마다 user:updated 가 와서, 잠깐 모았다가 한 번만 다시 받음
