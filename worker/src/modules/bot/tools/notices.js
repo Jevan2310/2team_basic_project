@@ -1,7 +1,7 @@
 import { registerTool } from './registry.js';
 import { apiAs } from '../internal.js';
 
-// 공지 도구. 기존 /api/notices 를 요청한 사람으로 (전체 공지는 관리자만, 부서 공지는 그 부서 사람 — 서버 규칙 그대로)
+// 공지 도구. 기존 /api/notices 를 요청한 사람으로 (전체 공지는 관리자만, 부서 공지는 그 부서 사람, 최종 관리자는 아무 부서 — 서버 규칙 그대로)
 const scopeText = (n) => (n.scope === 'all' ? '전체' : `${n.department} 부서`);
 const brief = (n) => ({
   id: n.id,
@@ -51,8 +51,8 @@ registerTool({
 });
 
 const NOTICE_FIELDS = {
-  scope: { type: 'string', enum: ['all', 'department'], description: 'all 전체 공지(관리자만) / department 부서 공지(내 부서, 관리자는 아무 부서)' },
-  department: { type: 'string', description: 'scope=department 일 때 부서 이름 (관리자가 아니면 비우면 내 부서)' },
+  scope: { type: 'string', enum: ['all', 'department'], description: 'all 전체 공지(관리자만) / department 부서 공지(내 부서, 최종 관리자만 아무 부서)' },
+  department: { type: 'string', description: 'scope=department 일 때 부서 이름 (최종 관리자가 아니면 비우면 내 부서)' },
   title: { type: 'string', description: '제목 (80자까지)' },
   body: { type: 'string', description: '내용 (2000자까지)' },
   must: { type: 'boolean', description: '필독이면 true' },
@@ -65,7 +65,7 @@ const NOTICE_FIELDS = {
 
 registerTool({
   name: 'create_notice',
-  description: '공지 올리기. 전체 공지는 관리자만, 부서 공지는 내 부서에.',
+  description: '공지 올리기. 전체 공지는 관리자만, 부서 공지는 내 부서에 (최종 관리자만 다른 부서도).',
   params: NOTICE_FIELDS,
   required: ['scope', 'title'],
   write: true,
