@@ -1,3 +1,6 @@
+// 세션이 끝난 이유 (서버 auth/session.service.js 의 SESSION_OVER 코드 → AuthContext 가 쓰는 이름)
+const SESSION_OVER = { SESSION_REPLACED: 'replaced', SESSION_FORCED: 'forced', SESSION_ENDED: 'ended' };
+
 // 서버 REST API 호출 도우미. 주소는 /api/... 만 쓰면 Vite 프록시가 서버로 넘겨 준다.
 // body 가 파일(Blob)이면 그대로, 아니면 JSON 으로 보낸다.
 export async function api(path, { method = 'GET', body, token } = {}) {
@@ -17,7 +20,10 @@ export async function api(path, { method = 'GET', body, token } = {}) {
   // 화면마다 빨간 오류 글을 띄우는 대신 한 곳에서 처리
   if (res.status === 403 && data.code === 'MUST_CHANGE_PASSWORD') window.dispatchEvent(new Event('auth:must-change-password'));
   // 다른 곳에서 새로 로그인해서 이 토큰이 무효(401 SESSION_REPLACED, 2026-12-11) → AuthContext 가 안내와 함께 로그아웃
-  if (res.status === 401 && data.code === 'SESSION_REPLACED') window.dispatchEvent(new Event('auth:session-replaced'));
+  // 관리자가 로그아웃시켰거나(SESSION_FORCED) 다른 탭에서 로그아웃한(SESSION_ENDED) 것도 이유와 함께 같은 곳으로 (2026-12-17).
+  // token 도 같이 보냄: 로그아웃하고 바로 다시 로그인했을 때, 늦게 온 예전 토큰의 답이 새 로그인을 풀어 버리지 않게
+  const over = res.status === 401 && SESSION_OVER[data.code];
+  if (over) window.dispatchEvent(new CustomEvent('auth:session-over', { detail: { reason: over, token } }));
   if (!res.ok) throw Object.assign(new Error(data.message ?? `요청 실패 (${res.status})`), { status: res.status, code: data.code });
   return data;
 }

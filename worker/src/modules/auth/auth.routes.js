@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
-import { createUser, checkLogin, signToken, startSession } from './auth.service.js';
+import { createUser, checkLogin, signToken, verifyToken } from './auth.service.js';
+import { startSession, endSession, recordLoginFailure } from './session.service.js';
+import { waitUntil } from '../../env.js';
 import { getIo } from '../../realtime/io.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { checkProfile, cleanContact, isUnknownDepartment, UNKNOWN_DEPARTMENT } from '../users/users.rules.js';
@@ -63,7 +65,7 @@ router.post('/signup', async (c) => {
       await removeJustCreatedUser(user.id).catch((e) => console.error('동의 저장 실패 후 계정 지우기 실패', e));
       throw consentErr;
     }
-    return c.json({ token: await issueLogin(user), user }, 201);
+    return c.json({ token: await issueLogin(c, user), user }, 201);
   } catch (err) {
     const dupEmail = emailDuplicateMessage(err); // 같은 순간 같은 메일로 두 명이 가입한 경우
     if (dupEmail) return c.json({ message: dupEmail }, 409);
@@ -77,8 +79,8 @@ router.post('/signup', async (c) => {
 // 중복 로그인 막기 (0015, 2026-12-11): 세션 값을 새로 만들어 저장하고 토큰에 넣는다 → 다른 곳의 예전 토큰은 그 순간부터 401.
 // 그리고 그 사람의 소켓들에 account:session-replaced { sid } 를 보내서, 다른 곳에 열려 있는 화면이 다음 요청을 기다리지 않고 바로 로그아웃되게.
 //   (실시간 서버는 이 이벤트를 받으면 sid 가 다른 소켓을 끊는다 — Realtime.broadcast. 방금 로그인한 쪽은 sid 가 같아서 무시)
-async function issueLogin(user) {
-  const sid = await startSession(user.id);
+async function issueLogin(c, user) {
+  const sid = await startSession(user.id, { ip: clientIp(c), userAgent: c.req.header('User-Agent') }); // 로그인 기록도 같이 남김 (0020)
   getIo().to(`user:${user.id}`).emit('account:session-replaced', { sid });
   return signToken(user, sid);
 }
@@ -95,13 +97,30 @@ router.post('/login', async (c) => {
   if (!user) {
     loginPerUser.hit(userKey);
     loginPerIp.hit(ip);
+    // 실패 기록은 답을 보낸 뒤에 (있는 아이디인지에 따라 답이 늦어지지 않게)
+    waitUntil(recordLoginFailure({ username, ip, locked: Boolean(loginPerUser.blockedFor(userKey) || loginPerIp.blockedFor(ip)) }));
     return c.json({ message: '아이디 또는 비밀번호가 틀려요.' }, 401);
   }
   loginPerUser.reset(userKey);
   // 비밀번호 찾기 요청을 해 둔 사람이 로그인에 성공했으면 그 요청은 취소 (관리자 목록에서 빠짐).
   // 취소에 실패해도 로그인은 그대로 되게 (요청이 목록에 남을 뿐)
   await cancelResetRequestOnLogin(user.id).catch((err) => console.error('비밀번호 찾기 요청 취소 실패', err));
-  return c.json({ token: await issueLogin(user), user });
+  return c.json({ token: await issueLogin(c, user), user });
+});
+
+// POST /api/auth/logout  { reason?: 'logout' | 'idle' | 'closed' } → { ok: true }  (2026-12-17)
+// 서버에서도 이 세션을 끝낸다 → 복사해 둔 토큰이 있어도 더는 못 씀 + 관리자 페이지의 접속 상태가 맞게.
+// requireAuth 를 안 쓰는 이유: 화면은 이미 로그아웃했으니 토큰이 틀렸거나 벌써 끝난 세션이어도 그냥 ok (임시 비밀번호 상태에서도 되게)
+router.post('/logout', async (c) => {
+  const { reason } = (await body(c)) ?? {};
+  let claims;
+  try {
+    claims = await verifyToken((c.req.header('Authorization') ?? '').replace(/^Bearer /, ''));
+  } catch {
+    return c.json({ ok: true });
+  }
+  await endSession(claims.userId, claims.sid, ['idle', 'closed'].includes(reason) ? reason : 'logout');
+  return c.json({ ok: true });
 });
 
 // 아이디 찾기·비밀번호 찾기 공통: 횟수 제한 (맞든 틀리든 한 번으로 셈)

@@ -4,7 +4,7 @@ import { useAuth } from '../../auth/useAuth.js';
 import { api } from '../../lib/api.js';
 
 // 관리자 페이지 '로그' 탭 (/admin/logs, 관리자 이상, 2026-12-11)
-//   관리자 작업(권한 · 부서 · 직책 · 임시 비밀번호 · 부서 관리 · 데이터 정리) · 드라이브 활동 · 업무 처리(결재 · 공문) · 로그인(준비 중)
+//   관리자 작업(권한 · 부서 · 직책 · 임시 비밀번호 · 부서 관리 · 데이터 정리) · 드라이브 활동 · 업무 처리(결재 · 공문) · 로그인(성공 · 실패, 90일)
 //   서버 GET /api/admin/logs/:kind?offset&limit&q → { logs: [{ id, at, who, action, target, detail }], more }
 const KINDS = [
   { key: 'admin', label: '관리자 작업' },
@@ -29,6 +29,12 @@ const ACTIONS = {
   pos_delete: ['직책 삭제', 'bad'],
   cleanup: ['데이터 정리', 'bad'],
   google_expiry: ['구글 유지기간', 'warn'],
+  force_logout: ['강제 로그아웃', 'warn'],
+  // 로그인
+  'login:ok': ['로그인', 'ok'],
+  'login:wrong_password': ['비밀번호 틀림', 'bad'],
+  'login:no_user': ['없는 아이디', 'warn'],
+  'login:blocked': ['시도 초과로 잠김', 'bad'],
   // 드라이브
   upload: ['올리기'],
   create_folder: ['폴더 만들기'],
@@ -63,7 +69,7 @@ export default function LogsPanel() {
   const [kind, setKind] = useState(() => (KINDS.some((k) => k.key === params.get('kind')) ? params.get('kind') : 'admin'));
   const [keyword, setKeyword] = useState(() => params.get('q') ?? '');
   const [q, setQ] = useState(() => (params.get('q') ?? '').trim()); // 잠시 멈춘 뒤 찾기
-  const [result, setResult] = useState(null); // { key, logs, more, soon } 또는 { key, error }
+  const [result, setResult] = useState(null); // { key, logs, more } 또는 { key, error }
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState('');
 
@@ -109,17 +115,11 @@ export default function LogsPanel() {
             </button>
           ))}
         </div>
-        {kind !== 'login' && <input className="adm-search" value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="사람 · 대상 · 내용으로 찾기" aria-label="기록 찾기" />}
+        <input className="adm-search" value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder={kind === 'login' ? '이름 · 아이디 · IP로 찾기' : '사람 · 대상 · 내용으로 찾기'} aria-label="기록 찾기" />
       </header>
       {error && <p className="form-error adm-pad">{error}</p>}
       {!data && !error && <p className="muted adm-pad">불러오는 중…</p>}
-      {data?.soon && (
-        <div className="adm-soon">
-          <strong>로그인 기록은 준비 중이에요</strong>
-          <p className="muted">로그인 관리(세션)가 들어오면 언제 · 어디서(IP) · 어떤 브라우저로 로그인했는지 여기에 보여요.</p>
-        </div>
-      )}
-      {data && !data.soon && data.logs.length === 0 && <p className="muted adm-pad">{q ? '찾는 기록이 없어요.' : '아직 기록이 없어요.'}</p>}
+      {data && data.logs.length === 0 && <p className="muted adm-pad">{q ? '찾는 기록이 없어요.' : '아직 기록이 없어요.'}</p>}
       {data?.logs.length > 0 && (
         <div className="adm-logs" role="table" aria-label="기록">
           <div className="adm-log adm-th" role="row">

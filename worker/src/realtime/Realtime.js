@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { runWith } from '../env.js';
 import { verifyToken, findUserById, findAuthUser, sessionMatches } from '../modules/auth/auth.service.js';
+import { sessionOverReason } from '../modules/auth/session.service.js';
 import { randomHex } from '../lib/crypto.js';
 import { registerChatHandlers } from './chat.handlers.js';
 import { getIo } from './io.js';
@@ -22,6 +23,8 @@ import { usageToday } from '../modules/bot/budget.js';
 // (누구인지 userId, 보고 있는 방 rooms, 소켓 id)은 serializeAttachment 로 소켓에 붙여 둔다 (2KB 까지)
 // 사람 정보를 기억해 두는 시간 (위 userCache 설명)
 const USER_CACHE_MS = 30_000;
+// 이만큼 'ping' 이 없으면 접속 중으로 치지 않음. 화면은 25초마다 보내지만(client lib/socket.js), 뒤에 가려진 탭은 브라우저가 1분에 한 번으로 늦춤 → 넉넉히
+const ALIVE_MS = 150_000;
 
 export class Realtime extends DurableObject {
   constructor(ctx, env) {
@@ -85,7 +88,11 @@ export class Realtime extends DurableObject {
       const found = await findAuthUser(claims.userId);
       if (!found) return this.fail(ws, 'unauthorized');
       // 중복 로그인 (0015): 다른 곳에서 새로 로그인해서 무효가 된 토큰이면 거절 → 화면이 "다른 곳에서 로그인" 안내 후 로그아웃
-      if (!sessionMatches(found.sessionId, claims.sid)) return this.fail(ws, 'session_replaced');
+      // 로그아웃했거나(ended) 관리자가 로그아웃시킨(forced) 토큰이면 그 이유로 (2026-12-17)
+      if (!sessionMatches(found.sessionId, claims.sid)) {
+        const reason = await sessionOverReason(claims.sid);
+        return this.fail(ws, reason === 'ended' ? 'unauthorized' : `session_${reason}`);
+      }
       const { user } = found;
       // tokenSid: 이 소켓이 어느 로그인(세션)으로 붙었는지 → 새 로그인 때 예전 세션 소켓만 골라 끊는다 (broadcast 참고)
       ws.serializeAttachment({ ...att, userId: user.id, tokenSid: claims.sid, rooms: [] });
@@ -99,7 +106,7 @@ export class Realtime extends DurableObject {
   fail(ws, message) {
     send(ws, { t: 'connect_error', message });
     try {
-      ws.close(message === 'unauthorized' || message === 'session_replaced' ? 4001 : 1011, message);
+      ws.close(message === 'unauthorized' || message.startsWith('session_') ? 4001 : 1011, message);
     } catch {
       // 이미 닫힘
     }
@@ -166,10 +173,21 @@ export class Realtime extends DurableObject {
     // 예전 세션(tokenSid 가 다른) 소켓은 이벤트를 보낸 뒤 끊는다 → 화면이 무시하더라도 더는 실시간 메시지를 못 받게.
     // 방금 로그인한 세션의 소켓(tokenSid 같음)은 그대로
     const replacedSid = event === 'account:session-replaced' ? data?.sid : null;
+    // 로그아웃 · 강제 로그아웃 (2026-12-17): account:session-ended { sid, reason } → 바로 그 세션(tokenSid 가 같은)의 소켓에만 보내고 끊는다.
+    // 그사이 새로 로그인한 소켓은 sid 가 달라서 그대로
+    const ended = event === 'account:session-ended';
     let sent = 0;
     for (const ws of this.ctx.getWebSockets()) {
       const att = ws.deserializeAttachment();
       if (!att?.userId) continue; // 로그인 확인 전 소켓에는 보내지 않음
+      if (ended) {
+        if (users.has(att.userId) && (att.tokenSid ?? null) === (data?.sid ?? null)) {
+          send(ws, { t: 'event', e: event, d: data });
+          this.fail(ws, 'unauthorized');
+          sent += 1;
+        }
+        continue;
+      }
       if (replacedSid) {
         if (users.has(att.userId) && att.tokenSid !== replacedSid) {
           send(ws, { t: 'event', e: event, d: data });
@@ -202,6 +220,18 @@ export class Realtime extends DurableObject {
 
   onlineUserIds() {
     return [...new Set(this.ctx.getWebSockets().map((ws) => ws.deserializeAttachment()?.userId).filter(Boolean))];
+  }
+
+  // 관리자 페이지의 '접속 중' (2026-12-17): 최근에 살아 있다는 신호('ping')가 온 사람만.
+  // 노트북을 덮거나 네트워크가 갑자기 끊기면 닫혔다는 신호가 안 와서 소켓이 한동안 남아 있음 → onlineUserIds 만 보면 계속 접속 중으로 보임
+  activeUserIds() {
+    const now = Date.now();
+    const alive = (ws, att) => now - (this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? att.at ?? 0) < ALIVE_MS;
+    const ids = this.ctx.getWebSockets().map((ws) => {
+      const att = ws.deserializeAttachment();
+      return att?.userId && alive(ws, att) ? att.userId : null;
+    });
+    return [...new Set(ids.filter(Boolean))];
   }
 
   // 봇 AI 오늘 사용량 (뉴런). 기록이 이 객체의 저장소에 있어서 API(GET /api/bot/status)가 RPC 로 물어봄

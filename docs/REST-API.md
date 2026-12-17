@@ -4,12 +4,14 @@
 - 로그인이 필요한 API는 헤더 `Authorization: Bearer <토큰>`
 - 오류 응답은 모두 `{ "message": "사람이 읽는 설명" }`
 - **한 사람은 한 곳에서만 로그인** (2026-12-11, 0015): 로그인·회원가입 때 `users.session_id` 를 새로 만들고 토큰에도 `sid` 로 넣는다. 로그인이 필요한 모든 API 는 둘이 다르면 `401 { code: 'SESSION_REPLACED' }` (다른 곳에서 새로 로그인함 → 화면은 "다른 곳에서 로그인해서 로그아웃되었어요." 안내와 함께 로그아웃). `session_id` 가 비어 있는 사람(기능 생긴 뒤 아직 로그인 안 함)은 예전 토큰도 통과
+- **세션이 끝난 이유** (2026-12-17, 0020): 위 401 의 `code` 는 `SESSION_REPLACED` 말고도 `SESSION_FORCED` (관리자가 로그아웃시킴) · `SESSION_ENDED` (본인이 로그아웃 — 다른 탭 등). 로그인할 때마다 `login_logs` 에 시각 · IP · 브라우저를 남기고, 끝나면 이유를 채운다. 실패는 `ops_login_failures`. 둘 다 90일 보관
 
 | 메서드 | 주소 | 로그인 | 보내는 값 | 받는 값 | 오류 |
 |---|---|---|---|---|---|
 | GET | `/api/health` | — | — | `{ ok, db, rooms, time }` | 503 `{ ok: false, db: false, message }` (오류 내용은 서버 로그에만) |
 | POST | `/api/auth/signup` | — | `{ username, password, nickname, department?, workEmail, officePhone, googleEmail?, mobilePhone? }` (회사 메일·사내 전화번호 필수) | `201 { token, user }` (로그인과 같이 새 세션) | 400 입력 규칙, 409 아이디 중복 · 남이 쓰는 회사 메일·구글 메일 |
 | POST | `/api/auth/login` | — | `{ username, password }` | `{ token, user }` 새 세션 → 다른 곳의 예전 토큰은 무효 + 그 사람 소켓에 `account:session-replaced` | 401 아이디·비밀번호 틀림 |
+| POST | `/api/auth/logout` | 토큰만 | `{ reason?: 'logout' \| 'idle' \| 'closed' }` | `{ ok: true }` 서버에서도 세션을 끝냄 (같은 세션의 다른 탭에 `account:session-ended`). 이미 끝난 · 틀린 토큰이어도 ok (2026-12-17) | — |
 | GET | `/api/auth/me` | ✅ | — | `{ user }` | 401 토큰 없음·만료 · `SESSION_REPLACED` (화면은 401 일 때만 로그아웃, 500·네트워크 오류면 3초 뒤 다시 시도) |
 | POST | `/api/auth/find-id` | — | `{ nickname, workEmail }` | `{ username: "te**1" }` 아이디 일부를 가려서 (앞 2글자 + 끝 1글자) | 400 빈 칸, 404 맞는 계정 없음, 429 같은 곳에서 15분에 10번 넘게 (비밀번호 찾기와 같이 셈) |
 | POST | `/api/auth/password-reset` | — | `{ username, workEmail }` | `{ ok: true }` 관리자에게 요청 남김 (한 사람당 처리 안 한 요청 하나) + 관리자에게 소켓 `admin:resets`. 그 사람이 발급 전에 원래 비밀번호로 **로그인에 성공하면 요청은 자동 취소** (`resolved_by` = 본인 번호) | 400 빈 칸, 404 맞는 계정 없음, 429 |
@@ -57,6 +59,9 @@
 | PUT | `/api/admin/users/:userId/department` | — | `{ department }` (부서 이름, `null`·빈 글자 = 부서 없음) → `{ user }` 공개 정보. 관리자 페이지 '조직' 탭 (12/11 부터, 조직도는 보기 전용). 모두에게 `user:updated` → 그 사람 부서방도 방 목록을 다시 받을 때 새 부서로 | 400 없는 부서·빈 값, 403, 404 없는 사람·봇 |
 | PUT | `/api/admin/users/:userId/position` | — | `{ title: '대리' \| null }` → `{ user }` 직책 목록(positions)에 있는 이름만. 그 직책의 팀원 · 팀장급으로 `position`(사원 · 팀장)도 맞춤 → 결재선 자동 채움 · 전결 · 주간보고 확인은 예전처럼 `position`. 모두에게 `user:updated` | 400 목록에 없음 / 404 |
 | PUT | `/api/admin/users/:userId/role` | — | `{ role: 'user' \| 'admin' \| 'owner' }` → `{ user }` **최종 관리자만**. 모두에게 `user:updated` | 403 최종 관리자 아님 / 400 / 404 / 409 마지막 최종 관리자는 못 내림 |
+| GET | `/api/admin/sessions` | — | `{ users: [{ id, username, nickname, department, role, title, avatarUrl, state, lastLoginAt, lastIp, lastDevice, endedAt, endReason }], onlineKnown }` 관리자 페이지 '사용자' 탭 (2026-12-17). state: `online` 접속 중 / `signed_in` 로그인은 남아 있음 / `out` / `unknown` 90일 안에 기록 없음. `onlineKnown: false` = 실시간 서버가 답을 못 함 | 403 |
+| GET | `/api/admin/users/:userId/sessions` | — | `{ user, onlineKnown, logs: [{ id, at, result, ip, device, endedAt, endReason }] }` 최근 성공 · 실패 30개 | 403 / 404 |
+| POST | `/api/admin/users/:userId/logout` | — | `{ ok }` 강제 로그아웃 (열린 화면을 바로 닫고 토큰 무효. 다시 로그인은 가능) + 관리자 작업 기록 | 400 나 자신 / 403 관리자 계정은 최종 관리자만 / 404 / 409 그사이 다시 로그인함 |
 | GET | `/api/admin/google-expiry` | — | `{ days, connected }` 구글 연결 유지기간(`null` = 무제한, 처음 상태) · 지금 연결된 사람 수 (DB `0018_google_expiry.sql`) | 403 |
 | GET | `/api/admin/google-expiry/preview?days=` | — | `{ connected, expiring, docs }` 이 기간으로 저장하면 바로 끊기는 사람 수 · 그 사람들이 만든 구글 문서 수 | 400 / 403 |
 | PUT | `/api/admin/google-expiry` | `{ days }` 1~3650 정수 또는 `null` | `{ days, expired }` 저장하고 이미 지난 연결은 바로 끊음. 이후는 예약 실행(2시간마다). 끊긴 사람에게 `google:lost` | 400 / 403 |
@@ -70,7 +75,7 @@
 | PUT | `/api/admin/positions/order` | `{ ids }` | **최종 관리자만** `{ ok }` | 403 / 400 |
 | PUT | `/api/admin/positions/:id` | `{ name?, level? }` | **최종 관리자만** `{ position }` 이름은 사람의 `title` 까지 CASCADE, 구분을 바꾸면 그 직책인 사람의 `position` 도. 그 사람들에게 `user:updated` | 403 / 400 / 404 / 409 |
 | DELETE | `/api/admin/positions/:id` | — | **최종 관리자만** `{ ok }` 그 직책인 사람이 없을 때만 | 403 / 404 / 409 사람이 있음 |
-| GET | `/api/admin/logs/:kind?offset&limit&q` | — | `{ logs: [{ id, at, who, action, target, detail }], more }` 최근부터. kind: `admin` 관리자 작업(`admin_audit`, 0013) · `drive` 드라이브 활동(`file_activity`) · `work` 결재 처리 이력 + 공문 자동 기록 · `login` 준비 중(`{ logs: [], soon: true }`). 관리자 작업(권한 · 직책 · 부서 · 임시 비밀번호 · 부서 관리 · 데이터 정리)은 모두 `admin_audit` 에 남음 | 404 없는 종류 |
+| GET | `/api/admin/logs/:kind?offset&limit&q` | — | `{ logs: [{ id, at, who, action, target, detail }], more }` 최근부터. kind: `admin` 관리자 작업(`admin_audit`, 0013) · `drive` 드라이브 활동(`file_activity`) · `work` 결재 처리 이력 + 공문 자동 기록 · `login` 로그인 성공(`login_logs`, 0020) + 실패(`ops_login_failures`). 관리자 작업(권한 · 직책 · 부서 · 임시 비밀번호 · 부서 관리 · 데이터 정리 · 강제 로그아웃)은 모두 `admin_audit` 에 남음 | 404 없는 종류 |
 | GET | `/api/admin/data` | — | **최종 관리자만** `{ db: { bytes }, storage: { bytes, files, trashed, maxBytes, writesToday, maxWritesPerDay }, tables: [{ name, label, area, rows }] }` (DB 크기는 D1 응답의 `size_after`) | 403 |
 | GET | `/api/admin/data/tables/:name?offset&limit&q` | — | **최종 관리자만**, 읽기 전용 `{ table, label, columns: [{ name, type, hidden }], rows, total }` 최근 줄부터. 비밀 칸(해시 · 토큰 · 비밀 주소)은 `•••`, 본인만 보는 연락처(핸드폰 · 구글 메일)는 `(본인만)`, 서명 이미지는 `(이미지)` | 403 / 404 없는 표 |
 | GET | `/api/admin/data/cleanups` | — | **최종 관리자만** `{ cleanups: [{ key, label, desc, count }] }` 정해 둔 정리 작업 (`admin.data.js` CLEANUPS) | 403 |

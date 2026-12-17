@@ -1,7 +1,7 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { pool } from '../../lib/db.js';
 import { config } from '../../env.js';
-import { hashPassword, verifyPassword, randomHex } from '../../lib/crypto.js';
+import { hashPassword, verifyPassword } from '../../lib/crypto.js';
 
 // 화면에 내보내도 되는 칸만 (password_hash 는 절대 내보내지 않음)
 // 본인에게 돌려주는 칸 (로그인·내 정보·프로필 수정). email·phone 은 본인만 — 남에게는 publicProfile 만
@@ -40,12 +40,7 @@ export async function findAuthUser(id) {
 // 토큰의 sid 가 지금 세션과 맞는지. DB 값이 비어 있으면(기능 생긴 뒤 아직 로그인 안 함) 예전 토큰도 통과
 export const sessionMatches = (dbSessionId, tokenSid) => dbSessionId == null || dbSessionId === tokenSid;
 
-// 새로 로그인: 세션 값을 새로 만들어 저장 → 다른 곳의 예전 토큰은 이 순간부터 전부 무효
-export async function startSession(userId) {
-  const sid = randomHex(16);
-  await pool.query('UPDATE users SET session_id = ? WHERE id = ?', [sid, userId]);
-  return sid;
-}
+// 세션을 시작 · 끝내는 일과 로그인 기록은 session.service.js (2026-12-17)
 
 // 지금 세션 값 (봇이 그 사람 대신 내부 API 를 부를 때 같은 세션으로 토큰을 만들려고)
 export async function currentSessionId(userId) {
@@ -89,5 +84,3 @@ export async function verifyToken(token) {
   return { userId, sid: typeof payload.sid === 'string' ? payload.sid : null };
 }
 
-// 다른 곳에서 새로 로그인해서 이 토큰이 무효가 됐을 때 쓰는 안내 (requireAuth 401 · 실시간 연결 거절)
-export const SESSION_REPLACED_MESSAGE = '다른 곳에서 로그인해서 로그아웃되었어요.';
