@@ -6,12 +6,14 @@
 //  - direct     1:1 방   : 참여자로 등록된 두 사람만 (나가면 참여 기록이 빠져서 목록에서 사라짐. 대화는 남음 → direct.service.js)
 //  - department 부서방   : "지금" 그 부서인 사람만
 //    → 참여 기록(room_members)이 남아 있어도 부서가 바뀌면 바로 못 본다. 부서가 NULL 이면 비교 결과가 거짓이라 역시 못 본다.
+//  - onboarding 신규 입사자 안내 (2026-12-18): 부서가 없는 사람(신규 입사자) + 인사팀 + 관리자 — onboarding.service.js 와 같은 조건
 // 여기 없는 종류의 방은 아무에게도 안 보인다 (새 종류를 만들 때 실수로 공개되는 것 방지)
 export const CAN_SEE_ROOM = `(
   r.type = 'group'
   OR (r.type = 'bot' AND r.owner_id = u.id)
   OR (r.type = 'direct' AND EXISTS (SELECT 1 FROM room_members dm WHERE dm.room_id = r.id AND dm.user_id = u.id))
   OR (r.type = 'department' AND r.department = u.department)
+  OR (r.type = 'onboarding' AND u.role <> 'bot' AND (u.department IS NULL OR u.department = '인사팀' OR u.role IN ('admin', 'owner')))
 )`;
 
 // 나갈 수 없는 방과 안내 문구. 여기 없는 종류(group, direct)는 나갈 수 있다.
@@ -19,6 +21,7 @@ export const CAN_SEE_ROOM = `(
 const LEAVE_BLOCKED = {
   bot: '봇 방은 나갈 수 없어요.',
   department: '부서방은 나갈 수 없어요.',
+  onboarding: '신규 입사자 안내 방은 나갈 수 없어요. 부서가 정해지면 자동으로 빠져요.',
 };
 
 // 나갈 수 없으면 이유(문구), 나갈 수 있으면 null

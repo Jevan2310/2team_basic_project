@@ -41,7 +41,8 @@ export default function SettingsPage() {
     <main className={`settings-page ${section ? 'has-section' : ''}`}>
       <nav className="settings-nav" aria-label="설정 항목">
         <h1>설정</h1>
-        {/* 맨 위: 내 정보 (애플 설정의 계정 칸처럼 사진 + 이름) */}
+        {/* 맨 위: 내 정보 (애플 설정의 계정 칸처럼 사진 + 이름) — 보안 등록 필수에 걸려 있으면 보안만 보여 줌 */}
+        {!user.securityLocked && (
         <ul className="settings-list">
           <li>
             <NavLink to="/settings/profile" className={() => `${navClass('profile')()} settings-me`}>
@@ -54,8 +55,9 @@ export default function SettingsPage() {
             </NavLink>
           </li>
         </ul>
+        )}
         <ul className="settings-list">
-          {SECTIONS.filter((s) => s.icon).map((s) => (
+          {SECTIONS.filter((s) => s.icon && (!user.securityLocked || s.key === 'security')).map((s) => (
             <li key={s.key}>
               <NavLink to={`/settings/${s.key}`} className={navClass(s.key)}>
                 <span className="settings-icon" style={{ background: s.color }} aria-hidden="true">

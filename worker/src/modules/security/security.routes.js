@@ -18,6 +18,9 @@ import {
   renamePasskey,
   deletePasskey,
 } from './passkey.service.js';
+import { securityState, isSecurityRequired, agreePledge } from './securityGate.js';
+import { SECURITY_PLEDGE } from '../../../../shared/legal.js';
+import { clientIp } from '../../lib/rateLimit.js';
 
 // 설정 › 보안 (2026-12-18) — OTP, 이메일 인증, 패스키
 const router = new Hono();
@@ -67,18 +70,34 @@ router.get('/', async (c) => {
     } catch {
       rpID = null; // 허락 안 된 주소 — 목록만 보여 주고 "여기서 쓸 수 있음" 표시는 안 함
     }
-    const [otp, email, passkeys] = await Promise.all([otpStatus(id), emailStatus(id), listPasskeys(id, rpID)]);
-    return c.json({ otp, email, passkeys });
+    const [otp, email, passkeys, state, required] = await Promise.all([otpStatus(id), emailStatus(id), listPasskeys(id, rpID), securityState(id, rpID), isSecurityRequired()]);
+    // gate: 보안 등록 필수 상태 (서약 · 수단 · 지금 막혀 있는지)
+    const gate = { required, ok: state.ok, locked: required && !state.ok && c.get('user').role !== 'bot', pledge: { agreed: state.pledged, agreedAt: state.pledgedAt, version: SECURITY_PLEDGE.version }, factors: state.factors };
+    return c.json({ otp, email, passkeys, gate });
   } catch (err) {
     return errorResponse(c, err);
   }
+});
+
+// 수단을 새로 등록하기 전에 보안 서약부터 (처음 보안 설정할 때 한 번, 서약 버전이 바뀌면 다시)
+async function needPledge(c) {
+  const state = await securityState(c.get('user').id);
+  return state?.pledged ? null : c.json({ message: '보안 서약에 먼저 동의해 주세요.', code: 'PLEDGE_REQUIRED' }, 403);
+}
+
+// POST /api/security/pledge  { version } → { ok }  보안 서약 동의 (버전이 지금 것과 같아야)
+router.post('/pledge', async (c) => {
+  const b = await body(c);
+  if (b.agree !== true) return c.json({ message: '서약에 동의해 주세요.' }, 400);
+  if (!(await agreePledge(c.get('user').id, b.version, clientIp(c)))) return c.json({ message: '서약 내용이 바뀌었어요. 새로 고침한 뒤 다시 동의해 주세요.' }, 409);
+  return c.json({ ok: true });
 });
 
 // POST /api/security/otp/setup  { currentPassword } → { secret, uri }
 // 남이 잠깐 비운 내 화면에서 OTP 를 걸어 버리지 못하게 지금 비밀번호부터
 router.post('/otp/setup', async (c) => {
   const b = await body(c);
-  const denied = await needPassword(c, b.currentPassword);
+  const denied = (await needPledge(c)) ?? (await needPassword(c, b.currentPassword));
   if (denied) return denied;
   try {
     return c.json(await startOtpSetup(c.get('user')));
@@ -124,6 +143,8 @@ router.post('/otp/recovery-codes', async (c) => {
 //   email 없음: 지금 회사 메일 인증 / email 있음: 그 새 주소로 바꾸기 (코드를 새 주소로, 맞히면 바뀜). 시연 모드면 보내지 않고 demoCode
 router.post('/email/send', async (c) => {
   const b = await body(c);
+  const noPledge = await needPledge(c);
+  if (noPledge) return noPledge;
   try {
     return c.json(await sendEmailCode(c.get('user').id, 'settings', { newEmail: b.email }));
   } catch (err) {
@@ -148,7 +169,7 @@ router.post('/email/verify', async (c) => {
 // POST /api/security/passkeys/register/options  { currentPassword } → 브라우저에 넘길 옵션
 router.post('/passkeys/register/options', async (c) => {
   const b = await body(c);
-  const denied = await needPassword(c, b.currentPassword);
+  const denied = (await needPledge(c)) ?? (await needPassword(c, b.currentPassword));
   if (denied) return denied;
   try {
     return c.json(await registrationOptions(c.get('user'), rpFromRequest(c)));

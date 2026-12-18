@@ -27,7 +27,8 @@ export default function App() {
   const { pathname } = useLocation();
   const messenger = isMessengerPath(pathname);
   // 임시 비밀번호로 들어와 새 비밀번호를 정해야 하는 동안은 비밀번호 화면만 (아이콘 줄·채팅·알림 숨김 — 눌러도 서버가 막아서, 2026-12-09)
-  const locked = Boolean(user?.mustChangePassword);
+  // 보안 등록 필수에 걸린 동안도 같음 — 설정 › 보안만 (2026-12-18)
+  const locked = Boolean(user?.mustChangePassword || user?.securityLocked);
   const shell = user && !locked;
 
   // [편집기 시험판 A] 저장 안 한 탭이 있을 때 위쪽 메뉴로 드라이브를 떠나면(프로필·상태·로그아웃) 한 번 묻기

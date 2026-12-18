@@ -1,5 +1,7 @@
 import { verifyToken, findAuthUser, sessionMatches } from '../modules/auth/auth.service.js';
 import { SESSION_OVER, sessionOverReason } from '../modules/auth/session.service.js';
+import { isSecurityLocked, allowedWhileLocked } from '../modules/security/securityGate.js';
+import { rpFromRequest } from '../modules/security/passkey.service.js';
 
 // 로그인한 사람만 통과 (Hono). 헤더 "Authorization: Bearer <토큰>" → c.get('user')
 // 토큰이 틀리거나 만료면 401, DB 오류는 공통 오류 처리(500)로 (사용자가 괜히 로그아웃되지 않게)
@@ -30,6 +32,18 @@ export async function requireAuth(c, next) {
   if (user.mustChangePassword && !MUST_CHANGE_ALLOWED.has(`${c.req.method} ${c.req.path}`)) {
     return c.json({ message: '새 비밀번호를 먼저 정해 주세요.', code: 'MUST_CHANGE_PASSWORD' }, 403);
   }
-  c.set('user', user);
+  // 보안 등록 필수 (2026-12-18, 관리자 '정책' 스위치): 서약 + 본인 확인 수단 하나 이상이 없으면 설정 › 보안만.
+  // 원래 권한은 그대로 두고 여기서만 막는다 → 등록하면 다음 요청부터 원래대로. code 로 화면이 보안 설정으로 보냄 (lib/api.js)
+  let rpID = null;
+  try {
+    rpID = rpFromRequest(c).rpID;
+  } catch {
+    rpID = null; // 허락 안 된 주소면 패스키는 안 셈
+  }
+  const securityLocked = await isSecurityLocked(user, rpID);
+  if (securityLocked && !allowedWhileLocked(c.req.method, c.req.path)) {
+    return c.json({ message: '보안 설정을 먼저 마쳐 주세요. (설정 › 보안)', code: 'SECURITY_REQUIRED' }, 403);
+  }
+  c.set('user', { ...user, securityLocked });
   await next();
 }

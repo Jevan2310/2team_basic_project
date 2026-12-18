@@ -18,5 +18,7 @@ export default function RequireAuth({ children }) {
   if (!user) return <Navigate to="/login" replace />;
   // 관리자가 만들어 준 임시 비밀번호로 들어왔으면 새 비밀번호를 정하기 전까지 비밀번호 바꾸기 화면만 (2026-12-09)
   if (user.mustChangePassword && location.pathname !== '/password') return <Navigate to="/password" replace />;
+  // 보안 등록 필수(관리자 정책)에 걸리면 서약 + 본인 확인 수단을 등록하기 전까지 설정 › 보안만 (2026-12-18)
+  if (user.securityLocked && !location.pathname.startsWith('/settings/security')) return <Navigate to="/settings/security" replace />;
   return children;
 }

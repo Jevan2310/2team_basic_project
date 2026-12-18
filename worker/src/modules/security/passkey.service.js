@@ -25,14 +25,18 @@ export class PasskeyError extends Error {
 //   PASSKEY_ORIGINS (쉼표로 여러 개) 가 있으면 그것만. 없으면 요청 받은 주소 자신 + 로컬 개발(localhost)
 //   rpID = 주소의 호스트 이름 (teamtalk.whdghks95.workers.dev / localhost)
 export function rpFromRequest(c) {
-  const e = getEnv();
   const self = new URL(c.req.url).origin;
-  const origin = c.req.header('Origin') || self;
+  return rpFromOrigin(c.req.header('Origin') || self, self);
+}
+
+// 실시간 연결(Durable Object)처럼 Hono 요청이 없는 곳에서도 쓰게: 브라우저 Origin + 요청 받은 주소 → RP
+export function rpFromOrigin(origin, self) {
+  const e = getEnv();
   const allowed = String(e.PASSKEY_ORIGINS ?? '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  const ok = allowed.length ? allowed.includes(origin) : origin === self || /^http:\/\/localhost(:\d+)?$/.test(origin);
+  const ok = Boolean(origin) && (allowed.length ? allowed.includes(origin) : origin === self || /^http:\/\/localhost(:\d+)?$/.test(origin));
   if (!ok) throw new PasskeyError(400, '이 주소에서는 패스키를 쓸 수 없어요.');
   return { origin, rpID: new URL(origin).hostname, rpName: e.PASSKEY_RP_NAME || 'TAVO' };
 }

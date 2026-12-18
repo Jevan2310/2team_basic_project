@@ -29,14 +29,27 @@ export default function DepartmentList({ rooms, loading }) {
   }, []);
 
   const mine = rooms.filter((r) => r.type === 'department');
+  // 신규 입사자 안내 (2026-12-18): 부서가 없는 사람 · 인사팀 · 관리자에게만 오는 방 — 부서 묶음 맨 위에
+  const onboarding = rooms.filter((r) => r.type === 'onboarding');
   const others = departments.filter((d) => !mine.some((r) => r.department === d.name));
   // 방 목록을 받기 전에는 내 부서도 🔒 로 잠깐 보일 수 있어서 기다린다
-  if (loading || (mine.length === 0 && others.length === 0)) return null;
+  if (loading || (mine.length === 0 && onboarding.length === 0 && others.length === 0)) return null;
 
   return (
     <section>
-      <GroupHead title="부서" count={`${mine.length}개`} open={open} onToggle={() => setOpen((v) => !v)} />
+      <GroupHead title="부서" count={`${mine.length + onboarding.length}개`} open={open} onToggle={() => setOpen((v) => !v)} />
       <Collapse open={open}>
+      {onboarding.map((r) => (
+        <NavLink key={r.id} to={`/rooms/${r.id}`} className={({ isActive }) => `tt-nav ${isActive ? 'active' : ''}`} {...hoverPrefetch(() => prefetchRoom(token, r.id))}>
+          <span className="tt-room tt-room-dept tt-room-onboarding">
+            <span className="tt-room-mark" aria-hidden="true">
+              <Icon name="user-plus" size={14} />
+            </span>
+            {roomTitle(r)}
+          </span>
+          {counts[r.id] > 0 && <span className="badge-unread">{counts[r.id] > 99 ? '99+' : counts[r.id]}</span>}
+        </NavLink>
+      ))}
       {mine.map((r) => (
         <NavLink key={r.id} to={`/rooms/${r.id}`} className={({ isActive }) => `tt-nav ${isActive ? 'active' : ''}`} {...hoverPrefetch(() => prefetchRoom(token, r.id))}>
           <span className="tt-room tt-room-dept">

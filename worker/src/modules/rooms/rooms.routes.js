@@ -4,6 +4,7 @@ import { getIo } from '../../realtime/io.js';
 import { listRooms, findRoom, listMembers, findMember, createRoom, joinRoom, leaveRoom, isMember, canSeeRoom, listViewerIds, deleteGroupRoom, invitableUsers } from './rooms.service.js';
 import { canChatWith, getOrCreateDirectRoom, withPartner } from './direct.service.js';
 import { syncDepartmentRoom } from './department.service.js';
+import { syncOnboardingRoom } from './onboarding.service.js';
 import { leaveBlockedReason } from './rooms.access.js';
 import { publicProfile } from '../auth/auth.service.js';
 import { listMessages, listMessagesAfter, saveMessage } from '../messages/messages.service.js';
@@ -36,6 +37,7 @@ async function emitMembers(room, data) {
 router.get('/', async (c) => {
   const user = c.get('user');
   await syncDepartmentRoom(user).catch((err) => console.error('[부서방]', err)); // 실패해도 목록은 보여 줌
+  await syncOnboardingRoom(user).catch((err) => console.error('[신규 입사자 안내]', err)); // 부서 없는 사람 · 인사팀 · 관리자 (2026-12-18)
   return c.json({ rooms: await withPartner(await listRooms(user.id), user.id) });
 });
 

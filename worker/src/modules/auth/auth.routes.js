@@ -32,7 +32,10 @@ function validateSignup({ username, password, nickname, department, workEmail, g
 
 const body = (c) => c.req.json().catch(() => ({}));
 
-// POST /api/auth/signup  { username, password, nickname, department?, workEmail, officePhone, googleEmail?, mobilePhone?,
+// 새로 입사해 가입한 사람은 부서 없음으로 (2026-12-18) → "신규 입사자 안내" 방에 자동으로 들어감 (rooms/onboarding.service.js).
+// 실제 부서는 관리자가 조직도에서 정한다. 예전에는 가입 화면에서 부서를 골랐음
+
+// POST /api/auth/signup  { username, password, nickname, workEmail, officePhone, googleEmail?, mobilePhone?,
 //                         agreements: { terms, privacy }, consentVersions: { terms, privacy } } → 201 { token, user }
 // 필수 동의가 빠지면 400, 화면이 보던 약관 버전이 지금과 다르면 409 (2026-12-15)
 router.post('/signup', async (c) => {
@@ -42,6 +45,7 @@ router.post('/signup', async (c) => {
   signupPerIp.hit(ip);
 
   const b = await body(c);
+  delete b.department; // 가입 화면에서 고르지 않음 — 부서 없음으로 가입 (예전 화면이 보내도 무시)
   const error = validateSignup(b ?? {});
   if (error) return c.json({ message: error }, 400);
   const consent = consentError(b.agreements, b.consentVersions);
@@ -55,7 +59,7 @@ router.post('/signup', async (c) => {
       username: b.username,
       password: b.password,
       nickname: b.nickname.trim(),
-      department: b.department?.trim(),
+      department: null,
       contact,
     });
     // 동의 기록 (항목별 · 버전 · 시각 · IP). 실패하면 방금 만든 계정을 지워서 "동의 기록 없는 계정"이 남지 않게

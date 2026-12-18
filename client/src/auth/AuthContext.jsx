@@ -279,8 +279,10 @@ export function AuthProvider({ children }) {
   }, [token, user, retry]);
 
   // 로그인돼 있으면 소켓 연결, 로그아웃하면 끊기
+  // 보안 등록 필수에 걸려 있는 동안은 연결하지 않음 → 등록해서 풀리면(securityLocked false) 다시 연결 (2026-12-18)
+  const securityLocked = Boolean(user?.securityLocked);
   useEffect(() => {
-    if (!token) return;
+    if (!token || securityLocked) return;
     socket.auth = { token };
     socket.connect();
     // 서버가 연결을 거절했을 때: 토큰 문제면 로그아웃, 서버 문제(server_busy)면 3초 뒤 다시 연결
@@ -291,6 +293,8 @@ export function AuthProvider({ children }) {
         sessionOver(token, 'replaced'); // 다른 곳에서 로그인 → 안내와 함께 로그아웃 (같은 브라우저 다른 탭이면 새 토큰 이어받기)
       } else if (err.message === 'session_forced') {
         sessionOver(token, 'forced'); // 끊겨 있는 동안 관리자가 로그아웃시켰으면 다시 연결할 때 알게 됨
+      } else if (err.message === 'security_required') {
+        setUser((prev) => (prev ? { ...prev, securityLocked: true } : prev));
       } else if (err.message === 'unauthorized') {
         writeToken(null);
         setToken(null);
@@ -305,7 +309,7 @@ export function AuthProvider({ children }) {
       socket.off('connect_error', onConnectError);
       socket.disconnect();
     };
-  }, [token, sessionOver]);
+  }, [token, sessionOver, securityLocked]);
 
   const saveLogin = useCallback((data) => {
     saveReason(null); // 다시 로그인했으면 "동작 없음" 안내는 끝
@@ -340,6 +344,13 @@ export function AuthProvider({ children }) {
     socket.on('user:updated', onUserUpdated);
     return () => socket.off('user:updated', onUserUpdated);
   }, [myId, updateUser]);
+
+  // 서버가 "보안 설정부터"(403 SECURITY_REQUIRED)라고 하면 → securityLocked 를 켜서 RequireAuth 가 설정 › 보안으로 (2026-12-18)
+  useEffect(() => {
+    const onSecurity = () => updateUser({ securityLocked: true });
+    window.addEventListener('auth:security-required', onSecurity);
+    return () => window.removeEventListener('auth:security-required', onSecurity);
+  }, [updateUser]);
 
   // 서버가 "새 비밀번호부터"(403 MUST_CHANGE_PASSWORD)라고 하면 → mustChangePassword 를 켜서 RequireAuth 가 /password 로 보내게 (lib/api.js 가 알림)
   useEffect(() => {
