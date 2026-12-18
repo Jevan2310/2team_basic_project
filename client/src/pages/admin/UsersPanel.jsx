@@ -131,10 +131,10 @@ function Person({ u, mine }) {
   );
 }
 
-// 한 사람: 상태 · 최근 로그인 기록 30개 · 강제 로그아웃 (누르면 창 안에서 한 번 더 확인)
+// 한 사람: 상태 · 기억된 브라우저(해제) · 최근 로그인 기록 30개 · 강제 로그아웃 (누르면 창 안에서 한 번 더 확인)
 function PersonDialog({ userId, onClose, onChanged }) {
   const { token, user: me } = useAuth();
-  const [data, setData] = useState(null); // { user, logs }
+  const [data, setData] = useState(null); // { user, logs, trusted }
   const [error, setError] = useState('');
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -154,6 +154,23 @@ function PersonDialog({ userId, onClose, onChanged }) {
   const u = data?.user;
   // 왜 못 누르는지 (서버도 같은 규칙으로 막음)
   const denied = !u ? '' : u.id === me.id ? '나는 로그아웃 버튼으로 로그아웃해요.' : isAdmin(u) && !isOwner(me) ? '관리자 계정은 최종 관리자만 로그아웃시킬 수 있어요.' : u.state === 'out' ? '이미 로그아웃한 상태예요.' : '';
+
+  // 기억된 브라우저 해제 (2026-12-18, 로그인 2차 인증): 노트북 분실 · 퇴사 때 바로 끊기. b 가 없으면 전부
+  // 관리자 계정 것은 최종 관리자만 (서버도 같은 규칙). 로그인돼 있는 화면은 그대로 — 끊으려면 강제 로그아웃도 같이
+  const [trustBusy, setTrustBusy] = useState(false);
+  const trustDenied = u && u.id !== me.id && isAdmin(u) && !isOwner(me) ? '관리자 계정은 최종 관리자만 해제할 수 있어요.' : '';
+  const revokeTrust = async (b) => {
+    setTrustBusy(true);
+    setError('');
+    try {
+      await api(b ? `/admin/users/${userId}/trusted-browsers/${b.id}` : `/admin/users/${userId}/trusted-browsers`, { method: 'DELETE', token });
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setTrustBusy(false);
+    }
+  };
 
   const forceLogout = async () => {
     setBusy(true);
@@ -180,6 +197,34 @@ function PersonDialog({ userId, onClose, onChanged }) {
             <StateChip state={u.state} />
           </div>
           <p className="muted usr-hint">{STATES[u.state].hint}</p>
+
+          {/* 기억된 브라우저 (2026-12-18): 로그인 2차 인증을 건너뛰는 브라우저. 7일 안 쓰면 · 30일이 지나면 저절로 풀림 */}
+          <div className="usr-logs-head">
+            <h3>기억된 브라우저</h3>
+            {data.trusted?.length > 1 && (
+              <button type="button" className="adm-link usr-trust-all" onClick={() => revokeTrust(null)} disabled={trustBusy || Boolean(trustDenied)} title={trustDenied || undefined}>
+                모두 해제
+              </button>
+            )}
+          </div>
+          {!data.trusted?.length ? (
+            <p className="muted usr-hint">없어요. 이 사람은 로그인할 때마다 본인 확인을 해요. (본인 확인 수단을 등록한 경우)</p>
+          ) : (
+            <ul className="usr-logs usr-trust">
+              {data.trusted.map((b) => (
+                <li key={b.id}>
+                  <time title={b.createdAt}>{when(b.lastUsedAt)}</time>
+                  <span className="usr-log-text">
+                    <span>{[b.device || '알 수 없는 기기', ipText(b.ip)].filter(Boolean).join(' · ')}</span>
+                    <small className="muted">{String(b.createdAt).slice(0, 10)} 기억 · {String(b.expiresAt).slice(0, 10)}까지</small>
+                  </span>
+                  <button type="button" className="adm-btn" onClick={() => revokeTrust(b)} disabled={trustBusy || Boolean(trustDenied)} title={trustDenied || undefined}>
+                    해제
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
 
           <div className="usr-logs-head">
             <h3>최근 로그인 기록</h3>

@@ -7,6 +7,8 @@ import PasswordPage from '../PasswordPage.jsx';
 import EmailSettings from './EmailSettings.jsx';
 import OtpSettings from './OtpSettings.jsx';
 import PasskeySettings from './PasskeySettings.jsx';
+import TrustedBrowsers from './TrustedBrowsers.jsx';
+import { getTrust } from '../../auth/trustStore.js';
 
 // 설정 › 보안 (2026-12-18): 비밀번호 변경 · 이메일 인증 · OTP 인증 · 패스키 네 줄. 줄을 누르면 바로 아래로 슬라이드되며 펼쳐짐 (한 번에 하나)
 //   펼친 줄은 주소에도 남김: /settings/security/<password|email|otp> → 새로 고침 · 링크로 와도 그 줄이 열려 있음
@@ -18,6 +20,8 @@ const ITEMS = [
   { key: 'email', title: '이메일 인증', Page: EmailSettings, needsPledge: true },
   { key: 'otp', title: 'OTP 인증', Page: OtpSettings, needsPledge: true },
   { key: 'passkey', title: '패스키', Page: PasskeySettings, needsPledge: true },
+  // 기억된 브라우저 (2026-12-18, 로그인 2차 인증 — 부팀장): 2차 인증을 건너뛰는 브라우저 목록 · 해제
+  { key: 'browsers', title: '기억된 브라우저', Page: TrustedBrowsers },
 ];
 
 export default function SecuritySettings({ token, open }) {
@@ -28,10 +32,15 @@ export default function SecuritySettings({ token, open }) {
 
   const fetchInto = useCallback(
     (alive = () => true) =>
-      Promise.all([api('/security', { token }), api('/users/me/password-status', { token })])
-        .then(([s, pw]) => alive() && setState({ ...s, pw }))
+      Promise.all([
+        api('/security', { token }),
+        api('/users/me/password-status', { token }),
+        // 기억된 브라우저 개수 (오른쪽 요약용). 실패해도 나머지 보안 화면은 그대로 보이게 null
+        api('/auth/trusted-browsers', { token, headers: getTrust(user?.username) ? { 'X-Trust-Token': getTrust(user?.username) } : undefined }).catch(() => null),
+      ])
+        .then(([s, pw, trust]) => alive() && setState({ ...s, pw, trusted: trust?.browsers ?? null }))
         .catch((err) => alive() && setError(err.message)),
-    [token],
+    [token, user?.username],
   );
   // 처음 + 펼친 줄이 바뀔 때마다 (접으면서 바뀐 상태가 오른쪽에 바로 보이게)
   useEffect(() => {
@@ -55,6 +64,7 @@ export default function SecuritySettings({ token, open }) {
     email: state ? (state.email.workVerified ? '인증됨' : '인증 안 됨') : '',
     otp: state ? (state.otp.enabled ? '켜짐' : '꺼짐') : '',
     passkey: state ? (state.passkeys.length ? `${state.passkeys.length}개` : '없음') : '',
+    browsers: state?.trusted ? (state.trusted.length ? `${state.trusted.length}개` : '없음') : '',
   };
   const on = { email: state?.email.workVerified, otp: state?.otp.enabled, passkey: state?.passkeys.length > 0 };
   const toggle = (key) => navigate(open === key ? '/settings/security' : `/settings/security/${key}`, { replace: true });
@@ -95,7 +105,10 @@ export default function SecuritySettings({ token, open }) {
               {/* 펼칠 때만 그림 → 아래로 미끄러지며 나타남 (index.css .slide-panel) */}
               {isOpen && (
                 <div className="slide-panel" id={`sec-panel-${key}`} role="region" aria-label={title}>
-                  <div className="slide-panel-inner">
+                  {/* 펼치는 동안(높이 0 → 끝) 안쪽 칸이 스크롤되지 않게 (2026-12-18 포너): 비밀번호 칸의 자동 커서(autoFocus)가
+                      칸을 보이게 하려고 이 칸을 아래로 스크롤해 버려서, 내용이 위가 잘린 채 나왔다가 거꾸로 끌려 내려오는 것처럼 보였다.
+                      overflow: hidden 이라 사람이 스크롤할 일은 없으니 생기는 즉시 0 으로 되돌림 (커서는 그대로 들어감) */}
+                  <div className="slide-panel-inner" onScroll={(e) => { e.currentTarget.scrollTop = 0; }}>
                     <Page token={token} onChanged={() => fetchInto()} />
                   </div>
                 </div>

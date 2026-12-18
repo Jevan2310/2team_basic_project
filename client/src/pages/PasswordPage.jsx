@@ -123,11 +123,13 @@ export default function PasswordPage({ embedded = false }) {
             </p>
             <label>
               {forced ? '임시 비밀번호' : '지금 비밀번호'}
-              <PasswordInput name="currentPassword" value={form.currentPassword} onChange={onChange} autoComplete="current-password" maxLength={100} autoFocus {...field('currentPassword')} />
+              {/* 자동 커서는 따로 연 화면(/password)에서만. 설정 › 보안 안에서는 줄을 눌러 펼쳤을 뿐이라 커서를 넣지 않음 (2026-12-18 포너) */}
+              <PasswordInput name="currentPassword" value={form.currentPassword} onChange={onChange} autoComplete="current-password" maxLength={100} autoFocus={!embedded} {...field('currentPassword')} />
               <FieldError id="err-currentPassword">{shown('currentPassword')}</FieldError>
             </label>
             <FormError>{error}</FormError>
-            <button type="submit" className="auth-submit" disabled={busy}>{busy ? '확인하는 중…' : '확인'}</button>
+            {/* 지금 비밀번호를 넣기 전에는 꺼 둠 → 넣으면 켜짐 (2026-12-18 포너) */}
+            <button type="submit" className="auth-submit" disabled={busy || !form.currentPassword}>{busy ? '확인하는 중…' : '확인'}</button>
           </>
         ) : (
           // ② 새 비밀번호 (지금 비밀번호는 화면에 안 보이게 기억만 — 바꾸기 때 서버가 다시 확인)
