@@ -166,7 +166,7 @@ export default function Sidebar({ roomsApi, open, onClose }) {
 
       {/* 피그마 시안의 "Upgrade Plan" 자리: 내 프로필 · 상태 */}
       <div className="tt-me">
-        <Link to="/profile" title="내 프로필">
+        <Link to="/settings/profile" title="내 정보 (설정)">
           <Avatar user={user} size={36} />
         </Link>
         <span className="tt-me-text">

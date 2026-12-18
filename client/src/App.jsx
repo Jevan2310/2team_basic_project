@@ -12,7 +12,7 @@ import PasswordAgeNotice from './components/auth/PasswordAgeNotice.jsx';
 import GoogleLostNotice from './google/GoogleLostNotice.jsx';
 import AdminPage from './pages/admin/AdminPage.jsx';
 import ChatWidget from './chat/ChatWidget.jsx';
-import ProfilePage from './pages/ProfilePage.jsx';
+import SettingsPage from './pages/SettingsPage.jsx';
 import DrivePage from './pages/DrivePage.jsx';
 import { confirmLeave } from './editors/unsaved.js';
 import MainPage from './workspace/MainPage.jsx';
@@ -74,7 +74,11 @@ export default function App() {
             {/* 관리자 페이지 (관리자 이상): /admin/org · accounts · users · policy */}
             <Route path="/admin" element={<RequireAuth><AdminPage /></RequireAuth>} />
             <Route path="/admin/:tab" element={<RequireAuth><AdminPage /></RequireAuth>} />
-            <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
+            {/* 설정 (2026-12-18): 애플 설정처럼 항목 고르기 → 내 정보 · 보안 · 화면. 예전 /profile 은 설정 › 내 정보로 */}
+            <Route path="/settings" element={<RequireAuth><SettingsPage /></RequireAuth>} />
+            <Route path="/settings/:section" element={<RequireAuth><SettingsPage /></RequireAuth>} />
+            <Route path="/settings/:section/:sub" element={<RequireAuth><SettingsPage /></RequireAuth>} />
+            <Route path="/profile" element={<Navigate to="/settings/profile" replace />} />
             <Route path="/drive" element={<RequireAuth><DrivePage /></RequireAuth>} />
             <Route path="/drive/trash" element={<RequireAuth><DrivePage key="trash" trash /></RequireAuth>} />
             <Route path="/drive/:folderId" element={<RequireAuth><DrivePage /></RequireAuth>} />
