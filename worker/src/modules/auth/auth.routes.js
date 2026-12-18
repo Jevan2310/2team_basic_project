@@ -97,7 +97,7 @@ router.post('/signup', async (c) => {
 });
 
 // 로그인 성공 처리 (회원가입 직후 자동 로그인도 같음) → 토큰
-// 로그인 하나를 새로 열고(login_logs 한 줄) 그 세션 값을 토큰에 넣는다 (0028, 2026-12-18).
+// 로그인 하나를 새로 열고(login_logs 한 줄) 그 세션 값을 토큰에 넣는다 (0029, 2026-12-18).
 //   한 계정 PC 1대 · 모바일 1대: 같은 종류의 예전 로그인은 startSession 이 'replaced' 로 끝냄 (account:session-ended). 다른 종류는 그대로
 async function issueLogin(c, user, { remember = false, trustedId = null } = {}) {
   const sid = await startSession(user.id, { ip: clientIp(c), userAgent: c.req.header('User-Agent'), remember, trustedId });

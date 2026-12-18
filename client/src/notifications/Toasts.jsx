@@ -8,7 +8,7 @@ import Icon from '../components/common/Icon.jsx';
 // 모양은 모두 같게: [종류 아이콘] 제목 / 내용 [+남은 수][✕] + 아래 남은 시간 줄. 색은 보라 하나 (실패만 빨강)
 // 종류(kind): 메시지(없음) · file · notice · meeting · report · document · info(앱 안내: 전달 완료 · 결재) · error(실패)
 // 누르면: 메시지는 그 방, link 가 있으면 그 화면. 누르거나 ✕ 하면 바로 다음 알림
-const ICON = { file: 'folder', notice: 'megaphone', meeting: 'door', report: 'clipboard', document: 'doc-seal', info: 'check', error: 'close' };
+const ICON = { file: 'folder', notice: 'megaphone', meeting: 'door', report: 'clipboard', opsreport: 'flag', document: 'doc-seal', info: 'check', error: 'close' };
 const stripEmoji = (s = '') => String(s).replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '');
 
 export default function Toasts() {

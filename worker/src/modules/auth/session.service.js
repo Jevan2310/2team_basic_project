@@ -5,7 +5,7 @@ import { deviceLabel, deviceKind } from '../../lib/userAgent.js';
 import { KEEP_LOGIN_DAYS } from './auth.service.js';
 
 // ── 로그인 세션 · 로그인 기록 (2026-12-17, 관리자 페이지 '사용자' 탭) ──
-// 로그인 하나 = login_logs 의 한 줄 (0028, 2026-12-18). 한 계정 PC 1대 · 모바일 1대 (종환님 결정):
+// 로그인 하나 = login_logs 의 한 줄 (0029, 2026-12-18). 한 계정 PC 1대 · 모바일 1대 (종환님 결정):
 //   같은 종류로 새로 로그인하면 예전 것은 'replaced' 로 끝 (startSession). 다른 종류는 그대로.
 //   끝내는 곳: 로그아웃 · 기기 관리의 원격 로그아웃(revoked) · 비밀번호 변경(다른 기기 전부) · 관리자 강제 · 임시 비밀번호(전부)
 //   (예전 0015: 한 사람은 한 곳에서만 — users.session_id 하나. 그 칸은 이제 "가장 최근 로그인"으로만 남고, 0020 전 로그인을 받아 주는 데 씀)

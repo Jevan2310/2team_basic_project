@@ -126,7 +126,7 @@
 
 /* ⑦ 오류 신고 표 */
 .ops-reports { display: flex; flex-direction: column; padding: 4px 8px 8px; }
-.ops-reports-th, .ops-reports-tr { display: grid; grid-template-columns: 48px minmax(200px, 1fr) 80px 80px 110px 80px; align-items: center; gap: 0 12px; min-height: 46px; padding: 0 8px; border-radius: 10px; }
+.ops-reports-th, .ops-reports-tr { display: grid; grid-template-columns: 48px minmax(160px, 1fr) 80px 80px 100px 72px 84px; align-items: center; gap: 0 12px; min-height: 46px; padding: 0 8px; border-radius: 10px; }
 .ops-reports-th { min-height: 34px; background: var(--d-fill, #f8fafc); font-size: 12px; font-weight: 700; color: var(--muted); }
 .ops-reports-tr + .ops-reports-tr { box-shadow: 0 -1px 0 color-mix(in srgb, var(--border) 60%, transparent); }
 .ops-reports-tr:hover { background: var(--d-fill, #f8f9fb); }
@@ -146,8 +146,8 @@
   .ops-kpis { grid-template-columns: repeat(2, 1fr); }
   .ops-row { grid-template-columns: 1fr; }
   .ops-reports-th { display: none; }
-  .ops-reports-tr { grid-template-columns: 40px 1fr auto; row-gap: 2px; padding: 8px; }
-  .ops-reports-tr > :nth-child(4), .ops-reports-tr > :nth-child(5) { display: none; }
+  .ops-reports-tr { grid-template-columns: 40px 1fr auto auto; row-gap: 2px; padding: 8px; }
+  .ops-reports-tr > :nth-child(3), .ops-reports-tr > :nth-child(4), .ops-reports-tr > :nth-child(5) { display: none; }
 }
 /* 금칙어 관리 (2026-12-18): 카드 머리 오른쪽 버튼 + 창 */
 .ops-head-btn { margin-left: auto; }
@@ -175,3 +175,10 @@
 .rp-reason small { margin-left: 6px; font-size: 11.5px; font-weight: 500; opacity: .8; }
 .rp-reason.fr-ok.on { border-color: var(--d-green-text, #15803d); background: var(--d-green-soft, #e7f6ec); color: var(--d-green-text, #15803d); }
 .rp-reason.fr-warn.on { border-color: var(--d-amber-text, #b45309); background: var(--d-amber-soft, #fff4e5); color: var(--d-amber-text, #b45309); }
+/* 오류 신고 '처리하기' 창 (2026-12-18, OpsReportDialog.jsx) — 처리 중 주황 · 처리 완료 초록 */
+.or-preview { display: flex; flex-direction: column; gap: 4px; }
+.or-preview span { white-space: pre-wrap; }
+.rp-reason.or-doing.on { border-color: var(--d-amber-text, #b45309); background: var(--d-amber-soft, #fff4e5); color: var(--d-amber-text, #b45309); }
+.rp-reason.or-done.on { border-color: var(--d-green-text, #15803d); background: var(--d-green-soft, #e7f6ec); color: var(--d-green-text, #15803d); }
+.ops-head-link { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--primary); text-decoration: none; }
+.ops-head-link:hover { text-decoration: underline; }

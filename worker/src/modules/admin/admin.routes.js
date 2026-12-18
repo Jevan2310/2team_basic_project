@@ -14,6 +14,7 @@ import { listLogs, LOG_KINDS } from './admin.logs.js';
 import { opsSummary } from './admin.ops.js';
 import { reviewFlag, REVIEW_RESULTS, REVIEW_NOTE_MAX } from '../messages/reports.service.js';
 import { listWords, addWord, removeWord } from '../messages/profanity.js';
+import { handleReport, HANDLE_STATES } from '../opsReports/opsReports.service.js';
 import { listSessions, personSessions } from './admin.sessions.js';
 import { endAllSessions } from '../auth/session.service.js';
 import { listTrust, revokeTrust, revokeAllTrust } from '../auth/trust.service.js';
@@ -413,7 +414,7 @@ router.post('/users/:userId{[0-9]+}/logout', async (c) => {
   if (!target) return c.json({ message: '없는 사용자예요.' }, 404);
   // 관리자 · 최종 관리자는 최종 관리자만 (임시 비밀번호와 같은 규칙)
   if (isAdmin(target) && !isOwner(c.get('user'))) return c.json({ message: '관리자 계정은 최종 관리자만 로그아웃시킬 수 있어요.' }, 403);
-  // 중복 로그인 허용 (0028) 뒤로는 그 사람의 모든 기기 · 브라우저를 끊음
+  // 중복 로그인 허용 (0029) 뒤로는 그 사람의 모든 기기 · 브라우저를 끊음
   const ended = await endAllSessions(userId, 'forced');
   if (!ended) return c.json({ message: '로그인된 곳이 없어요.' }, 409);
   await audit(c.get('user'), 'force_logout', await personLabel(userId), `${ended}곳`);
@@ -448,6 +449,15 @@ router.post('/ops/chat-flags/:id{[0-9]+}/review', async (c) => {
   const flag = await reviewFlag(Number(c.req.param('id')), c.get('user').id, result, text);
   if (!flag) return c.json({ message: '없거나 이미 확인한 기록이에요.' }, 409);
   await audit(c.get('user'), 'chat_flag', `${flag.room ?? '지운 방'} · ${flag.who ?? '알 수 없음'}`, `${flag.kind === 'report' ? '신고' : '금칙어'} — ${flag.reason} → ${REVIEW_RESULTS[result]}: ${text}`);
+  return c.json({ ok: true });
+});
+// POST /api/admin/ops/reports/:id/handle { state: doing | done, reply } → { ok } — 오류 신고 '처리하기' 창 (2026-12-18, 0028)
+//   처리 중 / 처리 완료 + 답변(1~500자). 처리 완료면 보낸 사람에게 알림 + 대시보드 목록에서 빠짐. 이미 처리 완료면 409
+router.post('/ops/reports/:id{[0-9]+}/handle', async (c) => {
+  const { state, reply } = await c.req.json().catch(() => ({}));
+  const r = await handleReport(Number(c.req.param('id')), c.get('user'), state, reply);
+  if (!r.report) return c.json({ message: r.message }, r.status);
+  await audit(c.get('user'), 'ops_report', `#${r.report.id} ${r.report.title}`, `${r.report.who} → ${HANDLE_STATES[state]}: ${r.text}`);
   return c.json({ ok: true });
 });
 // 금칙어 목록 (2026-12-18, profanity.js) — 걸려도 보내기는 막지 않고 위 '채팅에서 확인할 것'에 기록만. 바꾸면 최대 1분 뒤 반영

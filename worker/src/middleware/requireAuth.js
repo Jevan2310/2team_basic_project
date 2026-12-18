@@ -22,7 +22,7 @@ export async function requireAuth(c, next) {
   }
   const found = await findAuthUser(claims.userId, claims.sid);
   if (!found) return c.json({ message: '없는 사용자예요. 다시 로그인해 주세요.' }, 401);
-  // 이 토큰의 로그인이 끝났으면 401 (중복 로그인 허용 0028: 로그인마다 따로 — 로그아웃 · 다른 기기에서 끝냄 · 관리자 강제 로그아웃).
+  // 이 토큰의 로그인이 끝났으면 401 (중복 로그인 허용 0029: 로그인마다 따로 — 로그아웃 · 다른 기기에서 끝냄 · 관리자 강제 로그아웃).
   // code 로 구분해서 화면이 이유에 맞는 안내를 띄우게 (lib/api.js)
   if (!sessionValid(found, claims.sid)) {
     const { code, message } = SESSION_OVER[await sessionOverReason(claims.sid)];

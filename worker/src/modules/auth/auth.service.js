@@ -29,7 +29,7 @@ export async function findUserById(id) {
 
 // ── 중복 로그인 막기 (0015, 2026-12-11) ──
 // 로그인 확인용: 사용자 + 이 토큰의 로그인(세션) 상태를 한 번에 읽는다 (requireAuth·실시간 연결이 요청마다 부름 → DB 왕복은 예전처럼 한 번).
-// 중복 로그인 허용 (0028, 2026-12-18): 로그인 하나 = login_logs 의 한 줄. 그 줄이 열려 있으면(ended_at 없음) 유효
+// 중복 로그인 허용 (0029, 2026-12-18): 로그인 하나 = login_logs 의 한 줄. 그 줄이 열려 있으면(ended_at 없음) 유효
 //   sessionOpen: 1 열림 · 0 끝남 · null 기록 없음(0020 전 로그인) / sessionSeen: 그 로그인의 마지막 활동 (requireAuth 가 갱신)
 // session_id 는 user 객체에 넣지 않는다 — user 는 화면·다른 코드로 그대로 퍼져 나가니까 따로 돌려줌
 export async function findAuthUser(id, sid = null) {

@@ -3,7 +3,7 @@
 - 주소 앞부분: `/api` (화면에서는 `api('/auth/login', …)`처럼 `/api` 뒤만 쓴다)
 - 로그인이 필요한 API는 헤더 `Authorization: Bearer <토큰>`
 - 오류 응답은 모두 `{ "message": "사람이 읽는 설명" }`
-- **한 계정 PC 1대 · 모바일 1대** (2026-12-18, 0028 — 예전 0015 "한 곳에서만"을 바꿈): 로그인 하나 = `login_logs` 한 줄, 토큰의 `sid` 줄이 열려 있으면 유효. 휴대폰 · 태블릿 = 모바일, 나머지 = PC (User-Agent). 같은 종류로 새로 로그인하면 예전 것은 `401 { code: 'SESSION_REPLACED' }` ("다른 기기에서 같은 계정으로 로그인해서 로그아웃되었어요."). 그 밖에 `SESSION_REVOKED`(기기 관리의 원격 로그아웃 · 다른 기기에서 비밀번호 변경) · `SESSION_FORCED`(관리자 강제 · 임시 비밀번호) · `SESSION_ENDED`(로그아웃 등). 비밀번호를 바꾸면 지금 로그인만 남고 다른 기기는 끝남
+- **한 계정 PC 1대 · 모바일 1대** (2026-12-18, 0029 — 예전 0015 "한 곳에서만"을 바꿈): 로그인 하나 = `login_logs` 한 줄, 토큰의 `sid` 줄이 열려 있으면 유효. 휴대폰 · 태블릿 = 모바일, 나머지 = PC (User-Agent). 같은 종류로 새로 로그인하면 예전 것은 `401 { code: 'SESSION_REPLACED' }` ("다른 기기에서 같은 계정으로 로그인해서 로그아웃되었어요."). 그 밖에 `SESSION_REVOKED`(기기 관리의 원격 로그아웃 · 다른 기기에서 비밀번호 변경) · `SESSION_FORCED`(관리자 강제 · 임시 비밀번호) · `SESSION_ENDED`(로그아웃 등). 비밀번호를 바꾸면 지금 로그인만 남고 다른 기기는 끝남
 - **세션이 끝난 이유** (2026-12-17, 0020): 위 401 의 `code` 는 `SESSION_REPLACED` 말고도 `SESSION_FORCED` (관리자가 로그아웃시킴) · `SESSION_ENDED` (본인이 로그아웃 — 다른 탭 등). 로그인할 때마다 `login_logs` 에 시각 · IP · 브라우저를 남기고, 끝나면 이유를 채운다. 실패는 `ops_login_failures`. 둘 다 90일 보관
 
 | 메서드 | 주소 | 로그인 | 보내는 값 | 받는 값 | 오류 |
@@ -45,6 +45,10 @@
 | PUT | `/api/bot/index/:fileId` | ✅ | `{ version, text \| null, status? }` 브라우저가 뽑은 글 (30만 자까지) | `{ status: 'ok'\|'empty'\|'unsupported'\|'error'\|'skipped', chunks }` | 403 편집 권한 없음, 404, 409 그사이 파일이 바뀜 |
 | GET | `/api/rooms/:roomId/messages?before=&after=&limit=` | ✅ 참여자만 | `before`: 이 id보다 이전 (이전 대화 불러오기) / `after`: 이 id보다 뒤 (다시 연결됐을 때 빈틈 채우기) / 둘 다 없으면 최근. `limit` 1~100 (기본 50). 정수가 아닌 값은 무시 | `{ messages, hasMore }` (오래된 것 → 최근 순) | 403 참여 안 함, 404 |
 | POST | `/api/rooms/:roomId/messages/:messageId/report` | ✅ 참여자만 | `{ reason, detail? }` 채팅 신고 (2026-12-18). reason: `abuse` 욕설 · 비하 / `harass` 괴롭힘 / `privacy` 개인정보 노출 / `spam` 스팸 · 광고 / `other` 기타(detail 필수). detail 최대 200자. 다른 사람이 쓴 글 · 파일 · 폴더 · 업무 카드만 (봇 · 안내 · 지운 글 안 됨). 신고한 때의 글(최대 500자)을 함께 저장, 신고자는 관리자에게만 보임 | 201 `{ ok }` | 400 사유 · 내 글 · 지운 글 / 403 참여 안 함 / 404 / 409 이미 신고함 / 429 하루 20번 넘음 |
+| POST | `/api/ops-reports` | `{ page, title, body }` | 201 `{ id }` 설정 › 문제 신고 (2026-12-18). 화면(홈 · 드라이브 · 채팅 · 결재 · 공문 · 공지 · 캘린더 · 회의실 · 주간보고 · 설정 · 기타, 그 밖은 기타) · 제목(1~60자) · 내용(1000자까지). 하루 10건 | 400 / 429 |
+| GET | `/api/ops-reports/mine` | - | `{ reports: [{ id, at, page, title, body, state, reply, handledAt, unread }], unread }` 내가 보낸 신고 최근 30개 | |
+| GET | `/api/ops-reports/unread` | - | `{ unread }` 처리 완료 답변 중 안 본 수 (설정 목록의 '새 답변') | |
+| POST | `/api/ops-reports/mine/read` | - | `{ ok }` 안 본 답변을 읽음으로 (설정 › 문제 신고를 열 때) | |
 
 ## user 모양
 
@@ -73,6 +77,7 @@
 | DELETE | `/api/admin/users/:userId/trusted-browsers/:id` · `/api/admin/users/:userId/trusted-browsers` | — | `{ ok }` · `{ removed }` 기억된 브라우저 해제 (다음 로그인 때 다시 2차 인증) + 관리자 작업 기록 `trust_revoke` (2026-12-18) | 403 관리자 계정은 최종 관리자만 / 404 |
 | POST | `/api/admin/users/:userId/logout` | — | `{ ok }` 강제 로그아웃 (열린 화면을 바로 닫고 토큰 무효. 다시 로그인은 가능) + 관리자 작업 기록 | 400 나 자신 / 403 관리자 계정은 최종 관리자만 / 404 / 409 그사이 다시 로그인함 |
 | POST | `/api/admin/ops/chat-flags/:id/review` | `{ result: 'ok' \| 'warn' \| 'critical', note }` | `{ ok }` 대시보드 '채팅에서 확인할 것'의 '확인하기' 창 (2026-12-18, 0026). 정상(문제 없음 · 잘못 걸림) · 주의 · 경고 중 하나 + 사유(1~200자)를 적으면 처리 끝: state 가 확인 중(`new`)에서 그 값으로, 사유 · 처리한 사람 · 때 기록 + 관리자 작업 기록(`chat_flag`, 결과 · 사유 포함). 대시보드(`GET /api/admin/ops` 의 `chatFlags`)에는 확인 중인 것만 최근 6개, `chatFlagsOpen` = 확인 중 전체 수 | 400 결과 · 사유 없음 / 403 / 409 없거나 이미 확인함 |
+| POST | `/api/admin/ops/reports/:id/handle` | `{ state: 'doing' \| 'done', reply }` | `{ ok }` 대시보드 '오류 신고'의 '처리하기' 창 (2026-12-18, 0028). 처리 중 / 처리 완료 + 답변(1~500자, 보낸 사람이 설정 › 문제 신고에서 봄). 처리 완료면 보낸 사람에게 `ops-report:done` 알림 + '새 답변' 표시, 대시보드 목록(`GET /api/admin/ops` 의 `reports` = 처리 완료 전인 것만)에서 빠짐. 관리자 작업 기록 `ops_report` | 400 상태 · 답변 없음 / 403 / 409 없거나 이미 처리 완료 |
 | GET | `/api/admin/banned-words` | — | `{ words: [{ word, source: 'default' \| 'custom', on }] }` 금칙어 목록 (2026-12-18). 채팅 글을 보내거나 고칠 때 검사해서, 걸려도 보내기는 막지 않고 `ops_chat_flags`(kind `profanity`, 사유에 걸린 낱말만 · 본문은 저장 안 함)에 기록. 낱말 사이 숫자 · 기호는 무시, 띄어쓰기는 넘지 않음 | 403 |
 | POST | `/api/admin/banned-words` | `{ word }` (띄어쓰기 없이 1~20자) | 201 `{ word }` 더하기. 기본 목록에서 뺐던 낱말이면 다시 켜기. 관리자 작업 기록(`banned_word`). 1분 안에 반영 | 400 / 403 / 409 이미 있음 |
 | DELETE | `/api/admin/banned-words/:word` | — | `{ word }` 빼기 (기본 목록 낱말은 꺼 두기) + 관리자 작업 기록 | 403 / 404 / 409 이미 뺌 |

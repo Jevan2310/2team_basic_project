@@ -14,7 +14,7 @@ import { KEEP_LOGIN_DAYS } from '../auth/auth.service.js';
 const KEEP = (col) => `(${col} LIKE '${KEEP_SID_PREFIX}%')`;
 
 const LAST_LOGIN = `LEFT JOIN login_logs l ON l.id = (SELECT MAX(id) FROM login_logs WHERE user_id = u.id)`;
-// 중복 로그인 허용 (0028, 2026-12-18): 로그인이 여러 개일 수 있어서 "로그인됨"은 끝나지 않고 기간이 남은 로그인이 하나라도 있으면.
+// 중복 로그인 허용 (0029, 2026-12-18): 로그인이 여러 개일 수 있어서 "로그인됨"은 끝나지 않고 기간이 남은 로그인이 하나라도 있으면.
 //   openCount: 그런 로그인 수 (마지막 로그인이 끝났어도 다른 기기 로그인이 살아 있을 수 있음)
 const FIELDS = `u.id, u.username, u.nickname, u.department, u.role, u.title, u.avatar_url AS avatarUrl,
   l.created_at AS lastLoginAt, l.ip AS lastIp, l.user_agent AS ua, l.ended_at AS endedAt, l.end_reason AS endReason,

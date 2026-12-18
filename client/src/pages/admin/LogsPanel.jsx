@@ -33,6 +33,7 @@ const ACTIONS = {
   force_logout: ['강제 로그아웃', 'warn'],
   trust_revoke: ['인증된 기기 해제', 'warn'], // 2차 인증을 건너뛰던 기기를 관리자가 끊음 (2026-12-18)
   chat_flag: ['채팅 신고 처리', 'ok'],
+  ops_report: ['오류 신고 처리', 'ok'],
   banned_word: ['금칙어 바꿈', 'ok'],
   // 로그인
   'login:ok': ['로그인', 'ok'],
