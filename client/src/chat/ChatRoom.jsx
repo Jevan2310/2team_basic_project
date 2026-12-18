@@ -91,7 +91,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
   // 봇 1:1 방 (12단계): 나가기·참여자 없음. AI 키가 없으면 "찾은 문서만" 안내
   const isBotRoom = room?.type === 'bot';
   // 나가기: 단체 채팅, 1:1 대화, 최종 관리자가 들어가 본 다른 부서방 (내 부서방·봇 방은 서버도 거절함 → 버튼을 아예 안 보여 줌)
-  const canLeave = room?.type === 'group' || room?.type === 'direct' || (room?.type === 'department' && room.department !== user.department);
+  const canLeave = room?.type === 'group' || room?.type === 'direct' || (room?.type === 'department' && user.role === 'owner' && room.department !== user.department);
   const isDirect = room?.type === 'direct';
   // 삭제는 단체 채팅을 만든 사람만 (서버도 같은 규칙으로 거절함)
   const canDelete = room?.type === 'group' && room.createdBy === user.id;

@@ -76,3 +76,11 @@ test('일반 사용자는 부서를 옮기면 예전 부서방에서 빠짐 (기
   assert.ok(membersOf('영업팀').includes(204));
   assert.deepEqual(deptRooms(), ['개발팀', '영업팀']); // 일반 사용자는 다른 부서방을 만들지 않음
 });
+
+test('지운 부서의 방(부서 NULL)은 최종 관리자에게도 안 보임', async () => {
+  await syncDepartmentRoom(user(201));
+  db.exec('PRAGMA foreign_keys = ON');
+  db.prepare("DELETE FROM departments WHERE name = '인사팀'").run();
+  const n = db.prepare(`SELECT COUNT(*) AS n FROM rooms r, users u WHERE r.type = 'department' AND r.department IS NULL AND u.id = 201 AND ${CAN_SEE_ROOM}`).get().n;
+  assert.equal(n, 0);
+});

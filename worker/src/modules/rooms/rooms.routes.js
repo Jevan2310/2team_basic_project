@@ -141,7 +141,8 @@ router.post('/:roomId/leave', loadRoom, async (c) => {
     const data = { roomId: room.id, change: 'leave', user: publicProfile(me) };
     await emitMembers(room, data);
     // 1:1 방은 나간 사람이 더 이상 "볼 수 있는 사람"이 아니라 위에서 빠진다 → 내 다른 탭 목록에서도 빠지게 따로 보냄
-    if (room.type !== 'group') io.to(`user:${me.id}`).emit('room:members', data);
+    // (최종 관리자가 나간 다른 부서방은 여전히 볼 수 있어서 위에서 이미 받음 → 또 보내면 참여자 수가 두 번 줄어듦)
+    if (!(await canSeeRoom(room.id, me.id))) io.to(`user:${me.id}`).emit('room:members', data);
     const notice = await saveMessage({ roomId: room.id, type: 'system', content: `${me.nickname}님이 나갔어요.` });
     io.to(`room:${room.id}`).emit('message:new', notice);
   }

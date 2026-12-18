@@ -83,11 +83,13 @@ export default function MainPage() {
     // 부서가 아직 없는 신규 입사자는 '신규 입사자 안내' 방으로 (2026-12-18)
     // 최종 관리자는 모든 부서방이 목록에 있어서 "내 부서" 방을 골라야 한다 (2026-12-18)
     const team =
-      roomsApi.rooms.find((r) => r.type === 'department' && r.department === user.department) ??
+      roomsApi.rooms.find((r) => r.type === 'department' && user.department && r.department === user.department) ??
+      // 최종 관리자가 아니면 보이는 부서방은 내 부서방 하나뿐 (화면의 내 부서 값이 잠깐 늦어도 그 방으로)
+      (user.role !== 'owner' ? roomsApi.rooms.find((r) => r.type === 'department') : null) ??
       roomsApi.rooms.find((r) => r.type === 'onboarding') ??
       roomsApi.rooms.find((r) => r.type === 'group' && r.joined);
     navigate(team ? `/rooms/${team.id}` : '/', { replace: true });
-  }, [isTeamChat, roomsApi.loading, roomsApi.rooms, navigate, user.department]);
+  }, [isTeamChat, roomsApi.loading, roomsApi.rooms, navigate, user.department, user.role]);
 
   const toast = useCallback((text) => notify({ content: text, ms: 3200 }), [notify]);
   useApprovalAlerts(toast); // 결재 차례 · 내 기안 결과 알림 (어느 화면에 있든)

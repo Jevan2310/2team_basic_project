@@ -31,9 +31,11 @@ export default function DepartmentList({ rooms, loading }) {
   }, []);
 
   const deptRooms = rooms.filter((r) => r.type === 'department');
-  const own = deptRooms.filter((r) => r.department === user.department);
-  const mine = [...own, ...deptRooms.filter((r) => r.department !== user.department && r.joined)];
-  const openOthers = deptRooms.filter((r) => r.department !== user.department && !r.joined); // 최종 관리자만 생김
+  // 최종 관리자가 아니면 서버가 주는 부서방은 내 부서방뿐 → 화면의 내 부서 값이 잠깐 늦어도 그대로 내 방으로
+  const isMine = (r) => user.role !== 'owner' || r.department === user.department;
+  const own = deptRooms.filter(isMine);
+  const mine = [...own, ...deptRooms.filter((r) => !isMine(r) && r.joined)];
+  const openOthers = deptRooms.filter((r) => !isMine(r) && !r.joined); // 최종 관리자만 생김
   // 신규 입사자 안내 (2026-12-18): 부서가 없는 사람 · 인사팀 · 관리자에게만 오는 방 — 부서 묶음 맨 위에
   const onboarding = rooms.filter((r) => r.type === 'onboarding');
   const others = departments.filter((d) => !deptRooms.some((r) => r.department === d.name));
