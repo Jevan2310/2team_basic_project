@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth.js';
 import { api } from '../../lib/api.js';
 import BannedWordsDialog from './BannedWordsDialog.jsx';
+import FlagReviewDialog from './FlagReviewDialog.jsx';
 import './opsDashboard.css';
 
 // 관리자 페이지 · 대시보드 탭 (/admin/ops, 관리자 이상, 2026-12-16)
@@ -77,21 +78,9 @@ export default function OpsDashboardPanel() {
       })
       .catch((e) => setError(e.message));
   }, [token]);
-  // 채팅 신고 · 금칙어 '처리 완료' (2026-12-18) → 다시 불러와 목록 · 경고 숫자를 맞춤
-  const [closing, setClosing] = useState(null);
+  // 채팅 신고 · 금칙어 '확인하기' 창 (2026-12-18): 정상 · 주의 · 경고 + 사유 → 처리 끝, 다시 불러오면 목록에서 빠짐
+  const [reviewing, setReviewing] = useState(null); // 창을 연 줄
   const [wordsOpen, setWordsOpen] = useState(false); // 금칙어 관리 창
-  const [flagError, setFlagError] = useState('');
-  const closeFlag = async (flag) => {
-    setClosing(flag.id);
-    setFlagError('');
-    try {
-      await api(`/admin/ops/chat-flags/${flag.id}/done`, { method: 'POST', token });
-    } catch (e) {
-      setFlagError(e.message);
-    }
-    setClosing(null);
-    load();
-  };
   useEffect(() => {
     load();
     const id = setInterval(load, REFRESH_MS);
@@ -246,8 +235,17 @@ export default function OpsDashboardPanel() {
               금칙어 관리
             </button>
           </div>
-          <p className="adm-hint muted">대화 본문은 가려요. 사용자가 신고한 메시지만 신고한 때의 글을 보여 줘요.</p>
-          {flagError && <p className="form-error adm-pad" role="alert">{flagError}</p>}
+          <p className="adm-hint muted">
+            확인 중인 것만 보여요{d.chatFlagsOpen > d.chatFlags.length ? ` (최근 ${d.chatFlags.length}건 / 모두 ${d.chatFlagsOpen}건)` : ''}. 대화 본문은 가리고, 사용자가 신고한 메시지만 신고한 때의 글을 보여 줘요.
+            {owner && (
+              <>
+                {' '}
+                <Link to={linkTo('data:ops_chat_flags', owner)} className="ops-hint-link">
+                  확인한 기록 보기
+                </Link>
+              </>
+            )}
+          </p>
           {d.chatFlags.length === 0 ? (
             <p className="muted adm-pad">확인할 메시지가 없어요.</p>
           ) : (
@@ -266,19 +264,18 @@ export default function OpsDashboardPanel() {
                       {c.excerpt && <q className="ops-flag-text">{c.excerpt}</q>}
                     </div>
                     <time className="muted">{c.at}</time>
-                    <span className={`ops-issue ${c.state}`}>{ISSUE_STATE[c.state]}</span>
+                    <span className="ops-issue f-new">확인 중</span>
                   </Cell>
-                  {c.state === 'new' && (
-                    <button type="button" className="adm-btn" onClick={() => closeFlag(c)} disabled={closing === c.id}>
-                      처리 완료
-                    </button>
-                  )}
+                  <button type="button" className="adm-btn" onClick={() => setReviewing(c)}>
+                    확인하기
+                  </button>
                 </li>
               ))}
             </ul>
           )}
           <Src pad>✅ ops_chat_flags — 신고 (메시지 메뉴 '신고') · 금칙어 (보내거나 고칠 때 검사, 목록은 '금칙어 관리')</Src>
           {wordsOpen && <BannedWordsDialog onClose={() => setWordsOpen(false)} />}
+          {reviewing && <FlagReviewDialog flag={reviewing} onClose={() => setReviewing(null)} onDone={load} />}
         </section>
         <section className="adm-card">
           <div className="adm-card-head">

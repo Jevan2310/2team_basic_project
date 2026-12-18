@@ -166,3 +166,12 @@
 .bw-chip.on { border-style: solid; border-color: var(--d-red-text, #b42318); background: var(--d-red-soft, #fdecea); color: var(--d-red-text, #b42318); text-decoration: none; }
 .bw-chip:disabled { opacity: .5; cursor: default; }
 .bw-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* 채팅 신고 · 금칙어 (0023): 대시보드에는 확인 중(파랑)만. '확인하기' 창: 방 · 사유 정보 + 결과 알약(정상 초록 · 주의 주황 · 경고 빨강) */
+.ops-issue.f-new { background: var(--d-indigo-soft, #eef2ff); color: var(--d-blue-text, #1d4ed8); }
+.fr-info { display: grid; gap: 4px; margin: 0; font-size: 13px; }
+.fr-info div { display: flex; gap: 10px; }
+.fr-info dt { flex: none; width: 84px; color: var(--muted); }
+.fr-info dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--text); }
+.rp-reason small { margin-left: 6px; font-size: 11.5px; font-weight: 500; opacity: .8; }
+.rp-reason.fr-ok.on { border-color: var(--d-green-text, #15803d); background: var(--d-green-soft, #e7f6ec); color: var(--d-green-text, #15803d); }
+.rp-reason.fr-warn.on { border-color: var(--d-amber-text, #b45309); background: var(--d-amber-soft, #fff4e5); color: var(--d-amber-text, #b45309); }

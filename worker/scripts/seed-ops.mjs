@@ -52,10 +52,10 @@ for (let i = 0; i < 12; i++) {
              ${state === 'new' ? 'NULL' : uid('admin')}, ${state === 'new' ? 'NULL' : ago(m - 30)});`));
 
 // 6) 채팅에서 확인할 메시지 — 이미 있는 최근 메시지에 걸어 둠 (본문은 복사하지 않음)
-[[30, 0, 'profanity', '금칙어: 욕설', 'new'], [62, 2, 'report', '신고: 개인정보 노출 (전화번호)', 'new'], [60 * 18, 5, 'profanity', '금칙어: 비방', 'done']]
+[[30, 0, 'profanity', '금칙어: 욕설', 'new'], [62, 2, 'report', '개인정보 노출: 전화번호', 'new'], [60 * 18, 5, 'profanity', '금칙어: 비방', 'warn']]
   .forEach(([m, n, kind, reason, state]) => add(
     `INSERT INTO ops_chat_flags (created_at, message_id, room_id, user_id, kind, reason, state, handled_by, handled_at)
-     SELECT ${ago(m)}, ${msg(n)}, ${roomOf(n)}, ${userOf(n)}, ${q(kind)}, ${q(reason)}, ${q(state)}, ${state === 'done' ? uid('admin') : 'NULL'}, ${state === 'done' ? ago(m - 20) : 'NULL'}
+     SELECT ${ago(m)}, ${msg(n)}, ${roomOf(n)}, ${userOf(n)}, ${q(kind)}, ${q(reason)}, ${q(state)}, ${state !== 'new' ? uid('admin') : 'NULL'}, ${state !== 'new' ? ago(m - 20) : 'NULL'}
       WHERE ${msg(n)} IS NOT NULL;`));
 
 const sql = [

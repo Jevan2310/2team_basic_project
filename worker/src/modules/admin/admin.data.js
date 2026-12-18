@@ -263,7 +263,7 @@ export const AUTO_CLEANUPS = [
   "FROM ops_realtime_events WHERE created_at < datetime('now', '+9 hours', '-30 days')",
   "FROM ops_job_runs WHERE created_at < datetime('now', '+9 hours', '-30 days')",
   "FROM ops_reports WHERE state = 'done' AND created_at < datetime('now', '+9 hours', '-180 days')",
-  "FROM ops_chat_flags WHERE state = 'done' AND created_at < datetime('now', '+9 hours', '-180 days')",
+  "FROM ops_chat_flags WHERE state <> 'new' AND created_at < datetime('now', '+9 hours', '-180 days')", // 확인 끝난 것 (0023)
 ];
 export async function autoCleanupOps() {
   let deleted = 0;

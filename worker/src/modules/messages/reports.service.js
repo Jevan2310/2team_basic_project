@@ -1,7 +1,7 @@
 import { pool } from '../../lib/db.js';
 
 // 채팅 신고 (2026-12-18) — 메시지 메뉴 '신고' → ops_chat_flags(kind = 'report', 0019 · 0021)
-//   관리자는 대시보드 '채팅에서 확인할 것'에서 보고 '처리 완료'를 누른다 (admin.ops.js)
+//   관리자는 대시보드 '채팅에서 확인할 것'에서 보고 '확인하기' → 정상 · 주의 · 경고를 고른다 (admin.ops.js, 0023)
 //   신고한 사람은 관리자에게만 보이고, 메시지를 쓴 사람에게는 알리지 않는다. 메시지는 자동으로 가리지 않는다
 export const REPORT_REASONS = {
   abuse: '욕설 · 비하',
@@ -75,8 +75,12 @@ export async function reportMessage({ roomId, messageId, reporterId, reason, det
   return { ok: true };
 }
 
-// 관리자 '처리 완료' → 처리한 줄의 요약 (기록 남기기용) 또는 null (없거나 이미 처리됨)
-export async function closeFlag(id, adminId) {
+// 관리자 '확인하기' 결과 (0023): ok 정상 (문제 없음 · 오탐) · warn 주의 · critical 경고. 고르면 처리 끝
+export const REVIEW_RESULTS = { ok: '정상', warn: '주의', critical: '경고' };
+export const REVIEW_NOTE_MAX = 200;
+
+// 관리자 '확인하기' → 확인한 줄의 요약 (기록 남기기용) 또는 null (없거나 이미 확인함)
+export async function reviewFlag(id, adminId, result, note) {
   const [[f]] = await pool.query(
     `SELECT f.id, f.kind, f.reason, r.name AS room, u.nickname AS who
        FROM ops_chat_flags f LEFT JOIN rooms r ON r.id = f.room_id LEFT JOIN users u ON u.id = f.user_id
@@ -84,6 +88,9 @@ export async function closeFlag(id, adminId) {
     [id],
   );
   if (!f) return null;
-  await pool.query("UPDATE ops_chat_flags SET state = 'done', handled_by = ?, handled_at = datetime('now', '+9 hours') WHERE id = ? AND state = 'new'", [adminId, id]);
-  return f;
+  const [res] = await pool.query(
+    "UPDATE ops_chat_flags SET state = ?, review_note = ?, handled_by = ?, handled_at = datetime('now', '+9 hours') WHERE id = ? AND state = 'new'",
+    [result, String(note).slice(0, REVIEW_NOTE_MAX), adminId, id],
+  );
+  return res.affectedRows ? f : null; // 그사이 다른 관리자가 먼저 확인함
 }
