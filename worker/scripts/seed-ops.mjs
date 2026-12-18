@@ -38,13 +38,13 @@ for (let i = 0; i < 12; i++) {
 }
 
 // 5) 오류 신고
-[[35, 'test2', '드라이브', '파일을 올리면 계속 돌기만 해요', '20MB 넘는 PPT 를 올리면 진행 표시만 돌고 끝나지 않아요.', 'new'],
- [60 * 20, 'test3', '채팅', '채팅이 가끔 늦게 떠요', '점심 지나고 메시지가 몇 초 늦게 보여요.', 'doing'],
- [60 * 47, 'test4', '결재', '결재 서명이 흐리게 나와요', 'PDF 로 받으면 서명 이미지가 흐려요.', 'doing'],
- [60 * 72, 'test1', '설정', '다크 모드에서 글씨가 안 보여요', '프로필 화면 일부 글씨가 배경과 같은 색이에요.', 'done']]
-  .forEach(([m, u, page, title, body, state]) => add(
-    `INSERT INTO ops_reports (created_at, user_id, user_name, page, title, body, state, handled_by, handled_at)
-     VALUES (${ago(m)}, ${uid(u)}, COALESCE((SELECT nickname FROM users WHERE username = ${q(u)}), ${q(u)}), ${q(page)}, ${q(title)}, ${q(body)}, ${q(state)},
+[[35, 'test2', '드라이브', '파일을 올리면 계속 돌기만 해요', '20MB 넘는 PPT 를 올리면 진행 표시만 돌고 끝나지 않아요.', 'new', ''],
+ [60 * 20, 'test3', '채팅', '채팅이 가끔 늦게 떠요', '점심 지나고 메시지가 몇 초 늦게 보여요.', 'doing', '확인했어요. 원인을 찾는 중이에요.'],
+ [60 * 47, 'test4', '결재', '결재 서명이 흐리게 나와요', 'PDF 로 받으면 서명 이미지가 흐려요.', 'doing', '같은 문제를 재현했어요. 고치는 중이에요.'],
+ [60 * 72, 'test1', '설정', '다크 모드에서 글씨가 안 보여요', '프로필 화면 일부 글씨가 배경과 같은 색이에요.', 'done', '글씨 색을 고쳤어요. 새로고침하면 보여요.']]
+  .forEach(([m, u, page, title, body, state, reply]) => add(
+    `INSERT INTO ops_reports (created_at, user_id, user_name, page, title, body, state, reply, handled_by, handled_at)
+     VALUES (${ago(m)}, ${uid(u)}, COALESCE((SELECT nickname FROM users WHERE username = ${q(u)}), ${q(u)}), ${q(page)}, ${q(title)}, ${q(body)}, ${q(state)}, ${q(reply)},
              ${state === 'new' ? 'NULL' : uid('admin')}, ${state === 'new' ? 'NULL' : ago(m - 30)});`));
 
 // 6) 채팅에서 확인할 메시지 — 이미 있는 최근 메시지에 걸어 둠 (본문은 복사하지 않음)

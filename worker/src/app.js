@@ -18,6 +18,7 @@ import meetingRoutes from './modules/meetings/meetings.routes.js';
 import reportRoutes from './modules/reports/reports.routes.js';
 import documentRoutes from './modules/documents/documents.routes.js';
 import securityRoutes from './modules/security/security.routes.js'; // 설정 › 보안 (OTP 등, 2026-12-18)
+import opsReportRoutes from './modules/opsReports/opsReports.routes.js'; // 설정 › 문제 신고 (2026-12-18)
 
 // 회사 하나의 API (멀티 테넌시, 2026-12-18)
 // 예전에는 Worker 입구(index.js)였는데, 이제는 회사 객체(tenant/cell.js) 안에서 돈다.
@@ -48,6 +49,7 @@ app.route('/api/meetings', meetingRoutes);
 app.route('/api/reports', reportRoutes);
 app.route('/api/documents', documentRoutes);
 app.route('/api/security', securityRoutes);
+app.route('/api/ops-reports', opsReportRoutes);
 
 // 올린 사진 (프로필)
 app.get('/uploads/avatars/:name', async (c) => (await serveAvatar(c.req.param('name'))) ?? c.notFound());
