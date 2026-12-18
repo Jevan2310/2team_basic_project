@@ -2,6 +2,7 @@
 .usr-row { grid-template-columns: minmax(180px, 1.5fr) 84px 104px minmax(130px, 1fr); }
 button.usr-row { width: 100%; border: none; background: none; font: inherit; font-size: 13.5px; color: var(--text); text-align: left; cursor: pointer; }
 button.usr-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+button.adm-tr.usr-row:active { background: color-mix(in srgb, var(--text) 9%, transparent); } /* 누르는 동안 줄 바탕만 조금 진하게 — 공통 "작아지는" 효과 대신 (보안 메뉴 줄과 같은 방식, 다크에서도 맞음) 2026-12-18. .adm-tr:hover 보다 우선하게 .adm-tr 까지 붙임 */
 .usr-when { color: var(--muted); font-variant-numeric: tabular-nums; }
 .usr-where { display: flex; flex-direction: column; min-width: 0; }
 .usr-where > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -29,6 +30,24 @@ button.usr-row:focus-visible { outline: 2px solid var(--primary); outline-offset
 .usr-logs.usr-trust li { grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; }
 .usr-trust .adm-btn { padding: 4px 10px; font-size: 12.5px; }
 .usr-trust-all { background: none; border: none; padding: 0; cursor: pointer; font: inherit; font-size: 12.5px; }
+
+/* ── 가입 요청 (2026-12-18 포너) — 사용자 탭 위쪽 카드 (SignupRequests.jsx) ── */
+.usr-stack { display: grid; gap: 16px; }
+.sgn-head h2 { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; }
+.sgn-head small { margin-left: auto; }
+.sgn-empty { margin: 0; padding-top: 12px; padding-bottom: 12px; font-size: 13.5px; }
+.sgn-list { margin: 0; padding: 0; list-style: none; word-break: keep-all; }
+.sgn-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.sgn-list li:first-child { border-top: none; }
+.sgn-list li.asking { background: var(--d-fill, #f8f9fb); }
+.sgn-who { display: grid; gap: 2px; min-width: 0; flex: 1; font-size: 14px; }
+.sgn-who small { font-size: 12.5px; overflow-wrap: anywhere; } /* 긴 메일 주소는 칸 안에서 끊음 */
+.sgn-name small { font-size: 13px; } /* 이름 옆 @아이디 */
+.sgn-actions { display: flex; gap: 6px; flex: none; }
+.sgn-ask { flex-basis: 100%; font-size: 14px; }
+.sgn-ask p { margin: 0; }
+.sgn-ask .dialog-buttons { margin-top: 10px; }
+.sgn-card .usr-done { margin: 0; padding-top: 12px; }
 
 @media (max-width: 720px) {
   .usr-row { grid-template-columns: auto auto minmax(0, 1fr); }

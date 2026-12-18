@@ -98,7 +98,7 @@ const VALUES = {
     role: T('권한 변경', 'amber'), position: T('직책 변경'), department: T('부서 변경'), temp_password: T('임시 비밀번호', 'amber'),
     dept_create: T('부서 추가'), dept_rename: T('부서 이름 변경'), dept_order: T('부서 순서'), dept_delete: T('부서 삭제', 'red'),
     pos_create: T('직책 추가'), pos_rename: T('직책 이름 변경'), pos_level: T('직책 구분 변경', 'amber'), pos_order: T('직책 순서'),
-    pos_delete: T('직책 삭제', 'red'), cleanup: T('데이터 정리', 'red'), force_logout: T('강제 로그아웃', 'amber'), trust_revoke: T('인증된 기기 해제', 'amber'), chat_flag: T('채팅 신고 처리'), ops_report: T('오류 신고 처리'), banned_word: T('금칙어 바꿈'), user: T('사람 정보 변경'),
+    pos_delete: T('직책 삭제', 'red'), cleanup: T('데이터 정리', 'red'), force_logout: T('강제 로그아웃', 'amber'), trust_revoke: T('인증된 기기 해제', 'amber'), signup_approve: T('가입 승인'), signup_reject: T('가입 거절', 'amber'), chat_flag: T('채팅 신고 처리'), ops_report: T('오류 신고 처리'), banned_word: T('금칙어 바꿈'), user: T('사람 정보 변경'),
   },
   'file_activity.action': {
     upload: T('올리기', 'blue'), create_folder: T('폴더 만들기'), rename: T('이름 바꾸기'), move: T('옮기기'), edit: T('편집 저장'),
@@ -244,7 +244,7 @@ export function isLessColumn(table, col, names) {
 export const TABLE_DESC = {
   ops_errors: '처리 못 한 서버 오류 (500)', ops_login_failures: '아이디 · IP 별 로그인 실패', ops_realtime_events: '채팅 실시간 연결이 끊긴 때',
   ops_job_runs: '2시간마다 도는 예약 작업 결과', ops_reports: "사용자가 보낸 '문제 신고'", ops_chat_flags: '금칙어에 걸리거나 신고된 메시지',
-  users: '계정 · 부서 · 직책 · 권한', departments: '부서 이름 · 순서', positions: '직책 이름 · 구분', password_reset_requests: '비밀번호를 잊어 보낸 요청',
+  users: '계정 · 부서 · 직책 · 권한', departments: '부서 이름 · 순서', positions: '직책 이름 · 구분', password_reset_requests: '비밀번호를 잊어 보낸 요청', signup_requests: '승인을 기다리는 가입 요청',
   admin_audit: '관리자가 바꾼 것 기록', user_signatures: '결재에 쓰는 서명 이미지', user_consents: '가입할 때 약관 · 개인정보 동의',
   rooms: '단체 · 부서 · 1:1 · 봇 방', room_members: '방마다 들어 있는 사람', messages: '채팅 메시지 (본문은 가려요)', message_reactions: '메시지에 단 이모지',
   folders: '드라이브 폴더', files: '드라이브 파일', file_activity: '올리기 · 옮기기 · 지우기 기록', folder_permissions: '폴더마다 누가 무엇을 할 수 있는지', google_files: '드라이브와 연결한 구글 문서',

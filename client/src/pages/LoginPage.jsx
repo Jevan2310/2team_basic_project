@@ -17,6 +17,8 @@ export default function LoginPage() {
   // 로그인 유지 (2026-12-17): 기본은 꺼짐. 켜면 브라우저를 닫아도 유지 (7일 안 쓰면 · 30일이 지나면 로그아웃, AuthContext)
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState('');
+  // 가입 승인 대기 (2026-12-18 포너): 틀린 게 아니라 기다리는 중이라 빨간 오류 대신 안내 상자로 (서버 403 SIGNUP_PENDING)
+  const [pending, setPending] = useState('');
   const [submitting, setSubmitting] = useState(false);
   // 2차 인증 단계 (2026-12-18): 비밀번호가 맞았는데 본인 확인 수단을 등록한 사람이면 서버가 준 { ticket, methods, … } → TwoFactorStep
   const [challenge, setChallenge] = useState(null);
@@ -49,6 +51,7 @@ export default function LoginPage() {
   const onSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setPending('');
     // 빈 칸이면 브라우저 기본 말풍선 대신 우리 안내로 (회원가입과 같게, form noValidate) — 2026-12-09 점검
     if (!form.username.trim() || !form.password) {
       setError(!form.username.trim() ? '아이디를 넣어 주세요.' : '비밀번호를 넣어 주세요.');
@@ -66,7 +69,8 @@ export default function LoginPage() {
       }
       navigate(goTo, { replace: true });
     } catch (err) {
-      setError(err.message);
+      if (err.code === 'SIGNUP_PENDING') setPending(err.message);
+      else setError(err.message);
     } finally {
       setSubmitting(false);
     }
@@ -123,6 +127,11 @@ export default function LoginPage() {
             </AuthHelp>
             <small>공용 PC에서는 체크하지 마세요</small>
           </div>
+          {pending && (
+            <p className="auth-notice" role="status">
+              {pending}
+            </p>
+          )}
           <FormError>{error}</FormError>
           <button type="submit" className="auth-submit" disabled={submitting}>{submitting ? '로그인 중…' : '로그인'}</button>
           {/* 아이디·비밀번호 찾기 (2026-12-09). 메일 발송이 없어서 비밀번호는 관리자가 임시 비밀번호를 만들어 준다 */}

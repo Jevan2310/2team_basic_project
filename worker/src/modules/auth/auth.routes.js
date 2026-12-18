@@ -25,6 +25,8 @@ import { checkProfile, cleanContact, isUnknownDepartment, UNKNOWN_DEPARTMENT } f
 import { createLimiter, tooMany, clientIp } from '../../lib/rateLimit.js';
 import { cancelResetRequestOnLogin, emailTakenMessage, emailDuplicateMessage, findUsername, requestPasswordReset } from './recovery.service.js';
 import { recordConsents, removeJustCreatedUser } from './consent.service.js';
+import { createSignupRequest, pendingLogin, SignupRequestError } from './signupRequest.service.js';
+import { isBootstrap } from '../../tenant/route.js';
 // 비밀번호 규칙 · 가입 동의 항목은 화면과 같은 파일을 쓴다 (2026-12-15, 저장소 맨 위 shared/)
 import { passwordError } from '../../../../shared/passwordPolicy.js';
 import { consentError } from '../../../../shared/legal.js';
@@ -53,7 +55,9 @@ const body = (c) => c.req.json().catch(() => ({}));
 // 실제 부서는 관리자가 조직도에서 정한다. 예전에는 가입 화면에서 부서를 골랐음
 
 // POST /api/auth/signup  { username, password, nickname, workEmail, officePhone, googleEmail?, mobilePhone?,
-//                         agreements: { terms, privacy }, consentVersions: { terms, privacy } } → 201 { token, user }
+//                         agreements: { terms, privacy }, consentVersions: { terms, privacy } }
+//   → 202 { pending: true, nickname }   보통 가입: 가입 "요청"만 쌓임. 최종 관리자가 승인해야 계정이 생김 (2026-12-18 포너, signupRequest.service.js)
+//   → 201 { token, user }               새 회사의 첫 사람(최종 관리자): 바로 계정 + 로그인 (index.js 회사 만들기 → Realtime.bootstrapOwner 만 이 길로)
 // 필수 동의가 빠지면 400, 화면이 보던 약관 버전이 지금과 다르면 409 (2026-12-15)
 router.post('/signup', async (c) => {
   const ip = clientIp(c);
@@ -69,6 +73,25 @@ router.post('/signup', async (c) => {
   if (consent) return c.json({ message: consent.message }, consent.status);
   const contact = cleanContact({ workEmail: b.workEmail, googleEmail: b.googleEmail ?? '', officePhone: b.officePhone, mobilePhone: b.mobilePhone ?? '' });
   // 회사 메일·구글 메일은 사람마다 달라야 함 (0011)
+  // 가입 승인 (2026-12-18 포너): 보통 가입은 요청으로만 받는다.
+  // bootstrap 표시는 입구(index.js)가 회사 만들기 때만 붙이고, 화면이 보낸 X-TT-* 머리글은 입구가 지우므로 꾸며 낼 수 없다 (tenant/route.js)
+  if (!isBootstrap(c.req.raw)) {
+    try {
+      await createSignupRequest({
+        username: b.username,
+        password: b.password,
+        nickname: b.nickname.trim(),
+        contact,
+        agreements: b.agreements,
+        ip: ip === 'local' ? null : ip,
+        userAgent: c.req.header('User-Agent'),
+      });
+    } catch (err) {
+      if (err instanceof SignupRequestError) return c.json({ message: err.message, code: err.code }, err.status);
+      throw err;
+    }
+    return c.json({ pending: true, nickname: b.nickname.trim() }, 202);
+  }
   const taken = await emailTakenMessage(contact);
   if (taken) return c.json({ message: taken }, 409);
   try {
@@ -134,6 +157,11 @@ router.post('/login', async (c) => {
   if (wait) return tooMany(c, wait, '로그인');
 
   const user = await checkLogin(String(username ?? ''), String(password ?? ''));
+  // 가입 승인을 기다리는 사람 (2026-12-18 포너): 아이디 · 비밀번호가 요청과 맞으면 틀렸다고 하지 않고 기다리라고 안내.
+  // 비밀번호까지 맞아야 하므로 남의 아이디만 넣어서는 요청이 있는지 알 수 없다. 맞힌 것이니 틀린 횟수에도 넣지 않음
+  if (!user && (await pendingLogin(username, password))) {
+    return c.json({ message: '가입 승인을 기다리는 중이에요. 최종 관리자가 승인하면 로그인할 수 있어요.', code: 'SIGNUP_PENDING' }, 403);
+  }
   if (!user) {
     loginPerUser.hit(userKey);
     loginPerIp.hit(ip);

@@ -9,8 +9,9 @@
 | 메서드 | 주소 | 로그인 | 보내는 값 | 받는 값 | 오류 |
 |---|---|---|---|---|---|
 | GET | `/api/health` | — | — | `{ ok, db, rooms, time }` | 503 `{ ok: false, db: false, message }` (오류 내용은 서버 로그에만) |
-| POST | `/api/auth/signup` | — | `{ username, password, nickname, department?, workEmail, officePhone, googleEmail?, mobilePhone? }` (회사 메일·사내 전화번호 필수) | `201 { token, user }` (로그인과 같이 새 세션) | 400 입력 규칙, 409 아이디 중복 · 남이 쓰는 회사 메일·구글 메일 |
+| POST | `/api/auth/signup` | — | `{ username, password, nickname, workEmail, officePhone, googleEmail?, mobilePhone?, agreements, consentVersions }` (회사 메일·사내 전화번호 필수) | **`202 { pending: true, nickname }`** — 가입 승인 (2026-12-18): 계정은 아직 안 생기고 요청만 쌓임. 최종 관리자가 관리자 › 사용자 › 가입 요청에서 승인해야 로그인 가능. 새 회사의 첫 사람(최종 관리자, 회사 만들기)만 `201 { token, user }` | 400 입력 규칙 · 필수 동의, 409 아이디 중복(계정 · 대기 요청) · 남이 쓰는 회사 메일·구글 메일 · 약관 버전 바뀜, 429 대기 요청 100개 넘음(`SIGNUP_QUEUE_FULL`) |
 | POST | `/api/auth/login` | — | `{ username, password, remember?, trustToken? }` | `{ token, user }` 또는 `{ twoFactor: { ticket, methods, emailTo } }` — 본인 확인 수단(인증된 회사 메일 · OTP · 이 주소 패스키)을 등록한 사람은 기억된 브라우저(`trustToken`)가 아니면 2차 인증 표(5분)만 줌 (2026-12-18). `remember: true`(로그인 유지, 2026-12-17)면 토큰 30일 + `rem: 1`, 아니면 7일 (2차 인증을 거쳐도 그대로). 새 세션 → 다른 곳의 예전 토큰은 무효 + 그 사람 소켓에 `account:session-replaced` | 401 아이디·비밀번호 틀림 |
+| | | | | 가입 승인 대기 (2026-12-18): 아이디 · 비밀번호가 승인 전 요청과 맞으면 `403 { code: 'SIGNUP_PENDING' }` "가입 승인을 기다리는 중이에요" (틀린 횟수에 안 셈) |
 | POST | `/api/auth/2fa/email` | — (표) | `{ ticket }` | `{ sentTo, demo, demoCode? }` 인증된 회사 메일로 6자리 (10분 · 5번 틀리면 끝 · 다시 보내기 1분 뒤). 시연 모드면 `demoCode` | 401 `TICKET_EXPIRED` / 409 인증된 메일 없음 / 429 |
 | POST | `/api/auth/2fa/passkey` | — (표) | `{ ticket }` | 브라우저에 넘길 패스키 확인 옵션 (도전 값 5분) | 400 허락 안 된 주소 / 401 / 409 이 주소 패스키 없음 |
 | POST | `/api/auth/2fa/verify` | — (표) | `{ ticket, method: 'email' \| 'otp' \| 'passkey', code?, response? }` | `{ token, user, trustToken }` 통과하면 로그인 + 이 기기가 **인증된 기기** (기억표 항상, 2026-12-18). 기간 없음 · 종류(PC · 모바일)마다 하나 — 같은 종류 새 기기가 인증하면 예전 것은 풀림. 비밀번호 변경 · 임시 비밀번호면 모두 풀림 | 400 틀림 · 등록 안 한 수단 / 401 `TICKET_EXPIRED` / 429 |
@@ -67,6 +68,10 @@
 |---|---|---|---|---|
 | GET | `/api/admin/password-resets` | — | `{ requests: [{ id, userId, createdAt, username, nickname, department, avatarUrl, role }] }` 처리 안 한 요청, 오래된 것부터 | 403 |
 | GET | `/api/admin/password-resets/count` | — | `{ count }` (아이콘 줄 🔒 빨간 숫자) | 403 |
+| GET | `/api/admin/signup-requests` | — | `{ requests: [{ id, username, nickname, workEmail, googleEmail, officePhone, mobilePhone, ip, device, createdAt }], canDecide }` 승인 대기 가입 요청 (먼저 온 것부터, 2026-12-18). `canDecide` = 최종 관리자 | 403 |
+| GET | `/api/admin/signup-requests/count` | — | `{ count }` (사용자 탭 · 아이콘 줄 빨간 숫자 — 화면은 최종 관리자에게만 표시). 바뀌면 실시간 `admin:signups { count }` | 403 |
+| POST | `/api/admin/signup-requests/:id/approve` | — | `{ user }` 계정 생김 (부서 없음 → 신규 입사자 안내 방, 약관 동의 기록은 요청 시각으로). 작업 기록 `signup_approve` | 403 최종 관리자 아님, 404 이미 처리됨(`SIGNUP_REQUEST_GONE`), 409 그 사이 같은 아이디 · 메일 계정이 생김 |
+| POST | `/api/admin/signup-requests/:id/reject` | — | `{ ok }` 요청만 지움 (계정 안 생김, 같은 아이디로 다시 요청 가능). 작업 기록 `signup_reject` | 403 최종 관리자 아님, 404 이미 처리됨 |
 | GET | `/api/admin/users` | — | `{ users: [{ id, username, nickname, department, role, position, avatarUrl, mustChangePassword }] }` (관리자에게는 아이디도 보임) | 403 |
 | POST | `/api/admin/users/:userId/temp-password` | — | `{ tempPassword }` 10글자 (헷갈리는 0·O·1·l·I 뺌). 그 사람 `mustChangePassword = true`, 요청은 처리됨 + 관리자들에게 `admin:resets`, 본인에게 `account:must-change-password` | 400 나 자신 (내 비밀번호는 `/password` 에서), 403, 404 없는 사람·봇 |
 | PUT | `/api/admin/users/:userId/department` | — | `{ department }` (부서 이름, `null`·빈 글자 = 부서 없음) → `{ user }` 공개 정보. 관리자 페이지 '조직' 탭 (12/11 부터, 조직도는 보기 전용). 모두에게 `user:updated` → 그 사람 부서방도 방 목록을 다시 받을 때 새 부서로 | 400 없는 부서·빈 값, 403, 404 없는 사람·봇 |

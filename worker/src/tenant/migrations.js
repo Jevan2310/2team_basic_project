@@ -31,6 +31,7 @@ import m0026 from '../../migrations/0026_chat_flag_review.sql';
 import m0027 from '../../migrations/0027_trusted_browsers.sql';
 import m0028 from '../../migrations/0028_ops_report_reply.sql';
 import m0029 from '../../migrations/0029_login_devices.sql';
+import m0030 from '../../migrations/0030_signup_requests.sql';
 
 export const MIGRATIONS = [
   ['0001_schema.sql', m0001],
@@ -62,4 +63,5 @@ export const MIGRATIONS = [
   ['0027_trusted_browsers.sql', m0027],
   ['0028_ops_report_reply.sql', m0028],
   ['0029_login_devices.sql', m0029],
+  ['0030_signup_requests.sql', m0030], // 가입 승인 (2026-12-18 포너)
 ];

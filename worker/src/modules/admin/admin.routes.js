@@ -20,6 +20,7 @@ import { endAllSessions } from '../auth/session.service.js';
 import { listTrust, revokeTrust, revokeAllTrust } from '../auth/trust.service.js';
 import { isSecurityRequired, setSecurityRequired, gatePreview } from '../security/securityGate.js';
 import { rpFromRequest } from '../security/passkey.service.js';
+import { listSignupRequests, pendingCount, approveSignupRequest, rejectSignupRequest, SignupRequestError } from '../auth/signupRequest.service.js';
 
 // 관리자 페이지 API (2026-12-09 계정 관리 · 2026-12-11 권한 3단계 — lib/roles.js)
 // 비밀번호 찾기 요청 · 임시 비밀번호 · 부서 · 직책: 관리자 이상(admin · owner)
@@ -38,6 +39,47 @@ router.get('/password-resets', async (c) => c.json({ requests: await listResetRe
 
 // GET /api/admin/password-resets/count → { count } (아이콘 줄 빨간 숫자)
 router.get('/password-resets/count', async (c) => c.json({ count: await openResetCount() }));
+
+// ── 가입 요청 (2026-12-18 포너) — 관리자 › 사용자 탭 위쪽 '가입 요청' (signupRequest.service.js) ──
+// 보기는 관리자 이상(누가 기다리는지 알고 최종 관리자에게 말해 줄 수 있게), 승인 · 거절은 최종 관리자만.
+// 가입 = 회사 안으로 들이는 일이라 권한 중 무게가 커서 (관리자 계정 하나가 털려도 외부 사람을 마음대로 들이지 못하게)
+
+// GET /api/admin/signup-requests → { requests: [{ id, username, nickname, workEmail, googleEmail, officePhone, mobilePhone, ip, device, createdAt }], canDecide }
+router.get('/signup-requests', async (c) => c.json({ requests: await listSignupRequests(), canDecide: isOwner(c.get('user')) }));
+
+// GET /api/admin/signup-requests/count → { count } (관리자 페이지 '사용자' 탭 · 아이콘 줄 빨간 숫자)
+router.get('/signup-requests/count', async (c) => c.json({ count: await pendingCount() }));
+
+const OWNER_ONLY_SIGNUP = '가입 승인 · 거절은 최종 관리자만 할 수 있어요.';
+const signupLabel = (r) => `${r.nickname} (@${r.username})`;
+const signupFail = (c, err) => {
+  if (err instanceof SignupRequestError) return c.json({ message: err.message, code: err.code }, err.status);
+  throw err;
+};
+
+// POST /api/admin/signup-requests/:id/approve → { user } — 계정이 생기고 부서 없음 → '신규 입사자 안내' 방으로
+router.post('/signup-requests/:id{[0-9]+}/approve', async (c) => {
+  if (!isOwner(c.get('user'))) return c.json({ message: OWNER_ONLY_SIGNUP }, 403);
+  try {
+    const { user, request } = await approveSignupRequest(Number(c.req.param('id')));
+    await audit(c.get('user'), 'signup_approve', signupLabel(request), `요청 ${request.created_at}`);
+    return c.json({ user });
+  } catch (err) {
+    return signupFail(c, err);
+  }
+});
+
+// POST /api/admin/signup-requests/:id/reject → { ok } — 요청만 지움 (계정은 생기지 않음, 같은 아이디로 다시 가입 요청 가능)
+router.post('/signup-requests/:id{[0-9]+}/reject', async (c) => {
+  if (!isOwner(c.get('user'))) return c.json({ message: OWNER_ONLY_SIGNUP }, 403);
+  try {
+    const request = await rejectSignupRequest(Number(c.req.param('id')));
+    await audit(c.get('user'), 'signup_reject', signupLabel(request), `요청 ${request.created_at}`);
+    return c.json({ ok: true });
+  } catch (err) {
+    return signupFail(c, err);
+  }
+});
 
 // GET /api/admin/users → { users: [{ id, username, nickname, department, role, position, avatarUrl, mustChangePassword }] }
 // 요청이 없어도 관리자가 직접 임시 비밀번호를 줄 수 있게 전체 목록 (관리자에게는 아이디도 보임 — 누구 계정인지 확인용)

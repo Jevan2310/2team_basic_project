@@ -3,8 +3,9 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import Icon from '../components/common/Icon.jsx';
 import Logo from '../components/common/Logo.jsx';
-import { isAdmin } from '../lib/roles.js';
+import { isAdmin, isOwner } from '../lib/roles.js';
 import { useResetCount } from '../lib/useResetCount.js';
+import { useSignupCount } from '../lib/useSignupCount.js';
 import { useNotices } from '../notices/noticeStore.js';
 import { useApprovalCounts } from './approvalApi.js';
 import { FAVORITE_OPTIONS, MAX_FAVORITES, useRailFavorites } from './railFavorites.js';
@@ -18,6 +19,10 @@ import { FAVORITE_OPTIONS, MAX_FAVORITES, useRailFavorites } from './railFavorit
 export default function AppRail({ onClickCapture }) {
   const { user, token, logout } = useAuth();
   const resetCount = useResetCount(token, isAdmin(user)); // 관리자: 비밀번호 찾기 요청 수 (🔒 빨간 숫자)
+  const signupCount = useSignupCount(token, isOwner(user)); // 최종 관리자: 승인을 기다리는 가입 요청 수 (2026-12-18 포너)
+  // 🔒 빨간 숫자 = 두 요청을 더한 값. 글(title · 읽기 프로그램)에는 무엇이 몇 건인지 나눠서
+  const adminCount = resetCount + signupCount;
+  const adminWhat = [resetCount && `비밀번호 찾기 요청 ${resetCount}건`, signupCount && `가입 요청 ${signupCount}건`].filter(Boolean).join(', ');
   const { pathname } = useLocation();
   const chatActive = pathname === '/chat' || pathname.startsWith('/rooms/'); // 채팅방을 보고 있으면 채팅 칸에 불
   const item = ({ isActive }) => `rail-btn ${isActive ? 'active' : ''}`;
@@ -71,6 +76,7 @@ export default function AppRail({ onClickCapture }) {
         <MoreSheet
           admin={isAdmin(user)}
           resetCount={resetCount}
+          signupCount={signupCount}
           onPickFavorites={() => {
             setMore(false);
             setEditing(true);
@@ -82,9 +88,9 @@ export default function AppRail({ onClickCapture }) {
       <div className="rail-group rail-bottom">
         {/* 관리자 페이지: 관리자 이상에게만 (빨간 숫자 = 비밀번호 찾기 요청). 누르면 늘 대시보드 — 요청은 대시보드 '보안 · 로그인 기록'에서 계정 탭으로 */}
         {isAdmin(user) && (
-          <NavLink to="/admin" className={item} title={resetCount ? `관리자 페이지 — 비밀번호 찾기 요청 ${resetCount}건` : '관리자 페이지'} aria-label={resetCount ? `관리자 페이지, 비밀번호 찾기 요청 ${resetCount}건` : '관리자 페이지'}>
+          <NavLink to="/admin" className={item} title={adminWhat ? `관리자 페이지 — ${adminWhat}` : '관리자 페이지'} aria-label={adminWhat ? `관리자 페이지, ${adminWhat}` : '관리자 페이지'}>
             <Icon name="lock" className="rail-drawn" />
-            {resetCount > 0 && <span className="rail-badge" aria-hidden="true">{resetCount > 9 ? '9+' : resetCount}</span>}
+            {adminCount > 0 && <span className="rail-badge" aria-hidden="true">{adminCount > 9 ? '9+' : adminCount}</span>}
           </NavLink>
         )}
         {/* ⚙ 설정: 누르면 바로 설정 화면 (2026-12-18 — 예전 작은 창 대신, 애플 설정처럼 항목을 먼저 고름) */}
@@ -183,7 +189,7 @@ function FavoritesEditor({ keys, onChange, onClose }) {
 }
 
 // 휴대폰 더보기 시트 (아래에서 올라옴): 조직도 · 즐겨찾기 고르기 · 관리자 · 설정(→ 설정 화면) · 로그아웃 (상태 화면은 뺌, 2026-12-16). 바깥(어두운 곳) · Esc · 항목을 누르면 닫힘
-function MoreSheet({ admin, resetCount, onPickFavorites, onLogout, onClose }) {
+function MoreSheet({ admin, resetCount, signupCount = 0, onPickFavorites, onLogout, onClose }) {
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();
     document.addEventListener('keydown', onKey);
@@ -201,9 +207,10 @@ function MoreSheet({ admin, resetCount, onPickFavorites, onLogout, onClose }) {
           <Icon name="plus" size={20} /> 즐겨찾기 고르기
         </button>
         {admin && (
-          <Link to={resetCount ? '/admin/accounts' : '/admin'} className="rail-sheet-item" onClick={onClose}>
+          // 가입 요청만 있으면 사용자 탭(가입 요청 칸)으로 (2026-12-18 포너)
+          <Link to={resetCount ? '/admin/accounts' : signupCount ? '/admin/users' : '/admin'} className="rail-sheet-item" onClick={onClose}>
             <Icon name="lock" size={20} /> 관리자 페이지
-            {resetCount > 0 && <span className="rail-sheet-count">{resetCount}</span>}
+            {resetCount + signupCount > 0 && <span className="rail-sheet-count">{resetCount + signupCount}</span>}
           </Link>
         )}
         <Link to="/settings" className="rail-sheet-item" onClick={onClose}>
