@@ -99,6 +99,11 @@
 .ops-issue.new { background: var(--d-red-soft, #fdecea); color: var(--d-red-text, #b42318); }
 .ops-issue.doing { background: var(--d-amber-soft, #fff4e5); color: var(--d-amber-text, #b45309); }
 .ops-issue.done { background: var(--d-fill-2, #f1f3f5); color: var(--muted); }
+/* 채팅 신고 줄 (2026-12-18): 줄을 누르면 데이터 탭, 오른쪽 '처리 완료'는 링크 밖 버튼 */
+.ops-flag { display: flex; align-items: center; gap: 6px; }
+.ops-flag > .ops-row-in { flex: 1; min-width: 0; }
+.ops-flag > .adm-btn { flex: none; }
+.ops-flag-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px; padding: 3px 8px; border-left: 3px solid var(--d-red-text, #b42318); border-radius: 0 6px 6px 0; background: var(--d-fill-2, #f1f3f5); font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; quotes: none; }
 .ops-days { flex: none; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .ops-days.warn { color: var(--d-amber-text, #b45309); }
 .ops-days.critical { color: var(--d-red-text, #b42318); }

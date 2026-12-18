@@ -12,6 +12,7 @@ import { dataOverview, tableRows, tableRow, cleanupList, runCleanup } from './ad
 import { getLinkDays, setLinkDays, parseLinkDays, expiryPreview, expireDue, MAX_LINK_DAYS } from '../google/google.expiry.js';
 import { listLogs, LOG_KINDS } from './admin.logs.js';
 import { opsSummary } from './admin.ops.js';
+import { closeFlag } from '../messages/reports.service.js';
 import { listSessions, personSessions } from './admin.sessions.js';
 import { endSession } from '../auth/session.service.js';
 
@@ -368,6 +369,13 @@ router.get('/logs/:kind', async (c) => {
 // ── 대시보드 (관리자 이상) — 운영 요약. 자세히 보기(데이터 탭 연결)는 화면에서 최종 관리자에게만 ──
 // GET /api/admin/ops → { at, alerts, services, kpis, week, … } (admin.ops.js)
 router.get('/ops', async (c) => c.json({ ...(await opsSummary()), owner: isOwner(c.get('user')) }));
+// POST /api/admin/ops/chat-flags/:id/done → { ok } — 채팅 신고 · 금칙어 '처리 완료' (2026-12-18). 이미 처리됐으면 409
+router.post('/ops/chat-flags/:id{[0-9]+}/done', async (c) => {
+  const flag = await closeFlag(Number(c.req.param('id')), c.get('user').id);
+  if (!flag) return c.json({ message: '없거나 이미 처리된 신고예요.' }, 409);
+  await audit(c.get('user'), 'chat_flag', `${flag.room ?? '지운 방'} · ${flag.who ?? '알 수 없음'}`, `${flag.kind === 'report' ? '신고' : '금칙어'} — ${flag.reason}`);
+  return c.json({ ok: true });
+});
 
 // ── 데이터 (최종 관리자만) — 현황 · 보기(읽기 전용, 비밀 칸 가림) · 정해 둔 정리 ──
 const ownerOnly = (c) => (isOwner(c.get('user')) ? null : c.json({ message: '데이터 관리는 최종 관리자만 볼 수 있어요.' }, 403));

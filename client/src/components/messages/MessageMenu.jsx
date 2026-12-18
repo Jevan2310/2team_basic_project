@@ -28,6 +28,10 @@ function canForward(m) {
   return meta.mode !== 'hello' && meta.mode !== 'notice' && !meta.confirm;
 }
 
+// 신고할 수 있는 메시지 (2026-12-18): 다른 사람이 쓴 글 · 파일 · 폴더 · 업무 카드 (봇 · 안내 · 지운 글은 빼고). 서버도 같은 규칙으로 다시 확인
+const REPORT_TYPES = new Set(['text', 'file', 'folder', 'card']);
+const canReport = (m) => REPORT_TYPES.has(m.type) && !m.pending && !m.deletedAt && m.user && m.user.role !== 'bot';
+
 // 메시지 메뉴 (PC: 우클릭한 자리, 휴대폰: 누른 말풍선 아래)
 // anchor = { x, y, aboveY, alignRight }: (x, y)에 띄우고, 아래 공간이 모자라면 aboveY 위쪽에 띄운다
 export default function MessageMenu({ message, mine, anchor, onClose, ctx }) {
@@ -103,6 +107,9 @@ export default function MessageMenu({ message, mine, anchor, onClose, ctx }) {
           )}
           {mine && (
             <button type="button" role="menuitem" className="danger" onClick={() => setConfirming(true)}>삭제</button>
+          )}
+          {!mine && canReport(message) && ctx.onReport && (
+            <button type="button" role="menuitem" onClick={() => run(() => ctx.onReport(message))}>신고</button>
           )}
         </>
       )}

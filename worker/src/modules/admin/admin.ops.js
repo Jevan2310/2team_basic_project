@@ -7,7 +7,7 @@ import { aiEnabled, provider } from '../bot/llm.js';
 //   GET /api/admin/ops → { at, alerts, services, kpis, week, topRooms, chatFlags, approvalsStuck, bot, jobs, security, reports, errors, storage }
 //   데이터 탭(admin.data.js)과 같은 DB 를 읽어 요약만. 자세히 보기는 화면에서 데이터 탭 · 로그 탭 · 각 기능 화면으로 연결
 //   운영 기록 표(ops_*, 0017)는 아직 기록 코드가 없어 시험 데이터(npm run seed:ops)로만 채워짐
-//   채팅 본문은 보내지 않음 (걸린 사유 · 방 · 쓴 사람만)
+//   채팅 본문은 보내지 않음 (걸린 사유 · 방 · 쓴 사람만). 예외: 사용자가 신고한 메시지는 신고한 때의 글(excerpt, 0021)과 신고한 사람을 보냄
 
 const NOW = "datetime('now', '+9 hours')";
 const TODAY = "date('now', '+9 hours')";
@@ -87,8 +87,9 @@ export async function opsSummary() {
   );
   const [flags] = await pool.query(
     `SELECT f.id, f.created_at AS at, f.kind, f.reason, f.state, f.room_id AS roomId, f.message_id AS messageId,
-            r.name AS room, COALESCE(u.nickname, '알 수 없음') AS who
+            r.name AS room, COALESCE(u.nickname, '알 수 없음') AS who, f.excerpt, rp.nickname AS reporter
        FROM ops_chat_flags f LEFT JOIN rooms r ON r.id = f.room_id LEFT JOIN users u ON u.id = f.user_id
+       LEFT JOIN users rp ON rp.id = f.reporter_id
       ORDER BY (f.state = 'new') DESC, f.created_at DESC LIMIT 6`,
   );
   const [reports] = await pool.query(

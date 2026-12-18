@@ -4,6 +4,7 @@ import { useAuth } from '../auth/useAuth.js';
 import { api } from '../lib/api.js';
 import MessageList from '../components/messages/MessageList.jsx';
 import ForwardDialog from './ForwardDialog.jsx';
+import MessageReportDialog from './MessageReportDialog.jsx';
 import MessageInput from '../components/messages/MessageInput.jsx';
 import ReadersDialog from '../components/messages/ReadersDialog.jsx';
 import Dialog from '../components/common/Dialog.jsx';
@@ -128,6 +129,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
   };
 
   const [forwarding, setForwarding] = useState(null); // 전달할 메시지
+  const [reporting, setReporting] = useState(null); // 신고할 메시지 (2026-12-18)
   // 메시지 메뉴(수정·삭제·반응)가 쓰는 것들. 결과는 서버가 message:updated 로도 보내지만, 내 화면은 ack 로 바로 반영
   const messageCtx = useMemo(() => {
     const byId = new Map(members.map((m) => [m.id, m.nickname]));
@@ -141,6 +143,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
       onEdit: edit, // 결과는 수정칸이 보여 줌
       onShowReaders: setReadersOf,
       onForward: setForwarding, // 메시지 전달 (2026-12-16)
+      onReport: setReporting, // 메시지 신고 (2026-12-18)
       onResend: resend, // 전송에 실패한 내 글
       onDiscard: discard,
       connected, // 끊긴 동안은 재전송을 눌러도 소용없어서 잠금
@@ -393,6 +396,14 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
           currentRoomId={id}
           onClose={() => setForwarding(null)}
           onDone={(names) => notify({ content: names.length > 2 ? `${names.slice(0, 2).join(', ')} 외 ${names.length - 2}곳에 전달했어요` : `${names.join(', ')}에 전달했어요` })} // 알림 줄로 (오른쪽 위)
+        />
+      )}
+      {reporting && (
+        <MessageReportDialog
+          message={reporting}
+          roomId={id}
+          onClose={() => setReporting(null)}
+          onDone={() => notify({ content: '신고했어요. 관리자가 확인할게요' })}
         />
       )}
       {!isBotRoom && showBotPanel && (
