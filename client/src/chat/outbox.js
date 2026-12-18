@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { socket } from '../lib/socket.js';
+import { currentCompany } from '../lib/company.js';
 
 // 보낼 편지함: 보내는 중이거나 전송에 실패한 내 글 (2026-12-16)
 // 예전에는 실패하면 글을 입력칸으로 되돌렸는데, 그사이 다음 글을 쓰고 있었으면 되돌릴 자리가 없어 보낸 글이 사라졌다
@@ -16,7 +17,7 @@ const listeners = new Map(); // '사람:방' → Set(fn)
 const EMPTY = [];
 let seq = 0;
 
-export const outboxKey = (userId, roomId) => `${userId}:${roomId}`;
+export const outboxKey = (userId, roomId) => `${currentCompany()?.slug ?? '-'}:${userId}:${roomId}`; // 회사마다 번호가 겹쳐서
 const read = (key) => boxes.get(key) ?? EMPTY;
 function write(key, list) {
   if (list.length) boxes.set(key, list);

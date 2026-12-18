@@ -7,7 +7,7 @@ import { EMPTY_CONTACT, contactErrors, trimContact } from '../lib/contact.js';
 import { FieldError, FormError, PasswordInput, PasswordRules, PASSWORD_INPUT_MAX, passwordError, USERNAME_RULE } from '../components/auth/AuthFields.jsx';
 import ConsentFields from '../components/auth/ConsentFields.jsx';
 import { CONSENT_ITEMS, currentConsentVersions } from '../../../shared/legal.js';
-import { CompanyField } from '../components/auth/CompanyStep.jsx';
+import { CompanyField, CompanyStep } from '../components/auth/CompanyStep.jsx';
 import { useCompany, clearCompany } from '../lib/company.js';
 
 // 칸마다 틀린 곳 안내 (서버 규칙과 같게 — 서버도 다시 검사한다). 맞으면 그 칸은 빠짐
@@ -42,7 +42,16 @@ export default function SignupPage({ newCompany = null, onBack, onOwnerReady, in
 
   // 이미 로그인했으면 처음 화면으로 (로그인 화면과 같게, 예전엔 /drive)
   if (user) return <Navigate to="/" replace />;
-  if (!newCompany && !company) return <Navigate to="/login" replace />;
+  // 회사가 없으면(처음이거나 [바꾸기]) 이 화면에서 바로 회사 찾기 → 고르면 채우던 칸 그대로 가입 계속
+  if (!newCompany && !company)
+    return (
+      <main className="page auth-page">
+        <h1 className="auth-brand" aria-label="TAVO 회원가입">
+          <Logo size={44} className="auth-logo" />
+        </h1>
+        <CompanyStep />
+      </main>
+    );
 
   const onChange = (e) => setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   const onBlur = (e) => setTouched((prev) => ({ ...prev, [e.target.name]: true }));
@@ -87,7 +96,7 @@ export default function SignupPage({ newCompany = null, onBack, onOwnerReady, in
         <p className="company-line">
           <strong>{newCompany.name}</strong>
           <span className="muted">{newCompany.slug}</span>
-          <button type="button" className="company-line-change" onClick={onBack}>
+          <button type="button" className="company-line-change" onClick={() => onBack(form)}>
             회사 정보 고치기
           </button>
         </p>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api.js';
 import { useAuth } from '../auth/useAuth.js';
@@ -28,15 +28,19 @@ export default function NewCompanyPage() {
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(null); // 1단계를 마친 { name, slug }
   const [owner, setOwner] = useState(null); // 2단계를 마친 { owner(보낼 값), form(돌아갈 때 채울 값) }
+  const [sentLog, setSentLog] = useState({}); // 메일 주소 → { at, demo, demoCode? } 이미 코드를 보낸 주소 (3단계를 다시 열어도 또 보내지 않게)
 
   if (user) return <Navigate to="/" replace />;
   // "계정 정보 고치기" → 2단계로, 채운 칸은 그대로
-  if (ready && owner?.owner) return <EmailCodeStep company={ready} owner={owner.owner} onBack={() => setOwner((o) => ({ form: o.form, owner: null }))} />;
+  if (ready && owner?.owner) return <EmailCodeStep company={ready} owner={owner.owner} sentLog={sentLog} onSent={(email, record) => setSentLog((log) => ({ ...log, [email]: record }))} onBack={() => setOwner((o) => ({ form: o.form, owner: null }))} />;
   if (ready)
     return (
       <SignupPage
         newCompany={ready}
-        onBack={() => setReady(null)}
+        onBack={(form) => {
+          setOwner({ form, owner: null }); // 채우던 칸은 기억해 두었다가 다시 2단계로 오면 그대로
+          setReady(null);
+        }}
         initialForm={owner?.form ?? null}
         onOwnerReady={(o, form) => setOwner({ owner: o, form })}
       />
@@ -94,33 +98,38 @@ export default function NewCompanyPage() {
 }
 
 // 3단계: 회사 메일 인증 코드 → 회사 만들기
-function EmailCodeStep({ company, owner, onBack }) {
+function EmailCodeStep({ company, owner, sentLog, onSent, onBack }) {
   const { createCompany } = useAuth();
   const navigate = useNavigate();
   const [code, setCode] = useState('');
-  const [sent, setSent] = useState(null); // { sentTo, demo, demoCode? }
-  const [wait, setWait] = useState(0); // 다시 보내기까지 남은 초
+  const email = String(owner.workEmail ?? '').trim().toLowerCase();
+  const before = sentLog[email]; // 이 주소로 이미 보낸 적 → 또 보내지 않고 그 코드를 씀
+  const [sent, setSent] = useState(before ?? null); // { at, demo, demoCode? }
+  const [wait, setWait] = useState(() => (before ? Math.max(0, 60 - Math.floor((Date.now() - before.at) / 1000)) : 0)); // 다시 보내기까지 남은 초
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const first = useRef(false);
 
   const send = async () => {
     setError('');
     try {
       const r = await api('/platform/email-code', { method: 'POST', body: { email: owner.workEmail } });
-      setSent(r);
+      const record = { ...r, at: Date.now() };
+      onSent(email, record);
+      setSent(record);
       setWait(60);
     } catch (err) {
-      setError(err.message);
-      if (err.status === 429) setWait(60);
+      if (err.status === 429 && sent) {
+        setError('조금 전에 보낸 코드를 그대로 넣으면 돼요.');
+      } else setError(err.message);
+      if (err.status === 429) setWait(err.wait ?? 60);
     }
   };
 
-  // 이 단계에 들어오면 바로 한 번 보냄 (StrictMode 에서 두 번 안 가게)
+  // 이 단계에 처음 들어오면 한 번 보냄 (이미 보낸 주소면 안 보냄). 잠깐 미뤘다가 보내고 정리 때 취소 → StrictMode 의 두 번 실행에도 한 번만
   useEffect(() => {
-    if (first.current) return;
-    first.current = true;
-    send();
+    if (before) return undefined;
+    const t = setTimeout(send, 0);
+    return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

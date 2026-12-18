@@ -32,6 +32,6 @@ export async function api(path, { method = 'GET', body, token } = {}) {
   if (data.code === 'COMPANY_REQUIRED' || data.code === 'COMPANY_NOT_FOUND') window.dispatchEvent(new CustomEvent('company:missing', { detail: { code: data.code } }));
   const over = res.status === 401 && SESSION_OVER[data.code];
   if (over) window.dispatchEvent(new CustomEvent('auth:session-over', { detail: { reason: over, token } }));
-  if (!res.ok) throw Object.assign(new Error(data.message ?? `요청 실패 (${res.status})`), { status: res.status, code: data.code });
+  if (!res.ok) throw Object.assign(new Error(data.message ?? `요청 실패 (${res.status})`), { status: res.status, code: data.code, wait: data.wait });
   return data;
 }

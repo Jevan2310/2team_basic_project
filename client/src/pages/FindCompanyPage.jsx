@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
+import { useAuth } from '../auth/useAuth.js';
 import Logo from '../components/common/Logo.jsx';
 import { FloatField, FormError } from '../components/auth/AuthFields.jsx';
 import { setCompany } from '../lib/company.js';
@@ -10,10 +11,14 @@ import { api } from '../lib/api.js';
 // 없는 메일이어도 같은 안내를 보여 줌 → 남의 메일로 어느 회사를 쓰는지 알아낼 수 없게. 직원은 최종 관리자에게 코드를 물어봄
 // 메일 설정이 없는 로컬(시연 모드)에서는 메일 대신 화면에 목록을 보여 줌
 export default function FindCompanyPage() {
+  const { user } = useAuth();
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null); // { message, demo, companies? }
+
+  // 로그인한 채로 여기서 회사를 바꾸면 남은 로그인 표가 새 회사에서 거절돼 화면이 멈춤 → 로그인 중에는 들어오지 않게
+  if (user) return <Navigate to="/" replace />;
 
   const onSubmit = async (e) => {
     e.preventDefault();

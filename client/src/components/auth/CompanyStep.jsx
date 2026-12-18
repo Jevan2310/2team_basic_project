@@ -86,7 +86,10 @@ export function CompanyStep({ back = null, onCancel }) {
             <input
               id="company-search"
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                setActive(-1); // 새로 치면 예전 목록에서 고른 줄은 풀기 (Enter 가 엉뚱한 회사를 고르지 않게)
+              }}
               onKeyDown={onKeyDown}
               autoComplete="off"
               autoCapitalize="none"

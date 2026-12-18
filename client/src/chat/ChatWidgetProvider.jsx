@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useState } from 'react';
 import { ChatWidgetContext } from './useChatWidget.js';
+import { companyKey } from '../lib/company.js';
 
 // 새로고침해도 팝업 상태(열림·보던 방)가 유지되게 브라우저에 저장 (막혀 있으면 그냥 닫힌 상태로 시작)
 // 사람마다 따로 저장한다 → 같은 브라우저에서 다른 사람이 로그인해도 앞사람이 보던 방이 열리지 않음
-const keyOf = (userId) => `chat.widget.${userId}`;
+const keyOf = (userId) => companyKey(`chat.widget.${userId}`); // 회사마다 사람 · 방 번호가 겹쳐서 (lib/company.js)
 
 try {
   localStorage.removeItem('chat.widget'); // 예전(사람 구분 없던) 저장값 정리
