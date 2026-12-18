@@ -339,7 +339,7 @@ export function AuthProvider({ children }) {
     [saveLogin],
   );
 
-  // 2차 인증 확인 → 통과하면 로그인. trust: "이 브라우저 기억하기" → 서버가 준 기억표를 이 아이디로 저장
+  // 2차 인증 확인 → 통과하면 로그인. 서버가 준 기억표(이 기기 = 인증된 기기, 2026-12-18 항상)를 이 아이디로 저장
   // body: { ticket, method, code? | response?, trust }
   const verifyTwoFactor = useCallback(
     async (username, body) => {
@@ -350,7 +350,7 @@ export function AuthProvider({ children }) {
     [saveLogin],
   );
 
-  // 기억된 브라우저 "아직 쓰는 중" 알림 (2026-12-18): 7일 동안 안 쓰면 풀리는 규칙이라, 로그인 유지로 계속 들어와 있는 동안에도
+  // 인증된 기기 "아직 쓰는 중" 알림 (2026-12-18): 기기 관리의 마지막 사용 · 이 로그인과 인증을 같은 기기로 묶기에 씀 (예전에는 7일 규칙 때문).
   // 12시간에 한 번쯤 서버에 알려 7일 시계를 다시 0부터 (로그인 유지의 "7일 안 쓰면 로그아웃"과 같은 기준).
   // 서버가 이미 풀렸다고 하면(7일 · 30일 지남, 해제됨) 기억표를 지움 → 다음 로그인 때 2차 인증
   const trustUser = user && !user.securityLocked && !user.mustChangePassword ? user.username : null;
