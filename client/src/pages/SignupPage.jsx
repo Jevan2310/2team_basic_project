@@ -7,8 +7,8 @@ import { EMPTY_CONTACT, contactErrors, trimContact } from '../lib/contact.js';
 import { FieldError, FormError, PasswordInput, PasswordRules, PASSWORD_INPUT_MAX, passwordError, USERNAME_RULE } from '../components/auth/AuthFields.jsx';
 import ConsentFields from '../components/auth/ConsentFields.jsx';
 import { CONSENT_ITEMS, currentConsentVersions } from '../../../shared/legal.js';
-import { CompanyLine } from '../components/auth/CompanyStep.jsx';
-import { useCompany } from '../lib/company.js';
+import { CompanyField } from '../components/auth/CompanyStep.jsx';
+import { useCompany, clearCompany } from '../lib/company.js';
 
 // 칸마다 틀린 곳 안내 (서버 규칙과 같게 — 서버도 다시 검사한다). 맞으면 그 칸은 빠짐
 function signupErrors(form) {
@@ -91,10 +91,10 @@ export default function SignupPage({ newCompany = null, onBack, onOwnerReady, in
             회사 정보 고치기
           </button>
         </p>
-      ) : (
-        <CompanyLine company={company} />
-      )}
+      ) : null}
       <form className="auth-form" onSubmit={onSubmit} noValidate>
+        {/* 이 회사에 가입 — 바꾸면 로그인 화면의 회사 찾기로 */}
+        {!newCompany && <CompanyField company={company} onChange={clearCompany} />}
         {newCompany && (
           <p className="company-step-lead">
             이 회사의 <strong>최종 관리자</strong> 계정을 만들어요. 경영지원팀으로 들어가고, 직원은 회사 코드 <strong>{newCompany.slug}</strong> 로 가입해요. <strong>회사 메일</strong>은 다음 단계에서 인증해요 (회사 코드를 잊었을 때 이 메일로 찾아요).

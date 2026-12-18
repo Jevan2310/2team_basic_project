@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FloatField, FormError } from './AuthFields.jsx';
-import { clearCompany, lookupCompany, searchCompanies, setCompany } from '../../lib/company.js';
+import { lookupCompany, searchCompanies, setCompany } from '../../lib/company.js';
 import Icon from '../common/Icon.jsx';
 
 // 회사 고르기 (멀티 테넌시, 2026-12-18) — 로그인 화면에서 회사가 아직 없을 때
 // 회사 이름이나 코드를 몇 글자 치면 아래에 비슷한 회사가 나오고(최대 5개) 눌러서 고른다. 코드를 정확히 치고 [다음]을 눌러도 됨
 // 고르면 이 브라우저가 기억하고(lib/company.js) 바로 로그인 칸으로 바뀐다
 // 코드를 모르면: 최종 관리자는 회사 코드 찾기(메일), 직원은 최종 관리자에게 물어봄
-export function CompanyStep() {
+// onCancel: 로그인 화면에서 [바꾸기]로 들어왔을 때 "원래 회사로" (back = 원래 회사)
+export function CompanyStep({ back = null, onCancel }) {
   const [text, setText] = useState('');
   const [list, setList] = useState([]);
   const [active, setActive] = useState(-1); // 화살표로 고른 줄
@@ -115,6 +116,14 @@ export function CompanyStep() {
         <button type="submit" className="auth-submit" disabled={busy}>{busy ? '확인 중…' : '다음'}</button>
         <p className="auth-find">
           <Link to="/find-company">회사 코드를 모르겠어요</Link>
+          {back && (
+            <>
+              <span className="auth-find-sep" aria-hidden="true">|</span>
+              <a href="#back" onClick={(e) => (e.preventDefault(), onCancel())}>
+                {back.name}(으)로 돌아가기
+              </a>
+            </>
+          )}
         </p>
       </form>
       <p className="auth-switch">
@@ -124,16 +133,18 @@ export function CompanyStep() {
   );
 }
 
-// 로그인 · 가입 화면 위의 "지금 회사" 줄 + 회사 바꾸기
-export function CompanyLine({ company }) {
+// 로그인 · 가입 칸의 첫 줄 "회사" (2026-12-18): 지금 회사 + [바꾸기]. 누르면 회사 찾기로 (onChange)
+// 로그아웃해도 브라우저가 마지막 회사를 기억해서 바로 로그인 칸이 나오므로, 다른 회사로 갈 수 있는 길을 칸처럼 크게 보여 줌
+export function CompanyField({ company, onChange }) {
   return (
-    <p className="company-line">
-      <Icon name="building" size={14} />
-      <strong>{company.name}</strong>
-      <span className="muted">{company.slug}</span>
-      <button type="button" className="company-line-change" onClick={clearCompany}>
-        회사 바꾸기
+    <div className="company-field">
+      <span className="company-field-label">회사</span>
+      <button type="button" className="company-field-box" onClick={onChange} aria-label={`회사: ${company.name} (${company.slug}). 다른 회사로 바꾸기`}>
+        <Icon name="building" size={16} />
+        <strong>{company.name}</strong>
+        <span className="muted">{company.slug}</span>
+        <span className="company-field-change">바꾸기</span>
       </button>
-    </p>
+    </div>
   );
 }
