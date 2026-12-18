@@ -20,7 +20,7 @@ const ITEMS = [
   { key: 'email', title: '이메일 인증', Page: EmailSettings, needsPledge: true },
   { key: 'otp', title: 'OTP 인증', Page: OtpSettings, needsPledge: true },
   { key: 'passkey', title: '패스키', Page: PasskeySettings, needsPledge: true },
-  // 기기 관리 (2026-12-18): 로그인 중인 기기(중복 로그인 허용) + 2차 인증을 건너뛰는 기억된 브라우저(부팀장)를 한 목록으로
+  // 기기 관리 (2026-12-18): 한 계정 PC 1대 · 모바일 1대 — 칸마다 로그인 상태 · 인증(부팀장 기기 인증) · 원격 로그아웃
   { key: 'devices', title: '기기 관리', Page: DeviceManager },
 ];
 
@@ -37,7 +37,7 @@ export default function SecuritySettings({ token, open }) {
         api('/users/me/password-status', { token }),
         // 기억된 브라우저 개수 (오른쪽 요약용). 실패해도 나머지 보안 화면은 그대로 보이게 null
         api('/auth/trusted-browsers', { token, headers: getTrust(user?.username) ? { 'X-Trust-Token': getTrust(user?.username) } : undefined }).catch(() => null),
-        // 기기 관리 줄 수 (오른쪽 요약용, 2026-12-18) = 로그인 중 + 기억만 남은 브라우저. 실패하면 빈칸
+        // 기기 관리 요약 (오른쪽, 2026-12-18): 쓰고 있는 칸 PC · 모바일. 실패하면 빈칸
         api('/auth/sessions', { token }).catch(() => null),
       ])
         .then(([s, pw, trust, devices]) => alive() && setState({ ...s, pw, trusted: trust?.browsers ?? null, devices: devices?.sessions ?? null }))
@@ -66,7 +66,8 @@ export default function SecuritySettings({ token, open }) {
     email: state ? (state.email.workVerified ? '인증됨' : '인증 안 됨') : '',
     otp: state ? (state.otp.enabled ? '켜짐' : '꺼짐') : '',
     passkey: state ? (state.passkeys.length ? `${state.passkeys.length}개` : '없음') : '',
-    devices: state?.devices ? `${state.devices.length + (state.trusted ?? []).filter((t) => !t.current && !state.devices.some((s) => s.trustId === t.id)).length}곳` : '',
+    // 기기 관리: 쓰고 있는 칸 (PC · 모바일 — 로그인 중이거나 인증된 기기가 있는 칸)
+    devices: state?.devices ? ['pc', 'mobile'].filter((k) => state.devices.some((d) => d.kind === k) || (state.trusted ?? []).some((t) => t.kind === k)).map((k) => (k === 'pc' ? 'PC' : '모바일')).join(' · ') || '없음' : '',
   };
   const on = { email: state?.email.workVerified, otp: state?.otp.enabled, passkey: state?.passkeys.length > 0 };
   const toggle = (key) => navigate(open === key ? '/settings/security' : `/settings/security/${key}`, { replace: true });

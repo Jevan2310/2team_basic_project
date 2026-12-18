@@ -32,50 +32,58 @@ beforeEach(() => {
 });
 
 const valid = async (sid) => sessionValid(await findAuthUser(7, sid), sid);
+const PC = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0 Safari/537.36' };
+const PC2 = { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36 Edg/131.0' };
+const PHONE = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1' };
+const TABLET = { userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1' };
+const tick = () => new Promise((r) => setTimeout(r, 0));
 
-test('두 곳에서 로그인해도 둘 다 유효 (예전처럼 앞의 것을 끊지 않음)', async () => {
-  const a = await startSession(7, { userAgent: 'Mozilla/5.0 (Macintosh) Chrome/120' });
-  const b = await startSession(7, { userAgent: 'Mozilla/5.0 (iPhone) Safari/17', remember: true });
-  assert.equal(await valid(a), true);
-  assert.equal(await valid(b), true);
-  assert.ok(b.startsWith('k'));
+test('PC 1대 · 모바일 1대는 같이 유효 — 같은 종류로 새로 로그인하면 예전 것은 끝(replaced)', async () => {
+  const pc = await startSession(7, PC);
+  const phone = await startSession(7, { ...PHONE, remember: true });
+  assert.deepEqual([await valid(pc), await valid(phone)], [true, true]);
+  assert.ok(phone.startsWith('k'));
+  const pc2 = await startSession(7, PC2); // 다른 PC → 예전 PC 끊김, 모바일은 그대로
+  assert.deepEqual([await valid(pc), await valid(pc2), await valid(phone)], [false, true, true]);
+  assert.equal(await sessionOverReason(pc), 'replaced');
+  await tick();
+  assert.ok(emitted.some((e) => e[1] === 'account:session-ended' && e[2].sid === pc && e[2].reason === 'replaced'));
+  const tab = await startSession(7, TABLET); // 태블릿은 모바일 → 휴대폰 끊김
+  assert.deepEqual([await valid(phone), await valid(tab), await valid(pc2)], [false, true, true]);
 });
 
-test('한 곳만 끝내면 그 로그인만 무효, 이유는 revoked · 화면 알림은 그 세션에만', async () => {
-  const a = await startSession(7);
-  const b = await startSession(7);
-  assert.equal(await endSession(7, a, 'revoked'), true);
-  assert.equal(await valid(a), false);
-  assert.equal(await valid(b), true);
-  assert.equal(await sessionOverReason(a), 'revoked');
-  await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(emitted.at(-1).slice(1), ['account:session-ended', { sid: a, reason: 'revoked' }]);
-  assert.equal(await endSession(7, a, 'revoked'), false); // 이미 끝남
+test('원격 로그아웃: 그 로그인만 무효, 이유는 revoked · 알림은 그 세션에만', async () => {
+  const pc = await startSession(7, PC);
+  const phone = await startSession(7, PHONE);
+  assert.equal(await endSession(7, phone, 'revoked'), true);
+  assert.deepEqual([await valid(phone), await valid(pc)], [false, true]);
+  assert.equal(await sessionOverReason(phone), 'revoked');
+  await tick();
+  assert.deepEqual(emitted.at(-1).slice(1), ['account:session-ended', { sid: phone, reason: 'revoked' }]);
+  assert.equal(await endSession(7, phone, 'revoked'), false); // 이미 끝남
 });
 
-test('목록: 지금 로그인 표시 · 끝난 것 · 기간 지난 것은 빠짐, 남의 줄 번호로는 못 끝냄', async () => {
-  const a = await startSession(7, { userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/120' });
-  const b = await startSession(7);
-  const old = await startSession(7);
-  db.prepare("UPDATE login_logs SET created_at = datetime('now', '+9 hours', '-8 days') WHERE session_id = ?").run(old); // 7일 지난 보통 로그인
-  const list = await listOpenSessions(7, { currentSid: a, liveSids: new Set([b]) });
-  assert.equal(list.length, 2);
-  assert.equal(list[0].current, true);
-  assert.equal(list.find((s) => !s.current).online, true);
+test('목록: 종류 · 지금 로그인 표시 · 기간 지난 것은 빠짐, 남의 줄 번호로는 못 끝냄', async () => {
+  const pc = await startSession(7, PC);
+  const phone = await startSession(7, PHONE);
+  let list = await listOpenSessions(7, { currentSid: pc, liveSids: new Set([phone]) });
+  assert.deepEqual(list.map((s) => [s.kind, s.current, s.online]), [['pc', true, false], ['mobile', false, true]]);
   assert.ok(list.every((s) => !('sid' in s)));
-  assert.equal(await openSessionSid(7, list[1].id), b);
+  assert.equal(await openSessionSid(7, list[1].id), phone);
   assert.equal(await openSessionSid(8, list[1].id), null);
+  db.prepare("UPDATE login_logs SET created_at = datetime('now', '+9 hours', '-8 days') WHERE session_id = ?").run(phone); // 7일 지난 보통 로그인
+  list = await listOpenSessions(7, { currentSid: pc });
+  assert.equal(list.length, 1);
 });
 
 test('다른 곳 모두 로그아웃: 지금 것만 남김 / 관리자 강제는 전부', async () => {
-  const a = await startSession(7);
-  const b = await startSession(7);
-  const c = await startSession(7);
-  assert.equal(await endAllSessions(7, 'revoked', { except: b }), 2);
-  assert.deepEqual([await valid(a), await valid(b), await valid(c)], [false, true, false]);
+  const pc = await startSession(7, PC);
+  const phone = await startSession(7, PHONE);
+  assert.equal(await endAllSessions(7, 'revoked', { except: pc }), 1);
+  assert.deepEqual([await valid(pc), await valid(phone)], [true, false]);
   assert.equal(await endAllSessions(7, 'forced'), 1);
-  assert.equal(await valid(b), false);
-  assert.equal(await sessionOverReason(b), 'forced');
+  assert.equal(await valid(pc), false);
+  assert.equal(await sessionOverReason(pc), 'forced');
 });
 
 test('0020 전 로그인(기록 없음)은 예전 규칙 · 관리자 강제 로그아웃으로 끊김', async () => {
@@ -86,9 +94,9 @@ test('0020 전 로그인(기록 없음)은 예전 규칙 · 관리자 강제 로
   assert.equal(await valid('legacy1'), false);
 });
 
-test('기기 관리: 로그인 기록에 기억된 브라우저 번호가 남고 목록에 trustId 로 나옴', async () => {
-  const a = await startSession(7, { trustedId: 3 });
-  const b = await startSession(7);
+test('기기 관리: 로그인 기록에 인증된 기기 번호가 남고 목록에 trustId 로 나옴', async () => {
+  const a = await startSession(7, { ...PC, trustedId: 3 });
+  const b = await startSession(7, PHONE);
   const list = await listOpenSessions(7, { currentSid: a });
   assert.equal(list.find((s) => s.current).trustId, 3);
   assert.equal(list.find((s) => !s.current).trustId, null);

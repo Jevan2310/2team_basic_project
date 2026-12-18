@@ -1,7 +1,7 @@
 import { pool, batch, NOW } from '../../lib/db.js';
 import { randomHex } from '../../lib/crypto.js';
 import { getIo } from '../../realtime/io.js';
-import { deviceLabel } from '../../lib/userAgent.js';
+import { deviceLabel, deviceKind } from '../../lib/userAgent.js';
 import { KEEP_LOGIN_DAYS } from './auth.service.js';
 
 // ── 로그인 세션 · 로그인 기록 (2026-12-17, 관리자 페이지 '사용자' 탭) ──
@@ -12,7 +12,7 @@ import { KEEP_LOGIN_DAYS } from './auth.service.js';
 
 // 토큰이 왜 끝났는지 → 화면 안내 (requireAuth 401 · 실시간 연결 거절)
 export const SESSION_OVER = {
-  replaced: { code: 'SESSION_REPLACED', message: '다른 곳에서 로그인해서 로그아웃되었어요.' },
+  replaced: { code: 'SESSION_REPLACED', message: '다른 기기에서 같은 계정으로 로그인해서 로그아웃되었어요. (PC 1대 · 모바일 1대까지)' },
   forced: { code: 'SESSION_FORCED', message: '관리자가 로그아웃시켰어요. 다시 로그인해 주세요.' },
   ended: { code: 'SESSION_ENDED', message: '로그인이 끝났어요. 다시 로그인해 주세요.' }, // 본인이 로그아웃 (다른 탭 등)
   revoked: { code: 'SESSION_REVOKED', message: '다른 기기에서 이 로그인을 끝냈어요. 다시 로그인해 주세요.' }, // 설정 › 보안 › 로그인된 기기 (2026-12-18)
@@ -27,7 +27,8 @@ const deadSid = () => DEAD_SID_PREFIX + randomHex(16);
 
 const quiet = (what) => (err) => console.error(`[session] ${what} 실패`, err);
 
-// 새로 로그인: 세션 값을 새로 만들고(remember: 로그인 유지 → 앞에 k) 로그인 줄을 하나 넣는다. 다른 곳의 로그인은 그대로
+// 새로 로그인: 세션 값을 새로 만들고(remember: 로그인 유지 → 앞에 k) 로그인 줄을 하나 넣는다.
+// 한 계정 PC 1대 · 모바일 1대 (2026-12-18, 종환님 결정): 같은 종류의 예전 로그인은 'replaced' 로 끝냄 (새 기기가 이김). 다른 종류는 그대로
 // users.session_id 는 가장 최근 로그인으로 (0020 전 방식 확인 · 봇 내부 호출의 마지막 대안)
 // trustedId: 기억된 브라우저로 들어왔거나 들어오면서 기억했으면 그 번호 (기기 관리에서 같은 기기로 묶음)
 export async function startSession(userId, { ip = '', userAgent = '', remember = false, trustedId = null } = {}) {
@@ -36,11 +37,15 @@ export async function startSession(userId, { ip = '', userAgent = '', remember =
     ['UPDATE users SET session_id = ? WHERE id = ?', [sid, userId]],
     [`INSERT INTO login_logs (user_id, session_id, ip, user_agent, last_seen_at, trusted_id) VALUES (?, ?, ?, ?, ${NOW}, ?)`, [userId, sid, ip, String(userAgent).slice(0, 300), trustedId]],
   ]);
+  const kind = deviceKind(userAgent);
+  const [open] = await pool.query('SELECT DISTINCT session_id AS sid, user_agent AS ua FROM login_logs WHERE user_id = ? AND ended_at IS NULL AND session_id <> ?', [userId, sid]);
+  for (const o of open) if (deviceKind(o.ua) === kind) await endSession(userId, o.sid, 'replaced');
+  // 0020 전 로그인(줄 없음)은 종류를 몰라서 그대로 — 위에서 users.session_id 를 바꿨으니 예전 규칙으로도 이미 무효
   return sid;
 }
 
 // 화면에 알릴 이유 (실시간 account:session-ended · 401 code): forced · revoked 는 그대로, 나머지(로그아웃 · 동작 없음 · 브라우저 닫음)는 ended
-const publicReason = (reason) => (reason === 'forced' || reason === 'revoked' ? reason : 'ended');
+const publicReason = (reason) => (['forced', 'revoked', 'replaced'].includes(reason) ? reason : 'ended');
 
 // 로그인 하나 끝내기. reason: logout · idle(로그인 유지 중 7일 동안 안 씀) · closed(브라우저 닫음) · revoked(본인이 다른 기기에서) · forced(관리자)
 // (토큰 기간이 다 된 것은 여기로 안 옴: 만료된 토큰으로는 /logout 이 누구인지 모름 → 줄은 열린 채로, 목록 · 접속 상태는 기간으로 판단)
@@ -110,6 +115,7 @@ export async function listOpenSessions(userId, { currentSid = null, liveSids = n
   );
   return rows.map(({ sid, ua, ...r }) => ({
     ...r,
+    kind: deviceKind(ua),
     device: deviceLabel(ua),
     keep: sid.startsWith(KEEP_SID_PREFIX),
     current: sid === currentSid,

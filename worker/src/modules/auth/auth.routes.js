@@ -1,9 +1,7 @@
 import { Hono } from 'hono';
 import { createUser, checkLogin, signToken, verifyToken, findUserById } from './auth.service.js';
 import {
-  TRUST_IDLE_DAYS,
-  TRUST_MAX_DAYS,
-  TRUST_MAX_PER_USER,
+  TRUST_PER_KIND,
   signTicket,
   readTicket,
   loginMethods,
@@ -236,15 +234,12 @@ router.post('/2fa/verify', async (c) => {
 
   const user = await findUserById(t.userId);
   if (!user) return c.json({ message: '처음부터 다시 로그인해 주세요.', code: 'TICKET_EXPIRED' }, 401);
-  // 기억하기: 실패해도(표가 아직 없는 등) 로그인은 그대로 — 다음에 다시 물어볼 뿐.
-  // 로그인보다 먼저 만들어서 그 번호를 로그인 기록에 남김 (기기 관리에서 같은 기기로 묶음, 2026-12-18)
-  let trust = null;
-  if (b.trust === true) {
-    trust = await rememberBrowser(user.id, { userAgent: c.req.header('User-Agent') ?? '', ip: clientIp(c) }).catch((err) => {
-      console.error('[trust] 브라우저 기억 실패', err);
-      return null;
-    });
-  }
+  // 인증된 기기로 기억 (2026-12-18: 체크 없이 항상 — 기기가 바뀌면 다시 물어봄, 같은 종류 예전 기기는 풀림).
+  // 실패해도(표가 아직 없는 등) 로그인은 그대로 — 다음에 다시 물어볼 뿐. 로그인보다 먼저 만들어 그 번호를 로그인 기록에 남김 (기기 관리)
+  const trust = await rememberBrowser(user.id, { userAgent: c.req.header('User-Agent') ?? '', ip: clientIp(c) }).catch((err) => {
+    console.error('[trust] 브라우저 기억 실패', err);
+    return null;
+  });
   const done = await finishLogin(c, user, { remember: t.remember, trustedId: trust?.id ?? null });
   return c.json({ ...done, ...(trust ? { trustToken: trust.token } : {}) });
 });
@@ -261,9 +256,9 @@ router.post('/trust/touch', requireAuth, async (c) => {
   return c.json({ valid: Boolean(trustedId) });
 });
 
-// GET /api/auth/trusted-browsers → { browsers: [{ id, device, ip, createdAt, lastUsedAt, expiresAt, current }], idleDays, maxDays, max }
+// GET /api/auth/trusted-browsers → { browsers: [{ id, kind, device, ip, createdAt, lastUsedAt, expiresAt, current }], perKind }  (kind: pc · mobile)
 router.get('/trusted-browsers', requireAuth, async (c) =>
-  c.json({ browsers: await listTrust(c.get('user').id, c.req.header('X-Trust-Token') ?? null), idleDays: TRUST_IDLE_DAYS, maxDays: TRUST_MAX_DAYS, max: TRUST_MAX_PER_USER }),
+  c.json({ browsers: await listTrust(c.get('user').id, c.req.header('X-Trust-Token') ?? null), perKind: TRUST_PER_KIND }),
 );
 
 // DELETE /api/auth/trusted-browsers/:id → { ok }  하나 해제 (다음 로그인 때 그 브라우저에서 다시 2차 인증)

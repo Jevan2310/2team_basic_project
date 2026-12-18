@@ -11,8 +11,8 @@ import { getLastMethod, setLastMethod } from '../../auth/trustStore.js';
 // 아이디 · 비밀번호가 맞았는데 본인 확인 수단을 등록한 사람이면 로그인 화면이 이 단계로 바뀐다 (LoginPage).
 //   challenge = 서버가 준 { ticket(5분), methods: ['email'|'otp'|'passkey' 중 등록한 것], emailTo(가린 주소), username }
 // 등록한 방법만 보여 주고 그중 하나로 확인 → 통과하면 AuthContext.verifyTwoFactor 가 로그인까지 마침
-// "이 브라우저 기억하기": 체크하면 이 브라우저에서는 한동안 2차 인증을 건너뜀 (7일 안 쓰면 풀림 · 최대 30일)
-//   기본은 꺼짐. 로그인 화면의 "로그인 유지"(로그인 상태를 붙잡아 두는 것)와는 다른 것이라 이 단계에 따로 둔다
+// 인증된 기기 (2026-12-18 바꿈, 한 계정 PC 1대 · 모바일 1대): 통과하면 이 기기를 항상 기억 → 다음부터 이 기기에서는 안 물어봄.
+//   예전의 "이 브라우저 기억하기" 체크는 없앰. 같은 종류(PC · 모바일)의 예전 기기는 인증이 풀리고 로그아웃됨 (서버 trust · session)
 
 const LABEL = { otp: 'OTP 앱', email: '이메일', passkey: '패스키' };
 // 탭 순서 · 처음 고르는 방법: OTP → 패스키 → 이메일 (메일은 보내고 기다려야 해서 마지막)
@@ -28,7 +28,6 @@ export default function TwoFactorStep({ challenge, onCancel }) {
     return methods.includes(last) ? last : methods[0];
   });
   const [code, setCode] = useState('');
-  const [trust, setTrust] = useState(false);
   const [sent, setSent] = useState(null); // 이메일: { sentTo, demo, demoCode? } — 보낸 뒤에만 코드 칸이 열림
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -56,7 +55,7 @@ export default function TwoFactorStep({ challenge, onCancel }) {
     setBusy(true);
     setError('');
     try {
-      await verifyTwoFactor(challenge.username, { ticket: challenge.ticket, method, trust, ...extra });
+      await verifyTwoFactor(challenge.username, { ticket: challenge.ticket, method, trust: true, ...extra });
       setLastMethod(challenge.username, method); // 통과한 방법 → 다음 로그인 때 이 탭부터
       // 성공하면 AuthContext 가 로그인 → LoginPage 가 홈으로 보냄 (이 화면은 사라짐)
     } catch (err) {
@@ -164,25 +163,16 @@ export default function TwoFactorStep({ challenge, onCancel }) {
 
       {method === 'passkey' && <p className="tf-desc">이 기기의 지문 · 얼굴 · 화면 잠금으로 확인해요. 휴대폰의 패스키를 쓰려면 뜨는 창의 QR을 휴대폰으로 찍어 주세요.</p>}
 
-      <div className="auth-keep-row">
-        <label className="auth-keep">
-          <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} disabled={busy} />
-          <span>이 브라우저 기억하기</span>
-        </label>
-        <AuthHelp label="이 브라우저 기억하기 설명">
-          {/* 문장마다 줄을 나눔 (좁은 창에서 단어 중간이 끊기지 않게 CSS keep-all 도 같이) */}
-          다음 로그인부터 이 브라우저에서는
+      <p className="tf-desc tf-device-note">
+        확인하면 이 기기가 <b>인증된 기기</b>가 돼서 다음부터는 묻지 않아요.
+        <AuthHelp label="인증된 기기 설명">
+          한 계정은 <b>PC 1대 · 모바일 1대</b>까지 인증하고 로그인할 수 있어요.
           <br />
-          <b>본인 확인을 건너뛰어요.</b>
+          다른 PC(또는 모바일)에서 인증하면 예전 기기는 인증이 풀리고 로그아웃돼요.
           <br />
-          <b>7일 동안 쓰지 않으면</b> 풀리고,
-          <br />
-          계속 써도 <b>30일이 지나면</b> 다시 확인해요.
-          <br />
-          <span className="auth-help-sub">해제는 설정 › 보안에서 할 수 있어요.</span>
+          <span className="auth-help-sub">설정 › 보안 › 기기 관리에서 볼 수 있어요.</span>
         </AuthHelp>
-        <small>공용 PC에서는 체크하지 마세요</small>
-      </div>
+      </p>
 
       <FormError>{error}</FormError>
       <button type="submit" className="auth-submit" disabled={busy}>
