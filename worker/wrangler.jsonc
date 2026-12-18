@@ -8,6 +8,9 @@
   "compatibility_date": "2026-11-15",
   "compatibility_flags": ["nodejs_compat"],
 
+  // 멀티 테넌시 (2026-12-18): migrations/*.sql 을 코드에 글자로 넣는다 → 회사 객체가 깰 때 자기 DB 에 넣음 (src/tenant/migrations.js)
+  "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
+
   // 화면: client 를 빌드한 정적 파일. /api 와 /ws 는 Worker 코드가 먼저 받고, 나머지 주소는 화면(SPA)으로
   "assets": {
     "directory": "../client/dist",
@@ -16,6 +19,9 @@
   },
 
   // DB (MySQL 대신 D1)
+  // 멀티 테넌시 (2026-12-18) 뒤로는 "플랫폼 공용 DB": 회사 목록 · 계정 전체 사용량 (src/tenant/platform.js).
+  // 회사 데이터는 회사마다 Durable Object 안의 SQLite. 멀티 테넌시 전 TechUP 데이터는 여기 그대로 남아 백업 (첫 회사가 처음 깰 때 가져감)
+  // → wrangler d1 migrations apply 는 이제 필요 없음 (배포하면 회사 DB 마다 알아서 들어감)
   "d1_databases": [
     {
       "binding": "DB",

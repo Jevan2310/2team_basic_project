@@ -15,7 +15,7 @@ export class ToolError extends Error {
 
 // REST: 서버 안에서 /api 를 부른다 (네트워크로 나가지 않음). 로그인 표는 그 사람 것으로 만들어 이 호출에만 쓰고 버림
 export async function apiAs(user, method, path, body) {
-  const { default: worker } = await import('../../index.js'); // index.js → … → 봇 순환을 피하려고 부를 때 가져옴
+  const { default: worker } = await import('../../app.js'); // app.js → … → 봇 순환을 피하려고 부를 때 가져옴 (회사 API, 2026-12-18 index.js → app.js)
   const store = getStore();
   const ctx = { waitUntil: (p) => store?.ctx?.waitUntil?.(p), passThroughOnException() {} };
   // 중복 로그인 확인(0015)에 걸리지 않게 그 사람의 지금 세션 값으로 만든다
@@ -33,7 +33,7 @@ export async function apiAs(user, method, path, body) {
 
 // REST 에 글 그대로 보내기 (드라이브 올리기 · 파일 내용 저장처럼 본문이 JSON 이 아닌 곳). 권한 · 기록은 apiAs 와 같음
 export async function apiRawAs(user, method, path, text, headers = {}) {
-  const { default: worker } = await import('../../index.js');
+  const { default: worker } = await import('../../app.js');
   const store = getStore();
   const ctx = { waitUntil: (p) => store?.ctx?.waitUntil?.(p), passThroughOnException() {} };
   const auth = { Authorization: `Bearer ${await signToken(user, await currentSessionId(user.id))}` };

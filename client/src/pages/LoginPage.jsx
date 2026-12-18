@@ -5,6 +5,8 @@ import { useAuth } from '../auth/useAuth.js';
 import Logo from '../components/common/Logo.jsx';
 import { FloatField, FormError, PasswordInput } from '../components/auth/AuthFields.jsx';
 import { usePopover } from '../components/common/usePopover.js';
+import { CompanyStep, CompanyLine } from '../components/auth/CompanyStep.jsx';
+import { useCompany } from '../lib/company.js';
 
 // "로그인 유지" 옆의 흐린 ? (2026-12-17): 누르면 얼마나 유지되는지 설명 (마우스를 올려야 뜨던 title 대신 — 휴대폰에서도 보이게)
 // <label> 밖에 둔다: 안에 두면 ? 를 눌러도 체크가 같이 바뀜. 바깥을 누르거나 Esc 면 닫힘 (usePopover)
@@ -31,6 +33,7 @@ function KeepLoginHelp() {
 
 export default function LoginPage() {
   const { user, login, logoutNotice } = useAuth();
+  const company = useCompany(); // 멀티 테넌시 (2026-12-18): 회사 코드를 먼저 → 그다음 아이디 · 비밀번호
   const navigate = useNavigate();
   const [form, setForm] = useState({ username: '', password: '' });
   // 로그인 유지 (2026-12-17): 기본은 꺼짐. 켜면 브라우저를 닫아도 유지 (7일 안 쓰면 · 30일이 지나면 로그아웃, AuthContext)
@@ -41,6 +44,25 @@ export default function LoginPage() {
   // 로그인하면 로그아웃 전에 보던 화면과 상관없이 항상 홈으로 (2026-12-16)
   const goTo = '/';
   if (user) return <Navigate to={goTo} replace />;
+
+  const brand = (
+    <h1 className="auth-brand" aria-label="TAVO 로그인">
+      <Logo size={44} className="auth-logo" />
+    </h1>
+  );
+  if (!company) {
+    return (
+      <main className="page auth-page">
+        {brand}
+        {logoutNotice && (
+          <p className="auth-notice" role="status">
+            {logoutNotice}
+          </p>
+        )}
+        <CompanyStep />
+      </main>
+    );
+  }
 
   const onChange = (e) => setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
 
@@ -68,9 +90,8 @@ export default function LoginPage() {
   return (
     <main className="page auth-page">
       {/* 로그인 화면은 "로그인" 글자 없이 TAVO 로고(아이콘 + 이름)만 (2026-12-07). 화면 읽기 프로그램에는 "TAVO 로그인" */}
-      <h1 className="auth-brand" aria-label="TAVO 로그인">
-        <Logo size={44} className="auth-logo" />
-      </h1>
+      {brand}
+      <CompanyLine company={company} />
       <form className="auth-form" onSubmit={onSubmit} noValidate>
         {/* 로그아웃된 이유 안내 (7일 동안 안 씀 · 기간 끝 · 다른 곳에서 로그인 · 관리자, AuthContext). 다시 로그인하면 사라짐 */}
         {logoutNotice && (

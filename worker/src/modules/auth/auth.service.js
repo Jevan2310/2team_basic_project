@@ -1,6 +1,6 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { pool } from '../../lib/db.js';
-import { config } from '../../env.js';
+import { config, getCompany } from '../../env.js';
 import { hashPassword, verifyPassword } from '../../lib/crypto.js';
 
 // 화면에 내보내도 되는 칸만 (password_hash 는 절대 내보내지 않음)
@@ -77,7 +77,9 @@ const key = () => new TextEncoder().encode(config.jwtSecret);
 //   체크 안 함: 예전처럼 7일 (실제로는 브라우저를 닫으면 화면이 먼저 로그아웃시킴)
 export const KEEP_LOGIN_DAYS = 30;
 export function signToken(user, sid = null, { remember = false } = {}) {
-  const claims = { ...(sid ? { sid } : {}), ...(remember ? { rem: 1 } : {}) };
+  // cid: 회사 코드 (멀티 테넌시, 2026-12-18) — 다른 회사 객체에 이 표를 내밀어도 verifyToken 이 거절
+  const cid = getCompany()?.slug;
+  const claims = { ...(sid ? { sid } : {}), ...(remember ? { rem: 1 } : {}), ...(cid ? { cid } : {}) };
   return new SignJWT(claims)
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(String(user.id))
@@ -91,6 +93,9 @@ export async function verifyToken(token) {
   const { payload } = await jwtVerify(String(token ?? ''), key(), { algorithms: ['HS256'] });
   const userId = Number(payload.sub);
   if (!Number.isSafeInteger(userId) || userId <= 0) throw new Error('bad token');
+  // 회사가 다른 표 (또는 멀티 테넌시 전에 받은 표) → 거절. 회사마다 DB 가 달라서 같은 번호가 다른 사람일 수 있음
+  const company = getCompany();
+  if (company && payload.cid !== company.slug) throw new Error('other company token');
   return { userId, sid: typeof payload.sid === 'string' ? payload.sid : null };
 }
 

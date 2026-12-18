@@ -2,17 +2,24 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 // Worker 의 바인딩(DB·FILES·REALTIME)과 설정 값을 서비스 코드가 import 해서 쓰게 하는 곳 (Express 판 config.js·db.js 자리)
 // 요청마다 runWith({ env, ctx }, …) 로 감싸면, 그 요청 안에서 getEnv()·waitUntil() 이 그 요청 것을 돌려준다.
+// store: { env, ctx, realtime?, company? }
+//   company: 지금 요청의 회사 { slug, name } (멀티 테넌시, 2026-12-18). 회사 객체(tenant/cell.js) 안에서만 있음
+//   env.DB 는 그 회사의 DB, env.FILES 는 그 회사 폴더 (같은 코드가 회사마다 다른 DB 를 보게 됨)
 const als = new AsyncLocalStorage();
-let fallback = null; // 요청 밖(Durable Object 안 등)에서 쓸 값
+// 요청 밖에서 쓸 값 — 테스트(setEnv)만. 예전에는 첫 요청의 env 를 기억해 두었지만,
+// 회사 객체 여러 개가 한 isolate 를 같이 쓸 수 있어서 다른 회사 env 를 잘못 쓰지 않게 없앰 (2026-12-18)
+let fallback = null;
 
 export function runWith(store, fn) {
-  if (!fallback) fallback = store.env;
   return als.run(store, fn);
 }
 
 export function setEnv(env) {
   fallback = env;
 }
+
+// 지금 요청의 회사 { slug, name } (회사 객체 밖 · 테스트에서는 null)
+export const getCompany = () => als.getStore()?.company ?? null;
 
 export function getEnv() {
   const env = als.getStore()?.env ?? fallback;

@@ -13,7 +13,7 @@ export default defineConfig({
     proxy: {
       '/api': { target: 'http://127.0.0.1:8787' },
       '/uploads': { target: 'http://127.0.0.1:8787' }, // 프로필 사진 (R2)
-      '^/ws$': { target: 'ws://127.0.0.1:8787', ws: true }, // 실시간 (Durable Object)
+      '^/ws(\\?.*)?$': { target: 'ws://127.0.0.1:8787', ws: true }, // 실시간 (Durable Object). ?company=<회사 코드> 가 붙음 (멀티 테넌시 2026-12-18)
     },
   },
 })

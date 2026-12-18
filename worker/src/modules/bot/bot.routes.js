@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { pool } from '../../lib/db.js';
 import { toId } from '../../lib/validate.js';
-import { realtimeStub } from '../../realtime/io.js';
+import { usageToday } from './budget.js';
 import { getOrCreateBotRoom } from './bot.service.js';
 import { aiEnabled, provider, modelName } from './llm.js';
 import { pendingFor, saveIndex } from './indexer.js';
@@ -18,7 +18,7 @@ router.get('/status', async (c) => {
   const [[row]] = await pool.query("SELECT COUNT(*) AS files FROM bot_index WHERE status = 'ok'");
   let usage = null;
   if (provider() === 'gemma') {
-    const u = await realtimeStub().aiUsage().catch(() => null);
+    const u = await usageToday().catch(() => null); // 계정 전체 사용량 (플랫폼 공용 DB, 2026-12-18)
     if (u) usage = { ...u, exhausted: u.used >= u.limit };
   }
   return c.json({ ai: aiEnabled() && !usage?.exhausted, provider: provider(), model: modelName(), files: Number(row.files), usage });

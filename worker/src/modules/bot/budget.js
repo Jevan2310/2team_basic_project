@@ -1,4 +1,5 @@
-import { config, getStore } from '../../env.js';
+import { config } from '../../env.js';
+import { aiNeuronsToday, setAiNeuronsToday } from '../../tenant/platform.js';
 
 // Workers AI 하루 사용량 상한 (뉴런). 넘으면 그날(UTC 기준, Cloudflare 무료 한도와 같은 0시 초기화)은 AI 기능을 끈다.
 // 기록은 실시간 객체(Durable Object)의 내장 저장소에 (DB 표를 새로 만들지 않음). 봇 AI 호출은 모두 그 객체 안에서 일어난다.
@@ -16,20 +17,13 @@ export class BudgetError extends Error {
   }
 }
 
-const memory = new Map();
-const dayKey = (d = new Date()) => `ai-neurons:${d.toISOString().slice(0, 10)}`;
-const storage = () => getStore()?.realtime?.ctx?.storage ?? null;
-
-async function read(key = dayKey()) {
-  const s = storage();
-  return Number((s ? await s.get(key) : memory.get(key)) ?? 0);
+// 오늘 쓴 양은 플랫폼 공용 DB(D1)에 센다 (멀티 테넌시, 2026-12-18) — 무료 한도가 Cloudflare 계정 전체 기준이라 회사가 여러 개여도 합쳐서 셈
+// (예전에는 실시간 객체 하나의 저장소에 셌음. 회사마다 객체가 생기면서 옮김)
+async function read() {
+  return aiNeuronsToday();
 }
 async function write(value) {
-  const key = dayKey();
-  const s = storage();
-  if (!s) return void memory.set(key, value);
-  await s.put(key, value);
-  await s.delete(dayKey(new Date(Date.now() - 86400_000))); // 어제 기록은 지움 (쌓이지 않게)
+  await setAiNeuronsToday(value);
 }
 
 export const limit = () => config.bot.dailyNeurons;
