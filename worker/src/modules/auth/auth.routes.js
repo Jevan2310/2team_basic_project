@@ -18,7 +18,8 @@ import {
 import { verifyOtp } from '../security/otp.service.js';
 import { EmailError, sendEmailCode, checkEmailCode, maskEmail } from '../security/email.service.js';
 import { PasskeyError, rpFromRequest, authenticationOptions, verifyAuthentication } from '../security/passkey.service.js';
-import { startSession, endSession, recordLoginFailure } from './session.service.js';
+import { startSession, endSession, endAllSessions, listOpenSessions, openSessionSid, recordLoginFailure } from './session.service.js';
+import { liveSessionIds } from '../../realtime/io.js';
 import { waitUntil } from '../../env.js';
 import { getIo } from '../../realtime/io.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
@@ -98,12 +99,10 @@ router.post('/signup', async (c) => {
 });
 
 // 로그인 성공 처리 (회원가입 직후 자동 로그인도 같음) → 토큰
-// 중복 로그인 막기 (0015, 2026-12-11): 세션 값을 새로 만들어 저장하고 토큰에 넣는다 → 다른 곳의 예전 토큰은 그 순간부터 401.
-// 그리고 그 사람의 소켓들에 account:session-replaced { sid } 를 보내서, 다른 곳에 열려 있는 화면이 다음 요청을 기다리지 않고 바로 로그아웃되게.
-//   (실시간 서버는 이 이벤트를 받으면 sid 가 다른 소켓을 끊는다 — Realtime.broadcast. 방금 로그인한 쪽은 sid 가 같아서 무시)
+// 중복 로그인 허용 (0028, 2026-12-18): 로그인 하나를 새로 열고(login_logs 한 줄) 그 세션 값을 토큰에 넣는다. 다른 곳의 로그인은 그대로
+//   (예전 0015 에는 다른 곳을 끊었음 — account:session-replaced 는 이제 보내지 않음)
 async function issueLogin(c, user, { remember = false } = {}) {
-  const sid = await startSession(user.id, { ip: clientIp(c), userAgent: c.req.header('User-Agent'), remember }); // 로그인 기록도 같이 남김 (0020)
-  getIo().to(`user:${user.id}`).emit('account:session-replaced', { sid });
+  const sid = await startSession(user.id, { ip: clientIp(c), userAgent: c.req.header('User-Agent'), remember });
   return signToken(user, sid, { remember });
 }
 
@@ -284,6 +283,29 @@ router.post('/logout', async (c) => {
   }
   await endSession(claims.userId, claims.sid, ['idle', 'closed'].includes(reason) ? reason : 'logout');
   return c.json({ ok: true });
+});
+
+// ── 설정 › 보안 › 로그인된 기기 (2026-12-18, 중복 로그인 허용) ──
+// GET    /api/auth/sessions        → { sessions: [{ id, device, ip, createdAt, lastSeenAt, keep, current, online }] }
+// DELETE /api/auth/sessions/:id    → { ok } 그 기기 · 브라우저 로그아웃 (지금 이 브라우저는 로그아웃 버튼으로)
+// DELETE /api/auth/sessions        → { ended } 이 브라우저만 남기고 모두 로그아웃
+// 끊긴 화면에는 바로 "다른 기기에서 이 로그인을 끝냈어요" (account:session-ended reason revoked). 기억된 브라우저(2차 인증 건너뛰기)는 따로 (아래 trusted-browsers)
+router.get('/sessions', requireAuth, async (c) => {
+  const me = c.get('user');
+  const live = await liveSessionIds(me.id).catch(() => []);
+  return c.json({ sessions: await listOpenSessions(me.id, { currentSid: c.get('sid'), liveSids: new Set(live) }) });
+});
+router.delete('/sessions/:id{[0-9]+}', requireAuth, async (c) => {
+  const me = c.get('user');
+  const sid = await openSessionSid(me.id, Number(c.req.param('id')));
+  if (!sid) return c.json({ message: '이미 끝난 로그인이에요.' }, 404);
+  if (sid === c.get('sid')) return c.json({ message: '지금 이 브라우저는 로그아웃 버튼으로 로그아웃해 주세요.' }, 400);
+  await endSession(me.id, sid, 'revoked');
+  return c.json({ ok: true });
+});
+router.delete('/sessions', requireAuth, async (c) => {
+  const me = c.get('user');
+  return c.json({ ended: await endAllSessions(me.id, 'revoked', { except: c.get('sid') }) });
 });
 
 // 아이디 찾기·비밀번호 찾기 공통: 횟수 제한 (맞든 틀리든 한 번으로 셈)

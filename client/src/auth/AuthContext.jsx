@@ -60,7 +60,9 @@ export const EXPIRED_MESSAGE = '로그인 기간이 끝났어요. 다시 로그�
 export const REPLACED_MESSAGE = '다른 곳에서 로그인해서 로그아웃되었어요.';
 // 관리자 페이지 '사용자' 탭의 강제 로그아웃 (2026-12-17)
 export const FORCED_MESSAGE = '관리자가 로그아웃시켰어요. 다시 로그인해 주세요.';
-const REASON_MESSAGES = { idle: IDLE_MESSAGE, expired: EXPIRED_MESSAGE, replaced: REPLACED_MESSAGE, forced: FORCED_MESSAGE };
+// 설정 › 보안 › 로그인된 기기에서 본인이 이 로그인을 끝냄 (2026-12-18, 중복 로그인 허용)
+export const REVOKED_MESSAGE = '다른 기기에서 이 로그인을 끝냈어요. 다시 로그인해 주세요.';
+const REASON_MESSAGES = { idle: IDLE_MESSAGE, expired: EXPIRED_MESSAGE, replaced: REPLACED_MESSAGE, forced: FORCED_MESSAGE, revoked: REVOKED_MESSAGE };
 
 // 서버에도 로그아웃을 알린다 (2026-12-17) → 세션을 끝내고, 관리자 페이지의 접속 상태 · 로그인 기록이 맞게 남는다.
 //   reason: logout 버튼 · idle 로그인 유지 중 7일 동안 안 씀 · closed 브라우저를 껐다 켬
@@ -293,8 +295,8 @@ export function AuthProvider({ children }) {
     const onConnectError = (err) => {
       if (err.message === 'session_replaced') {
         sessionOver(token, 'replaced'); // 다른 곳에서 로그인 → 안내와 함께 로그아웃 (같은 브라우저 다른 탭이면 새 토큰 이어받기)
-      } else if (err.message === 'session_forced') {
-        sessionOver(token, 'forced'); // 끊겨 있는 동안 관리자가 로그아웃시켰으면 다시 연결할 때 알게 됨
+      } else if (err.message === 'session_forced' || err.message === 'session_revoked') {
+        sessionOver(token, err.message.slice('session_'.length)); // 끊겨 있는 동안 관리자가 · 다른 기기에서 로그아웃시켰으면 다시 연결할 때 알게 됨
       } else if (err.message === 'security_required') {
         setUser((prev) => (prev ? { ...prev, securityLocked: true } : prev));
       } else if (err.message === 'unauthorized') {

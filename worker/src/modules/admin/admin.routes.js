@@ -15,7 +15,7 @@ import { opsSummary } from './admin.ops.js';
 import { reviewFlag, REVIEW_RESULTS, REVIEW_NOTE_MAX } from '../messages/reports.service.js';
 import { listWords, addWord, removeWord } from '../messages/profanity.js';
 import { listSessions, personSessions } from './admin.sessions.js';
-import { endSession } from '../auth/session.service.js';
+import { endAllSessions } from '../auth/session.service.js';
 import { listTrust, revokeTrust, revokeAllTrust } from '../auth/trust.service.js';
 import { isSecurityRequired, setSecurityRequired, gatePreview } from '../security/securityGate.js';
 import { rpFromRequest } from '../security/passkey.service.js';
@@ -413,9 +413,11 @@ router.post('/users/:userId{[0-9]+}/logout', async (c) => {
   if (!target) return c.json({ message: '없는 사용자예요.' }, 404);
   // 관리자 · 최종 관리자는 최종 관리자만 (임시 비밀번호와 같은 규칙)
   if (isAdmin(target) && !isOwner(c.get('user'))) return c.json({ message: '관리자 계정은 최종 관리자만 로그아웃시킬 수 있어요.' }, 403);
-  if (!(await endSession(userId, target.sid ?? null, 'forced'))) return c.json({ message: '그사이 로그인 상태가 바뀌었어요. 다시 시도해 주세요.' }, 409);
-  await audit(c.get('user'), 'force_logout', await personLabel(userId));
-  return c.json({ ok: true });
+  // 중복 로그인 허용 (0028) 뒤로는 그 사람의 모든 기기 · 브라우저를 끊음
+  const ended = await endAllSessions(userId, 'forced');
+  if (!ended) return c.json({ message: '로그인된 곳이 없어요.' }, 409);
+  await audit(c.get('user'), 'force_logout', await personLabel(userId), `${ended}곳`);
+  return c.json({ ok: true, ended });
 });
 
 // ── 로그 (관리자 이상) ──

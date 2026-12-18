@@ -28,7 +28,7 @@ const RESULTS = {
   blocked: ['시도 초과로 잠김', 'red'],
   no_user: ['없는 아이디', 'amber'], // 그때는 없던 아이디로 시도한 기록 (나중에 그 아이디로 가입)
 };
-const END_REASONS = { logout: '로그아웃', idle: '오래 쓰지 않아 로그아웃', closed: '브라우저를 닫아 로그아웃', replaced: '새로 로그인해서 끝남', forced: '관리자가 로그아웃시킴' };
+const END_REASONS = { logout: '로그아웃', idle: '오래 쓰지 않아 로그아웃', closed: '브라우저를 닫아 로그아웃', replaced: '새로 로그인해서 끝남', forced: '관리자가 로그아웃시킴', revoked: '본인이 다른 기기에서 끝냄' };
 const REFRESH_MS = 30_000; // 접속 상태는 계속 바뀌니까 화면을 보고 있는 동안 30초마다 다시 받음
 
 const when = (at) => (at ? `${at.slice(5, 7)}/${at.slice(8, 10)} ${at.slice(11, 16)}` : '');

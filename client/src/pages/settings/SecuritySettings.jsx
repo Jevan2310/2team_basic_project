@@ -8,6 +8,7 @@ import EmailSettings from './EmailSettings.jsx';
 import OtpSettings from './OtpSettings.jsx';
 import PasskeySettings from './PasskeySettings.jsx';
 import TrustedBrowsers from './TrustedBrowsers.jsx';
+import LoginDevices from './LoginDevices.jsx';
 import { getTrust } from '../../auth/trustStore.js';
 
 // 설정 › 보안 (2026-12-18): 비밀번호 변경 · 이메일 인증 · OTP 인증 · 패스키 네 줄. 줄을 누르면 바로 아래로 슬라이드되며 펼쳐짐 (한 번에 하나)
@@ -20,6 +21,8 @@ const ITEMS = [
   { key: 'email', title: '이메일 인증', Page: EmailSettings, needsPledge: true },
   { key: 'otp', title: 'OTP 인증', Page: OtpSettings, needsPledge: true },
   { key: 'passkey', title: '패스키', Page: PasskeySettings, needsPledge: true },
+  // 로그인된 기기 (2026-12-18, 중복 로그인 허용): 지금 로그인돼 있는 기기 · 브라우저 목록 · 로그아웃시키기
+  { key: 'devices', title: '로그인된 기기', Page: LoginDevices },
   // 기억된 브라우저 (2026-12-18, 로그인 2차 인증 — 부팀장): 2차 인증을 건너뛰는 브라우저 목록 · 해제
   { key: 'browsers', title: '기억된 브라우저', Page: TrustedBrowsers },
 ];

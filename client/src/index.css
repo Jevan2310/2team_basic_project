@@ -1570,3 +1570,5 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
 .auth-form .company-field-box:hover { border-color: var(--primary); }
 .company-field-box .muted { font-size: 12px; }
 .company-field-change { margin-left: auto; font-size: 13px; color: var(--primary); font-weight: 600; }
+/* 로그인된 기기 (설정 › 보안, 2026-12-18): 다른 곳의 화면이 지금 열려 있음 */
+.security-badge.live { background: var(--primary-soft); color: var(--primary); }

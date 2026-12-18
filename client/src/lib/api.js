@@ -1,7 +1,7 @@
 import { currentCompany } from './company.js';
 
 // 세션이 끝난 이유 (서버 auth/session.service.js 의 SESSION_OVER 코드 → AuthContext 가 쓰는 이름)
-const SESSION_OVER = { SESSION_REPLACED: 'replaced', SESSION_FORCED: 'forced', SESSION_ENDED: 'ended' };
+const SESSION_OVER = { SESSION_REPLACED: 'replaced', SESSION_FORCED: 'forced', SESSION_ENDED: 'ended', SESSION_REVOKED: 'revoked' }; // revoked: 다른 기기에서 이 로그인을 끝냄 (2026-12-18)
 
 // 서버 REST API 호출 도우미. 주소는 /api/... 만 쓰면 Vite 프록시가 서버로 넘겨 준다.
 // body 가 파일(Blob)이면 그대로, 아니면 JSON 으로 보낸다.

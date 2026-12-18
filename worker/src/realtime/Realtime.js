@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { runWith } from '../env.js';
-import { verifyToken, findUserById, findAuthUser, sessionMatches } from '../modules/auth/auth.service.js';
+import { verifyToken, findUserById, findAuthUser, sessionValid } from '../modules/auth/auth.service.js';
 import { isSecurityLocked } from '../modules/security/securityGate.js';
 import { rpFromOrigin } from '../modules/security/passkey.service.js';
 import { sessionOverReason } from '../modules/auth/session.service.js';
@@ -180,11 +180,11 @@ export class Realtime extends DurableObject {
       return this.fail(ws, 'unauthorized');
     }
     try {
-      const found = await findAuthUser(claims.userId);
+      const found = await findAuthUser(claims.userId, claims.sid);
       if (!found) return this.fail(ws, 'unauthorized');
       // 중복 로그인 (0015): 다른 곳에서 새로 로그인해서 무효가 된 토큰이면 거절 → 화면이 "다른 곳에서 로그인" 안내 후 로그아웃
       // 로그아웃했거나(ended) 관리자가 로그아웃시킨(forced) 토큰이면 그 이유로 (2026-12-17)
-      if (!sessionMatches(found.sessionId, claims.sid)) {
+      if (!sessionValid(found, claims.sid)) {
         const reason = await sessionOverReason(claims.sid);
         return this.fail(ws, reason === 'ended' ? 'unauthorized' : `session_${reason}`);
       }
@@ -319,6 +319,12 @@ export class Realtime extends DurableObject {
         ws.serializeAttachment({ ...att, rooms: att.rooms.filter((r) => r !== roomId) });
       }
     }
+  }
+
+  // 그 사람의 화면이 지금 붙어 있는 로그인(세션 값)들 — 설정 › 보안 › 로그인된 기기의 "지금 접속 중"
+  liveSessionIds(userId) {
+    const sids = this.ctx.getWebSockets().map((ws) => ws.deserializeAttachment()).filter((a) => a?.userId === userId && a.tokenSid).map((a) => a.tokenSid);
+    return [...new Set(sids)];
   }
 
   onlineUserIds() {
