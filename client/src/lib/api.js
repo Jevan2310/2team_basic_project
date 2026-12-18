@@ -5,13 +5,15 @@ const SESSION_OVER = { SESSION_REPLACED: 'replaced', SESSION_FORCED: 'forced', S
 
 // 서버 REST API 호출 도우미. 주소는 /api/... 만 쓰면 Vite 프록시가 서버로 넘겨 준다.
 // body 가 파일(Blob)이면 그대로, 아니면 JSON 으로 보낸다.
-export async function api(path, { method = 'GET', body, token } = {}) {
+// headers: 더 붙일 헤더 (예: 기억된 브라우저의 X-Trust-Token, 2026-12-18)
+export async function api(path, { method = 'GET', body, token, headers } = {}) {
   const isFile = body instanceof Blob;
   const res = await fetch(`/api${path}`, {
     method,
     headers: {
       ...(body ? { 'Content-Type': isFile ? body.type : 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
       // 어느 회사 요청인지 (멀티 테넌시, 2026-12-18 — lib/company.js). 서버는 쿠키로도 알지만 머리글이 먼저
       ...(currentCompany() ? { 'X-Company': currentCompany().slug } : {}),
     },

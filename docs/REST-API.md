@@ -10,7 +10,13 @@
 |---|---|---|---|---|---|
 | GET | `/api/health` | — | — | `{ ok, db, rooms, time }` | 503 `{ ok: false, db: false, message }` (오류 내용은 서버 로그에만) |
 | POST | `/api/auth/signup` | — | `{ username, password, nickname, department?, workEmail, officePhone, googleEmail?, mobilePhone? }` (회사 메일·사내 전화번호 필수) | `201 { token, user }` (로그인과 같이 새 세션) | 400 입력 규칙, 409 아이디 중복 · 남이 쓰는 회사 메일·구글 메일 |
-| POST | `/api/auth/login` | — | `{ username, password, remember? }` | `{ token, user }` `remember: true`(로그인 유지, 2026-12-17)면 토큰 30일 + `rem: 1`, 아니면 7일. 새 세션 → 다른 곳의 예전 토큰은 무효 + 그 사람 소켓에 `account:session-replaced` | 401 아이디·비밀번호 틀림 |
+| POST | `/api/auth/login` | — | `{ username, password, remember?, trustToken? }` | `{ token, user }` 또는 `{ twoFactor: { ticket, methods, emailTo } }` — 본인 확인 수단(인증된 회사 메일 · OTP · 이 주소 패스키)을 등록한 사람은 기억된 브라우저(`trustToken`)가 아니면 2차 인증 표(5분)만 줌 (2026-12-18). `remember: true`(로그인 유지, 2026-12-17)면 토큰 30일 + `rem: 1`, 아니면 7일 (2차 인증을 거쳐도 그대로). 새 세션 → 다른 곳의 예전 토큰은 무효 + 그 사람 소켓에 `account:session-replaced` | 401 아이디·비밀번호 틀림 |
+| POST | `/api/auth/2fa/email` | — (표) | `{ ticket }` | `{ sentTo, demo, demoCode? }` 인증된 회사 메일로 6자리 (10분 · 5번 틀리면 끝 · 다시 보내기 1분 뒤). 시연 모드면 `demoCode` | 401 `TICKET_EXPIRED` / 409 인증된 메일 없음 / 429 |
+| POST | `/api/auth/2fa/passkey` | — (표) | `{ ticket }` | 브라우저에 넘길 패스키 확인 옵션 (도전 값 5분) | 400 허락 안 된 주소 / 401 / 409 이 주소 패스키 없음 |
+| POST | `/api/auth/2fa/verify` | — (표) | `{ ticket, method: 'email' \| 'otp' \| 'passkey', code?, response?, trust? }` | `{ token, user, trustToken? }` 통과하면 로그인. `trust: true`("이 브라우저 기억하기")면 기억표 — 7일 안 쓰면 풀림 · 최대 30일 · 한 사람 5개 | 400 틀림 · 등록 안 한 수단 / 401 `TICKET_EXPIRED` / 429 |
+| POST | `/api/auth/trust/touch` | 필요 | 헤더 `X-Trust-Token` | `{ valid }` 화면을 쓰는 동안 12시간에 한 번쯤 "아직 쓰는 중" (7일 시계 다시 0부터). `false`면 이미 풀림 → 화면이 기억표를 지움 | — |
+| GET | `/api/auth/trusted-browsers` | 필요 | (헤더 `X-Trust-Token` 있으면 `current` 표시) | `{ browsers: [{ id, device, ip, createdAt, lastUsedAt, expiresAt, current }], idleDays, maxDays, max }` 기억된 브라우저 (설정 › 보안) | — |
+| DELETE | `/api/auth/trusted-browsers/:id` · `/api/auth/trusted-browsers` | 필요 | — | `{ ok }` 하나 해제 · `{ removed }` 전부 해제. 비밀번호를 바꾸거나 임시 비밀번호를 받아도 전부 해제됨 | 404 이미 해제됨 |
 | POST | `/api/auth/logout` | 토큰만 | `{ reason?: 'logout' \| 'idle' \| 'closed' }` | `{ ok: true }` 서버에서도 세션을 끝냄 (같은 세션의 다른 탭에 `account:session-ended`). 이미 끝난 · 틀린 토큰이어도 ok (2026-12-17) | — |
 | GET | `/api/auth/me` | ✅ | — | `{ user }` | 401 토큰 없음·만료 · `SESSION_REPLACED` (화면은 401 일 때만 로그아웃, 500·네트워크 오류면 3초 뒤 다시 시도) |
 | POST | `/api/auth/find-id` | — | `{ nickname, workEmail }` | `{ username: "te**1" }` 아이디 일부를 가려서 (앞 2글자 + 끝 1글자) | 400 빈 칸, 404 맞는 계정 없음, 429 같은 곳에서 15분에 10번 넘게 (비밀번호 찾기와 같이 셈) |
@@ -61,7 +67,8 @@
 | PUT | `/api/admin/users/:userId/position` | — | `{ title: '대리' \| null }` → `{ user }` 직책 목록(positions)에 있는 이름만. 그 직책의 팀원 · 팀장급으로 `position`(사원 · 팀장)도 맞춤 → 결재선 자동 채움 · 전결 · 주간보고 확인은 예전처럼 `position`. 모두에게 `user:updated` | 400 목록에 없음 / 404 |
 | PUT | `/api/admin/users/:userId/role` | — | `{ role: 'user' \| 'admin' \| 'owner' }` → `{ user }` **최종 관리자만**. 모두에게 `user:updated` | 403 최종 관리자 아님 / 400 / 404 / 409 마지막 최종 관리자는 못 내림 |
 | GET | `/api/admin/sessions` | — | `{ users: [{ id, username, nickname, department, role, title, avatarUrl, state, lastLoginAt, lastIp, lastDevice, endedAt, endReason }], onlineKnown }` 관리자 페이지 '사용자' 탭 (2026-12-17). state: `online` 접속 중 / `signed_in` 로그인은 남아 있음 / `out` / `unknown` 90일 안에 기록 없음. `onlineKnown: false` = 실시간 서버가 답을 못 함 | 403 |
-| GET | `/api/admin/users/:userId/sessions` | — | `{ user, onlineKnown, logs: [{ id, at, result, ip, device, endedAt, endReason }] }` 최근 성공 · 실패 30개 | 403 / 404 |
+| GET | `/api/admin/users/:userId/sessions` | — | `{ user, onlineKnown, logs: [{ id, at, result, ip, device, endedAt, endReason }], trusted: [...] }` 최근 성공 · 실패 30개 + 기억된 브라우저 (2026-12-18) | 403 / 404 |
+| DELETE | `/api/admin/users/:userId/trusted-browsers/:id` · `/api/admin/users/:userId/trusted-browsers` | — | `{ ok }` · `{ removed }` 기억된 브라우저 해제 (다음 로그인 때 다시 2차 인증) + 관리자 작업 기록 `trust_revoke` (2026-12-18) | 403 관리자 계정은 최종 관리자만 / 404 |
 | POST | `/api/admin/users/:userId/logout` | — | `{ ok }` 강제 로그아웃 (열린 화면을 바로 닫고 토큰 무효. 다시 로그인은 가능) + 관리자 작업 기록 | 400 나 자신 / 403 관리자 계정은 최종 관리자만 / 404 / 409 그사이 다시 로그인함 |
 | POST | `/api/admin/ops/chat-flags/:id/review` | `{ result: 'ok' \| 'warn' \| 'critical', note }` | `{ ok }` 대시보드 '채팅에서 확인할 것'의 '확인하기' 창 (2026-12-18, 0026). 정상(문제 없음 · 잘못 걸림) · 주의 · 경고 중 하나 + 사유(1~200자)를 적으면 처리 끝: state 가 확인 중(`new`)에서 그 값으로, 사유 · 처리한 사람 · 때 기록 + 관리자 작업 기록(`chat_flag`, 결과 · 사유 포함). 대시보드(`GET /api/admin/ops` 의 `chatFlags`)에는 확인 중인 것만 최근 6개, `chatFlagsOpen` = 확인 중 전체 수 | 400 결과 · 사유 없음 / 403 / 409 없거나 이미 확인함 |
 | GET | `/api/admin/banned-words` | — | `{ words: [{ word, source: 'default' \| 'custom', on }] }` 금칙어 목록 (2026-12-18). 채팅 글을 보내거나 고칠 때 검사해서, 걸려도 보내기는 막지 않고 `ops_chat_flags`(kind `profanity`, 사유에 걸린 낱말만 · 본문은 저장 안 함)에 기록. 낱말 사이 숫자 · 기호는 무시, 띄어쓰기는 넘지 않음 | 403 |

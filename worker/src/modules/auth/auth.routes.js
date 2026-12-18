@@ -1,5 +1,23 @@
 import { Hono } from 'hono';
-import { createUser, checkLogin, signToken, verifyToken } from './auth.service.js';
+import { createUser, checkLogin, signToken, verifyToken, findUserById } from './auth.service.js';
+import {
+  TRUST_IDLE_DAYS,
+  TRUST_MAX_DAYS,
+  TRUST_MAX_PER_USER,
+  signTicket,
+  readTicket,
+  loginMethods,
+  claimTrust,
+  touchTrust,
+  rememberBrowser,
+  listTrust,
+  revokeTrust,
+  revokeAllTrust,
+} from './trust.service.js';
+// 2차 인증 확인 함수: 설정 › 보안(다른 팀원 담당)에서 'device' 용도로 열어 둔 것을 그대로 부름
+import { verifyOtp } from '../security/otp.service.js';
+import { EmailError, sendEmailCode, checkEmailCode, maskEmail } from '../security/email.service.js';
+import { PasskeyError, rpFromRequest, authenticationOptions, verifyAuthentication } from '../security/passkey.service.js';
 import { startSession, endSession, recordLoginFailure } from './session.service.js';
 import { waitUntil } from '../../env.js';
 import { getIo } from '../../realtime/io.js';
@@ -89,10 +107,30 @@ async function issueLogin(c, user, { remember = false } = {}) {
   return signToken(user, sid, { remember });
 }
 
-// POST /api/auth/login  { username, password, remember? } → { token, user }
-//   remember: "로그인 유지" 체크 (2026-12-17) → 토큰 30일 + 브라우저를 닫아도 유지 (signToken 설명)
+// 로그인 끝내기 (비밀번호만 · 기억된 브라우저 · 2차 인증 통과 — 세 길이 모두 여기로)
+// 비밀번호 찾기 요청을 해 둔 사람이 로그인에 성공했으면 그 요청은 취소 (관리자 목록에서 빠짐).
+// 취소에 실패해도 로그인은 그대로 되게 (요청이 목록에 남을 뿐)
+async function finishLogin(c, user, { remember }) {
+  await cancelResetRequestOnLogin(user.id).catch((err) => console.error('비밀번호 찾기 요청 취소 실패', err));
+  return { token: await issueLogin(c, user, { remember }), user };
+}
+
+// 지금 주소(패스키용). 허락 안 된 주소면 null → 패스키는 수단에서 빠짐
+function rpOrNull(c) {
+  try {
+    return rpFromRequest(c);
+  } catch {
+    return null;
+  }
+}
+
+// POST /api/auth/login  { username, password, remember?, trustToken? }
+//   → { token, user }                                       바로 로그인 (수단 없음 · 기억된 브라우저)
+//   → { twoFactor: { ticket, methods, emailTo? } }           2차 인증이 필요 (2026-12-18) — 화면이 수단을 골라 /2fa/verify 로
+//   remember: "로그인 유지" 체크 (2026-12-17) → 토큰 30일 + 브라우저를 닫아도 유지 (signToken 설명). 2차 인증 표에 담아 뒀다가 통과하면 적용
+//   trustToken: 이 브라우저가 기억해 둔 기억표 (trust.service). 맞으면 2차 인증을 건너뜀
 router.post('/login', async (c) => {
-  const { username, password, remember } = (await body(c)) ?? {};
+  const { username, password, remember, trustToken } = (await body(c)) ?? {};
   const ip = clientIp(c);
   const userKey = `${ip}|${String(username ?? '').toLowerCase()}`;
   const wait = Math.max(loginPerUser.blockedFor(userKey), loginPerIp.blockedFor(ip));
@@ -107,11 +145,131 @@ router.post('/login', async (c) => {
     return c.json({ message: '아이디 또는 비밀번호가 틀려요.' }, 401);
   }
   loginPerUser.reset(userKey);
-  // 비밀번호 찾기 요청을 해 둔 사람이 로그인에 성공했으면 그 요청은 취소 (관리자 목록에서 빠짐).
-  // 취소에 실패해도 로그인은 그대로 되게 (요청이 목록에 남을 뿐)
-  await cancelResetRequestOnLogin(user.id).catch((err) => console.error('비밀번호 찾기 요청 취소 실패', err));
-  return c.json({ token: await issueLogin(c, user, { remember: remember === true }), user });
+  const keep = remember === true;
+
+  // 2차 인증 (2026-12-18): 본인 확인 수단을 하나라도 등록한 사람은 → 기억된 브라우저가 아니면 한 번 더 확인
+  // 등록한 게 없으면 예전처럼 바로 로그인 (보안 등록 필수가 켜져 있으면 들어가서 설정 › 보안으로 잠김)
+  const methods = await loginMethods(user.id, rpOrNull(c)?.rpID ?? null);
+  if (methods.length && !(await claimTrust(user.id, trustToken))) {
+    const emailTo = methods.includes('email') ? maskEmail(user.workEmail ?? '') : null; // "na**@company.com 으로 보내요" 안내용
+    return c.json({ twoFactor: { ticket: await signTicket(user.id, { remember: keep }), methods, emailTo } });
+  }
+  return c.json(await finishLogin(c, user, { remember: keep }));
 });
+
+// ── 로그인 2차 인증 (2026-12-18, 부팀장 기기 인증) ──
+// 아직 로그인 전이라 requireAuth 대신 2차 인증 표(ticket)로 누구인지 안다 (5분, trust.service)
+// 확인 함수 · 틀린 횟수 제한은 설정 › 보안에서 만든 것을 'device' 용도로 그대로 씀
+//   이메일: 10분 코드 · 5번 틀리면 끝 · 다시 보내기 1분 뒤 / OTP: 한 사람 15분에 5번 / 패스키: 도전 값 5분 · 한 번만
+// 그 위에 같은 곳(IP)에서 15분에 30번까지 (표를 여러 장 받아 두드리는 것 막기)
+const twoFactorPerIp = createLimiter({ windowMs: 15 * 60 * 1000, max: 30 });
+
+// 표 확인 + 횟수 제한. 통과하면 { userId, remember }, 아니면 응답
+async function needTicket(c, ticket) {
+  const ip = clientIp(c);
+  const wait = twoFactorPerIp.blockedFor(ip);
+  if (wait) return { denied: tooMany(c, wait, '2차 인증') };
+  twoFactorPerIp.hit(ip);
+  const t = await readTicket(ticket);
+  if (!t) return { denied: c.json({ message: '확인 시간이 지났어요. 처음부터 다시 로그인해 주세요.', code: 'TICKET_EXPIRED' }, 401) };
+  return t;
+}
+
+// 확인 함수들이 던지는 오류 → 응답 (메시지는 각 함수가 정한 그대로)
+function factorError(c, err) {
+  if (err instanceof EmailError || err instanceof PasskeyError) {
+    if (err.status === 429 && err.wait) c.header('Retry-After', String(err.wait));
+    return c.json({ message: err.message, ...(err.wait ? { wait: err.wait } : {}) }, err.status);
+  }
+  throw err;
+}
+
+// POST /api/auth/2fa/email  { ticket } → { sentTo, demo, demoCode? }  인증된 회사 메일로 6자리 코드 (시연 모드면 화면에 코드)
+router.post('/2fa/email', async (c) => {
+  const b = (await body(c)) ?? {};
+  const t = await needTicket(c, b.ticket);
+  if (t.denied) return t.denied;
+  try {
+    return c.json(await sendEmailCode(t.userId, 'device'));
+  } catch (err) {
+    return factorError(c, err);
+  }
+});
+
+// POST /api/auth/2fa/passkey  { ticket } → 브라우저에 넘길 옵션 (navigator.credentials.get)
+router.post('/2fa/passkey', async (c) => {
+  const b = (await body(c)) ?? {};
+  const t = await needTicket(c, b.ticket);
+  if (t.denied) return t.denied;
+  const rp = rpOrNull(c);
+  if (!rp) return c.json({ message: '이 주소에서는 패스키를 쓸 수 없어요.' }, 400);
+  try {
+    return c.json(await authenticationOptions(t.userId, rp, 'device'));
+  } catch (err) {
+    return factorError(c, err);
+  }
+});
+
+// POST /api/auth/2fa/verify  { ticket, method: 'email'|'otp'|'passkey', code?, response?, trust? }
+//   → { token, user, trustToken? }   trust: "이 브라우저 기억하기" 체크 → 기억표를 같이 줌 (화면이 저장)
+router.post('/2fa/verify', async (c) => {
+  const b = (await body(c)) ?? {};
+  const t = await needTicket(c, b.ticket);
+  if (t.denied) return t.denied;
+  // 등록하지 않은 수단으로는 확인 못 함 (예: OTP 를 끈 뒤 예전 화면에서 OTP 를 고름)
+  const rp = rpOrNull(c);
+  if (!(await loginMethods(t.userId, rp?.rpID ?? null)).includes(b.method)) return c.json({ message: '이 방법으로는 확인할 수 없어요. 다른 방법을 골라 주세요.' }, 400);
+
+  try {
+    if (b.method === 'otp') {
+      const r = await verifyOtp(t.userId, b.code);
+      if (!r.ok) return r.wait ? tooMany(c, r.wait, 'OTP 코드') : c.json({ message: 'OTP 코드가 맞지 않아요. 앱의 6자리나 복구 코드를 넣어 주세요.' }, 400);
+    } else if (b.method === 'email') {
+      await checkEmailCode(t.userId, b.code, 'device'); // 틀리면 EmailError (남은 횟수 안내)
+    } else {
+      await verifyAuthentication(t.userId, rp, b.response, 'device'); // 틀리면 PasskeyError
+    }
+  } catch (err) {
+    return factorError(c, err);
+  }
+
+  const user = await findUserById(t.userId);
+  if (!user) return c.json({ message: '처음부터 다시 로그인해 주세요.', code: 'TICKET_EXPIRED' }, 401);
+  const done = await finishLogin(c, user, { remember: t.remember });
+  // 기억하기: 실패해도(표가 아직 없는 등) 로그인은 그대로 — 다음에 다시 물어볼 뿐
+  let trust = null;
+  if (b.trust === true) {
+    trust = await rememberBrowser(user.id, { userAgent: c.req.header('User-Agent') ?? '', ip: clientIp(c) }).catch((err) => {
+      console.error('[trust] 브라우저 기억 실패', err);
+      return null;
+    });
+  }
+  return c.json({ ...done, ...(trust ? { trustToken: trust } : {}) });
+});
+
+// ── 기억된 브라우저 (본인) ──
+// 화면은 기억표를 헤더 X-Trust-Token 으로 보냄 → 목록에서 "지금 쓰는 브라우저" 를 표시하고, touch 에 씀
+
+// POST /api/auth/trust/touch → { valid }  화면을 쓰는 동안 하루 한 번쯤 "아직 쓰는 중" (7일 시계를 다시 0부터)
+//   valid: false 면 이미 풀린 기억 → 화면이 기억표를 지움
+router.post('/trust/touch', requireAuth, async (c) => {
+  const valid = await touchTrust(c.get('user').id, c.req.header('X-Trust-Token') ?? '');
+  return c.json({ valid });
+});
+
+// GET /api/auth/trusted-browsers → { browsers: [{ id, device, ip, createdAt, lastUsedAt, expiresAt, current }], idleDays, maxDays, max }
+router.get('/trusted-browsers', requireAuth, async (c) =>
+  c.json({ browsers: await listTrust(c.get('user').id, c.req.header('X-Trust-Token') ?? null), idleDays: TRUST_IDLE_DAYS, maxDays: TRUST_MAX_DAYS, max: TRUST_MAX_PER_USER }),
+);
+
+// DELETE /api/auth/trusted-browsers/:id → { ok }  하나 해제 (다음 로그인 때 그 브라우저에서 다시 2차 인증)
+router.delete('/trusted-browsers/:id{[0-9]+}', requireAuth, async (c) => {
+  if (!(await revokeTrust(c.get('user').id, Number(c.req.param('id'))))) return c.json({ message: '이미 해제된 브라우저예요.' }, 404);
+  return c.json({ ok: true });
+});
+
+// DELETE /api/auth/trusted-browsers → { removed }  전부 해제
+router.delete('/trusted-browsers', requireAuth, async (c) => c.json({ removed: await revokeAllTrust(c.get('user').id) }));
 
 // POST /api/auth/logout  { reason?: 'logout' | 'idle' | 'closed' } → { ok: true }  (2026-12-17)
 // 서버에서도 이 세션을 끝낸다 → 복사해 둔 토큰이 있어도 더는 못 씀 + 관리자 페이지의 접속 상태가 맞게.

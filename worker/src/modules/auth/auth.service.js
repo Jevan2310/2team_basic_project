@@ -93,6 +93,8 @@ export async function verifyToken(token) {
   const { payload } = await jwtVerify(String(token ?? ''), key(), { algorithms: ['HS256'] });
   const userId = Number(payload.sub);
   if (!Number.isSafeInteger(userId) || userId <= 0) throw new Error('bad token');
+  // 로그인 토큰에는 typ 이 없다. 다른 용도의 표(2차 인증 표 typ '2fa' 등, trust.service)는 열쇠도 다르지만 혹시 몰라 한 번 더 거름
+  if (payload.typ !== undefined) throw new Error('not a login token');
   // 회사가 다른 표 (또는 멀티 테넌시 전에 받은 표) → 거절. 회사마다 DB 가 달라서 같은 번호가 다른 사람일 수 있음
   const company = getCompany();
   if (company && payload.cid !== company.slug) throw new Error('other company token');

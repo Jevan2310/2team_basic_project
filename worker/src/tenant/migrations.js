@@ -28,6 +28,7 @@ import m0023 from '../../migrations/0023_passkeys.sql';
 import m0024 from '../../migrations/0024_chat_reports.sql';
 import m0025 from '../../migrations/0025_banned_words.sql';
 import m0026 from '../../migrations/0026_chat_flag_review.sql';
+import m0027 from '../../migrations/0027_trusted_browsers.sql';
 
 export const MIGRATIONS = [
   ['0001_schema.sql', m0001],
@@ -56,4 +57,5 @@ export const MIGRATIONS = [
   ['0024_chat_reports.sql', m0024],
   ['0025_banned_words.sql', m0025],
   ['0026_chat_flag_review.sql', m0026],
+  ['0027_trusted_browsers.sql', m0027],
 ];

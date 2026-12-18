@@ -58,7 +58,10 @@ export default function PasskeySettings({ token, onChanged }) {
     <section className="profile-group security-group" aria-labelledby="pg-passkey">
       <h2 id="pg-passkey" className="profile-group-title">패스키</h2>
       <p className="settings-desc">
-        비밀번호 대신 <strong>지문 · 얼굴 · 화면 잠금</strong>으로 본인을 확인해요. PC에서는 확인 창의 QR을 휴대폰으로 찍어 휴대폰 패스키를 쓸 수도 있어요.
+        {/* 문장마다 줄을 나눔 (2026-12-18 포너) */}
+        비밀번호 대신 <strong>지문 · 얼굴 · 화면 잠금</strong>으로 본인을 확인해요.
+        <br />
+        PC에서는 확인 창의 QR을 휴대폰으로 찍어 휴대폰 패스키를 쓸 수도 있어요.
       </p>
       {!supported && <p className="settings-note">이 브라우저는 패스키를 지원하지 않아요.</p>}
 

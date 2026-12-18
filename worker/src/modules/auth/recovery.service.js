@@ -9,6 +9,7 @@ import { pool } from '../../lib/db.js';
 import { hashPassword, verifyPassword } from '../../lib/crypto.js';
 import { getIo } from '../../realtime/io.js';
 import { ADMIN_ROLES_SQL } from '../../lib/roles.js';
+import { revokeAllTrust } from './trust.service.js'; // 비밀번호가 바뀌면 기억된 브라우저 해제
 
 export const PASSWORD_MIN = 6;
 export const PASSWORD_MAX = 100; // PBKDF2 는 긴 글자도 처리하지만 너무 긴 입력으로 CPU 를 쓰지 않게
@@ -132,6 +133,8 @@ export async function issueTempPassword(userId, adminId) {
   if (!rows[0]) return null;
   const temp = makeTempPassword();
   await pool.query('UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?', [await hashPassword(temp), userId]);
+  // 비밀번호가 바뀌었으니 기억된 브라우저도 전부 해제 → 다음 로그인 때 2차 인증부터 다시 (2026-12-18, trust.service)
+  await revokeAllTrust(userId);
   await pool.query("UPDATE password_reset_requests SET resolved_at = datetime('now', '+9 hours'), resolved_by = ? WHERE user_id = ? AND resolved_at IS NULL", [
     adminId,
     userId,
@@ -160,5 +163,7 @@ export async function changePassword(userId, { currentPassword, newPassword }) {
   if (!(await checkCurrentPassword(userId, currentPassword))) return WRONG_CURRENT_PASSWORD;
   if (currentPassword === newPassword) return '지금과 다른 비밀번호로 정해 주세요.';
   await pool.query('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', [await hashPassword(newPassword), userId]);
+  // 비밀번호를 바꾸면 기억된 브라우저도 전부 해제 (지금 쓰는 브라우저 포함) — 예전 비밀번호를 누가 알았을 때를 대비 (2026-12-18)
+  await revokeAllTrust(userId);
   return null;
 }
