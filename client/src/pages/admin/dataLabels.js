@@ -47,7 +47,7 @@ const TABLE_COLUMNS = {
   file_activity: { user_id: '한 사람' },
   ops_chat_flags: { created_at: '때', user_id: '쓴 사람', room_id: '방', message_id: '메시지', reporter_id: '신고한 사람', excerpt: '신고한 글', handled_by: '확인한 사람', handled_at: '확인한 때', review_note: '확인 사유' },
   ops_errors: { created_at: '때', status: '응답 코드', user_id: '요청한 사람' },
-  ops_reports: { created_at: '받은 때', user_id: '보낸 사람', user_name: '보낸 사람 이름', title: '제목', body: '내용' },
+  ops_reports: { created_at: '받은 때', user_id: '보낸 사람', user_name: '보낸 사람 이름', title: '제목', body: '내용', reply: '답변', reply_unread: '답변 안 읽음', handled_by: '처리한 사람', handled_at: '처리한 때' },
   ops_job_runs: { created_at: '때', detail: '결과' },
   ops_login_failures: { created_at: '때' },
   ops_realtime_events: { created_at: '때' },
@@ -81,6 +81,7 @@ const VALUES = {
   'ops_chat_flags.state': FLAG_STATE,
   'banned_words.off': { 0: T('더한 낱말', 'amber'), 1: T('기본 목록에서 뺌') },
   'ops_reports.state': ISSUE_STATE,
+  'ops_reports.reply_unread': { 0: T('읽음'), 1: T('안 읽음', 'blue') },
   'ops_job_runs.state': JOB_STATE,
   'ops_job_runs.job': { google_sync: T('구글 문서 맞추기'), report_deadline: T('주간보고 마감 자동 제출'), document_due: T('공문 회신 기한 알림') },
   'rooms.type': { group: T('단체', 'blue'), department: T('부서', 'green'), direct: T('1:1'), bot: T('봇', 'amber') },
@@ -97,7 +98,7 @@ const VALUES = {
     role: T('권한 변경', 'amber'), position: T('직책 변경'), department: T('부서 변경'), temp_password: T('임시 비밀번호', 'amber'),
     dept_create: T('부서 추가'), dept_rename: T('부서 이름 변경'), dept_order: T('부서 순서'), dept_delete: T('부서 삭제', 'red'),
     pos_create: T('직책 추가'), pos_rename: T('직책 이름 변경'), pos_level: T('직책 구분 변경', 'amber'), pos_order: T('직책 순서'),
-    pos_delete: T('직책 삭제', 'red'), cleanup: T('데이터 정리', 'red'), force_logout: T('강제 로그아웃', 'amber'), trust_revoke: T('기억된 브라우저 해제', 'amber'), chat_flag: T('채팅 신고 처리'), banned_word: T('금칙어 바꿈'), user: T('사람 정보 변경'),
+    pos_delete: T('직책 삭제', 'red'), cleanup: T('데이터 정리', 'red'), force_logout: T('강제 로그아웃', 'amber'), trust_revoke: T('기억된 브라우저 해제', 'amber'), chat_flag: T('채팅 신고 처리'), ops_report: T('오류 신고 처리'), banned_word: T('금칙어 바꿈'), user: T('사람 정보 변경'),
   },
   'file_activity.action': {
     upload: T('올리기', 'blue'), create_folder: T('폴더 만들기'), rename: T('이름 바꾸기'), move: T('옮기기'), edit: T('편집 저장'),
@@ -231,7 +232,7 @@ const LESS = {
   calendar_events: ['memo', 'color', 'updated_at'],
   meeting_bookings: ['memo', 'updated_at'],
   weekly_reports: ['done', 'next', 'issue', 'feedback', 'updated_at'],
-  ops_reports: ['body', 'handled_by', 'handled_at'],
+  ops_reports: ['body', 'reply_unread', 'handled_at'],
 };
 export function isLessColumn(table, col, names) {
   if (LESS[table]?.includes(col)) return true;

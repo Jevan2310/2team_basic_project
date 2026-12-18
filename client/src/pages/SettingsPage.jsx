@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import Avatar from '../components/users/Avatar.jsx';
@@ -5,6 +6,8 @@ import Icon from '../components/common/Icon.jsx';
 import ProfileSettings from './settings/ProfileSettings.jsx';
 import SecuritySettings from './settings/SecuritySettings.jsx';
 import ThemeSettings from './settings/ThemeSettings.jsx';
+import ReportSettings from './settings/ReportSettings.jsx';
+import { api } from '../lib/api.js';
 
 // 설정 (2026-12-18) — 애플 "설정"처럼 왼쪽에서 항목을 고르면 오른쪽에 그 설정.
 //   /settings            넓은 화면: 왼쪽 목록 + 첫 항목(내 정보) / 휴대폰: 목록만
@@ -23,11 +26,24 @@ const SECTIONS = [
     subs: ['password', 'email', 'otp', 'passkey', 'browsers'], // browsers: 기억된 브라우저 (2026-12-18, 로그인 2차 인증)
   },
   { key: 'display', title: '화면', desc: '밝게 · 어둡게', icon: 'eye', color: '#6b5bd6', Page: ThemeSettings },
+  { key: 'report', title: '문제 신고', desc: '안 되는 곳 알리기 · 내 신고', icon: 'send', color: '#e8590c', Page: ReportSettings }, // 2026-12-18, 관리자 답변이 오면 '새 답변'
 ];
 
 export default function SettingsPage() {
   const { user, token } = useAuth();
   const { section, sub: subKey } = useParams();
+  // 문제 신고에 처리 완료 답변이 왔는데 아직 안 봄 → 목록에 '새 답변' (문제 신고 화면을 열면 0)
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    if (user.securityLocked) return undefined;
+    let alive = true;
+    api('/ops-reports/unread', { token })
+      .then((d) => alive && setUnread(d.unread))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [token, user.securityLocked]);
   if (section === 'email') return <Navigate to="/settings/security/email" replace />; // 잠깐 있던 이메일 항목 주소
   const current = SECTIONS.find((s) => s.key === (section ?? 'profile'));
   if (!current) return <Navigate to="/settings" replace />;
@@ -67,6 +83,7 @@ export default function SettingsPage() {
                   <strong>{s.title}</strong>
                   <small>{s.desc}</small>
                 </span>
+                {s.key === 'report' && unread > 0 && <span className="settings-badge">새 답변 {unread}</span>}
                 <span className="settings-chevron" aria-hidden="true">›</span>
               </NavLink>
             </li>
@@ -77,7 +94,7 @@ export default function SettingsPage() {
       <section className="settings-detail" aria-labelledby="settings-title">
         <Link to="/settings" className="settings-back">‹ 설정</Link>
         <h2 id="settings-title" className="settings-title">{current.title}</h2>
-        <Page key={current.key} token={token} open={subKey ?? null} />
+        <Page key={current.key} token={token} open={subKey ?? null} onUnread={setUnread} />
       </section>
     </main>
   );

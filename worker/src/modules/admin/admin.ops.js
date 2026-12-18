@@ -95,7 +95,8 @@ export async function opsSummary() {
       ORDER BY f.created_at DESC LIMIT 6`, // 확인 중인 것만 (확인한 것은 데이터 탭, 0026)
   );
   const [reports] = await pool.query(
-    `SELECT id, created_at AS at, user_name AS who, page, title, state FROM ops_reports ORDER BY (state = 'done'), created_at DESC LIMIT 8`,
+    `SELECT id, created_at AS at, user_name AS who, page, title, body, state, reply FROM ops_reports
+      WHERE state <> 'done' ORDER BY (state = 'doing'), created_at DESC LIMIT 8`, // 처리 완료 전인 것만, 확인 전이 먼저 (처리한 것은 데이터 탭, 0028)
   );
   const [errPaths] = await pool.query(
     `SELECT method, path, COUNT(*) AS n, MAX(created_at) AS at FROM ops_errors WHERE created_at >= ${TODAY} GROUP BY method, path ORDER BY n DESC LIMIT 5`,

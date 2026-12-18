@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/useAuth.js';
 import { api } from '../../lib/api.js';
 import BannedWordsDialog from './BannedWordsDialog.jsx';
 import FlagReviewDialog from './FlagReviewDialog.jsx';
+import OpsReportDialog from './OpsReportDialog.jsx';
 import './opsDashboard.css';
 
 // 관리자 페이지 · 대시보드 탭 (/admin/ops, 관리자 이상, 2026-12-16)
@@ -80,6 +81,7 @@ export default function OpsDashboardPanel() {
   }, [token]);
   // 채팅 신고 · 금칙어 '확인하기' 창 (2026-12-18): 정상 · 주의 · 경고 + 사유 → 처리 끝, 다시 불러오면 목록에서 빠짐
   const [reviewing, setReviewing] = useState(null); // 창을 연 줄
+  const [handling, setHandling] = useState(null); // 오류 신고 '처리하기' 창을 연 줄 (2026-12-18)
   const [wordsOpen, setWordsOpen] = useState(false); // 금칙어 관리 창
   useEffect(() => {
     load();
@@ -385,27 +387,36 @@ export default function OpsDashboardPanel() {
       <section className="adm-card">
         <div className="adm-card-head">
           <h2>오류 신고</h2>
-          <span className="muted">사용자가 화면에서 '문제 신고'로 보낸 것</span>
+          <span className="muted">사용자가 설정 › 문제 신고로 보낸 것 · 처리 완료 전인 것만</span>
+          {owner && (
+            <Link to={linkTo('data:ops_reports', owner)} className="ops-head-link">
+              처리한 기록 보기
+            </Link>
+          )}
         </div>
         {d.reports.length === 0 ? (
-          <p className="muted adm-pad">받은 신고가 없어요.</p>
+          <p className="muted adm-pad">처리할 신고가 없어요.</p>
         ) : (
           <div className="ops-reports">
             <div className="ops-reports-th">
-              <span>번호</span><span>내용</span><span>화면</span><span>보낸 사람</span><span>받은 때</span><span>상태</span>
+              <span>번호</span><span>내용</span><span>화면</span><span>보낸 사람</span><span>받은 때</span><span>상태</span><span />
             </div>
             {d.reports.map((r) => (
-              <Cell key={r.id} to={linkTo(`data:ops_reports?f=state:${r.state}`, owner)} className="ops-reports-tr">
+              <div key={r.id} className="ops-reports-tr">
                 <span className="muted">#{r.id}</span>
-                <strong>{r.title}</strong>
+                <strong title={r.body || r.title}>{r.title}</strong>
                 <span className="ops-tag">{r.page}</span>
                 <span>{r.who}</span>
                 <span className="muted">{r.at}</span>
                 <span className={`ops-issue ${r.state}`}>{ISSUE_STATE[r.state]}</span>
-              </Cell>
+                <button type="button" className="adm-btn" onClick={() => setHandling(r)}>
+                  처리하기
+                </button>
+              </div>
             ))}
           </div>
         )}
+        {handling && <OpsReportDialog report={handling} onClose={() => setHandling(null)} onDone={load} />}
         {d.errors.length > 0 && (
           <>
             <h3 className="ops-sub">오늘 서버 오류가 난 곳</h3>
@@ -423,7 +434,7 @@ export default function OpsDashboardPanel() {
             </ul>
           </>
         )}
-        <Src pad>🧪 ops_reports · ops_errors (신고 버튼 · 오류 기록 코드는 다음 단계)</Src>
+        <Src pad>✅ ops_reports (설정 › 문제 신고) · 🧪 ops_errors (오류 기록 코드는 다음 단계)</Src>
       </section>
     </div>
   );
