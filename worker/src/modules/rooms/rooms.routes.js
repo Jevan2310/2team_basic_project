@@ -132,7 +132,7 @@ router.post('/:roomId/invite', loadRoom, async (c) => {
 router.post('/:roomId/leave', loadRoom, async (c) => {
   const me = c.get('user');
   const room = c.get('room');
-  const blocked = leaveBlockedReason(room); // 봇 방·부서방은 나갈 수 없음 (1:1 방은 나가도 대화가 남음)
+  const blocked = leaveBlockedReason(room, me); // 봇 방·내 부서방은 나갈 수 없음 (1:1 방은 나가도 대화가 남음)
   if (blocked) return c.json({ message: blocked }, 400);
   const left = await leaveRoom(room.id, me.id);
   if (left) {

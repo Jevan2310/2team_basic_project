@@ -1,6 +1,7 @@
 import { pool } from '../../lib/db.js';
 import { getIo } from '../../realtime/io.js';
 import { publicProfile } from '../auth/auth.service.js';
+import { isOwner } from '../../lib/roles.js';
 import { findMember, joinRoom, leaveRoom, listViewerIds } from './rooms.service.js';
 
 // ── 부서방 ──
@@ -19,8 +20,11 @@ export async function syncDepartmentRoom(user) {
     [user.id],
   );
 
-  // 1) 예전 부서방에서 빠지기 (isCurrent 가 0 또는 NULL)
-  for (const { id } of mine.filter((r) => !r.isCurrent)) {
+  // 최종 관리자는 모든 부서방을 볼 수 있다 (2026-12-18) → 아직 없는 부서방도 만들어 두고, 들어가 본 다른 부서방에서 빼지 않는다
+  if (isOwner(user)) await ensureAllDepartmentRooms();
+
+  // 1) 예전 부서방에서 빠지기 (isCurrent 가 0 또는 NULL). 최종 관리자는 나가기 버튼으로만 빠짐
+  for (const { id } of isOwner(user) ? [] : mine.filter((r) => !r.isCurrent)) {
     if (!(await leaveRoom(id, user.id))) continue; // 다른 탭의 요청이 먼저 처리함
     // 그 방을 열어 둔 탭이 있어도 더는 새 메시지를 받지 않게 소켓 그룹에서 뺀다
     getIo().in(`user:${user.id}`).socketsLeave(`room:${id}`);
@@ -42,6 +46,19 @@ export async function syncDepartmentRoom(user) {
     const member = await findMember(room.id, user.id);
     await tellOthers(room.id, user, { change: 'join', user: { ...publicProfile(user), ...member } });
   }
+}
+
+// 모든 부서의 방을 만든다 (이미 있으면 그대로). 새로 만든 방(참여자 0명)에는 그 부서 사람을 모두 넣는다
+//   → 위의 "새로 만든 방" 처리와 같은 결과. 최종 관리자는 넣지 않는다 (열어 봐야 참여)
+async function ensureAllDepartmentRooms() {
+  const [made] = await pool.query("INSERT OR IGNORE INTO rooms (name, type, department) SELECT name, 'department', name FROM departments");
+  if (!made.affectedRows) return; // 평소에는 모두 있어서 여기서 끝
+  await pool.query(
+    `INSERT OR IGNORE INTO room_members (room_id, user_id)
+     SELECT r.id, u.id FROM rooms r JOIN users u ON u.department = r.department
+      WHERE r.type = 'department' AND NOT EXISTS (SELECT 1 FROM room_members m WHERE m.room_id = r.id)
+      ORDER BY r.id, u.id`,
+  );
 }
 
 // 부서 사람들에게만 참여 변화를 알린다 (본인은 곧 새 목록을 받으므로 뺀다 → 참여자 수가 두 번 더해지지 않게)
