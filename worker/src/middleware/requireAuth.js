@@ -7,6 +7,8 @@ import { rpFromRequest } from '../modules/security/passkey.service.js';
 // 로그인한 사람만 통과 (Hono). 헤더 "Authorization: Bearer <토큰>" → c.get('user')
 // 토큰이 틀리거나 만료면 401, DB 오류는 공통 오류 처리(500)로 (사용자가 괜히 로그아웃되지 않게)
 const MUST_CHANGE_ALLOWED = new Set(['GET /api/auth/me', 'POST /api/users/me/password/verify', 'PUT /api/users/me/password']);
+// 기기 관리 (2026-12-18): 임시 비밀번호 상태에서도 다른 기기를 보고 끊을 수 있게
+const mustChangeAllowed = (method, path) => MUST_CHANGE_ALLOWED.has(`${method} ${path}`) || path === '/api/auth/sessions' || path.startsWith('/api/auth/sessions/');
 
 export async function requireAuth(c, next) {
   const header = c.req.header('Authorization') ?? '';
@@ -32,7 +34,7 @@ export async function requireAuth(c, next) {
   const { user } = found;
   // 임시 비밀번호로 들어온 사람은 새 비밀번호를 정하기 전까지 내 정보 보기·비밀번호 바꾸기만 (0011, 2026-12-09).
   // 화면도 비밀번호 바꾸기 화면으로만 보내지만, 주소를 직접 쳐서 다른 API 를 쓰는 것까지 서버에서 막는다
-  if (user.mustChangePassword && !MUST_CHANGE_ALLOWED.has(`${c.req.method} ${c.req.path}`)) {
+  if (user.mustChangePassword && !mustChangeAllowed(c.req.method, c.req.path)) {
     return c.json({ message: '새 비밀번호를 먼저 정해 주세요.', code: 'MUST_CHANGE_PASSWORD' }, 403);
   }
   // 보안 등록 필수 (2026-12-18, 관리자 '정책' 스위치): 서약 + 본인 확인 수단 하나 이상이 없으면 설정 › 보안만.

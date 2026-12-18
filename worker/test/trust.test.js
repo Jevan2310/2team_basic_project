@@ -42,7 +42,9 @@ beforeEach(() => {
   db = new DatabaseSync(':memory:');
   for (const f of readdirSync(dir).filter((n) => n.endsWith('.sql')).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
   db.prepare("INSERT INTO users (id, username, password_hash, nickname, work_email) VALUES (201, 'u201', 'x', '사람201', 'me@company.com'), (202, 'u202', 'x', '사람202', NULL)").run();
-  setEnv({ JWT_SECRET: 'test-secret-0123456789', DB: { prepare } });
+  // batch: 인증된 기기 바꾸기(rememberBrowser)가 지우기 · 넣기를 한 번에 함 (2026-12-18) — 순서대로 실행 (트랜잭션은 생략)
+  const batch = async (stmts) => stmts.map((st) => st.now());
+  setEnv({ JWT_SECRET: 'test-secret-0123456789', DB: { prepare, batch } });
 });
 
 test('2차 인증 표: 읽히고, 로그인 토큰으로는 못 씀 (반대도)', async () => {
@@ -123,4 +125,11 @@ test('해제: 하나 (내 것만) · 전부', async () => {
   assert.equal(await revokeAllTrust(ID), 1);
   assert.equal(Boolean(await claimTrust(ID, b)), false);
   assert.equal(Boolean(await claimTrust(OTHER, theirs)), true);
+});
+
+test('인증된 기기는 같은 종류에서만: PC 기억표를 모바일 브라우저로 보내면 2차 인증을 건너뛰지 못함', async () => {
+  const token = (await rememberBrowser(ID, { userAgent: CHROME })).token;
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1';
+  assert.equal(Boolean(await claimTrust(ID, token, { userAgent: CHROME })), true);
+  assert.equal(Boolean(await claimTrust(ID, token, { userAgent: IPHONE })), false);
 });

@@ -67,7 +67,8 @@ export async function currentSessionId(userId) {
   const [[open]] = await pool.query('SELECT session_id AS sid FROM login_logs WHERE user_id = ? AND ended_at IS NULL ORDER BY id DESC LIMIT 1', [userId]);
   if (open) return open.sid;
   const [rows] = await pool.query('SELECT session_id AS sessionId FROM users WHERE id = ?', [userId]);
-  return rows[0]?.sessionId ?? null;
+  const sid = rows[0]?.sessionId ?? null;
+  return sid && sid.startsWith('x') ? null : sid; // x… = 끝낸 자리 (session.service deadSid) — 그 값으로 표를 만들지 않음
 }
 
 export async function createUser({ username, password, nickname, department, contact = {} }) {

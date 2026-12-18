@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose';
-import { pool, NOW } from '../../lib/db.js';
+import { pool, batch, NOW } from '../../lib/db.js';
 import { config, getCompany } from '../../env.js';
 import { randomHex, hmacHex } from '../../lib/crypto.js';
 import { deviceLabel, deviceKind } from '../../lib/userAgent.js';
@@ -72,13 +72,15 @@ const looksLikeToken = (t) => typeof t === 'string' && /^[0-9a-f]{64}$/.test(t);
 // 로그인 때: 이 브라우저가 이 사람의 기억된 브라우저인지. 맞으면 마지막 사용 시각을 지금으로 → 그 기억의 번호 (아니면 null)
 // 번호는 로그인 기록(login_logs.trusted_id)에 남겨 기기 관리에서 같은 기기를 한 줄로 묶음 (2026-12-18)
 // 표가 아직 없으면(배포가 마이그레이션보다 먼저 나간 경우) 기억이 없는 것으로 봄 → 2차 인증을 물어봄 (로그인이 500 으로 막히지 않게)
-export async function claimTrust(userId, token) {
+// userAgent: 지금 요청의 브라우저 — 인증한 기기와 종류(PC · 모바일)가 다르면 인정하지 않음 (PC 기억표를 모바일인 척 보내 2차 인증을 건너뛰지 못하게)
+export async function claimTrust(userId, token, { userAgent = null } = {}) {
   if (!looksLikeToken(token)) return null;
   try {
-    const [rows] = await pool.query(`UPDATE trusted_browsers SET last_used_at = ${NOW} WHERE user_id = ? AND token_hash = ? AND ${VALID} RETURNING id`, [
-      userId,
-      await hashOf(token),
-    ]);
+    const [[found]] = await pool.query(`SELECT id, user_agent AS ua FROM trusted_browsers WHERE user_id = ? AND token_hash = ? AND ${VALID}`, [userId, await hashOf(token)]);
+    if (!found) return null;
+    if (userAgent !== null && deviceKind(String(userAgent).slice(0, 300)) !== deviceKind(found.ua)) return null;
+    await pool.query(`UPDATE trusted_browsers SET last_used_at = ${NOW} WHERE id = ?`, [found.id]);
+    const rows = [{ id: found.id }];
     return rows[0]?.id ?? null;
   } catch (err) {
     console.error('[trust] 기억된 브라우저 확인 실패', err);
@@ -92,21 +94,20 @@ export const touchTrust = claimTrust;
 
 // 2차 인증을 통과했을 때 → { token: 기억표 (한 번만 돌려줌), id }. 이 기기가 그 종류(PC · 모바일)의 인증된 기기가 됨
 // 같은 종류의 예전 인증은 지움 (새 기기가 이김). 다른 종류는 그대로
+// 지우기 · 넣기는 batch 하나로 (해시 계산처럼 기다리는 일을 먼저 끝내서, 동시에 두 기기가 인증해도 같은 종류가 둘 남지 않게)
 export async function rememberBrowser(userId, { userAgent = '', ip = '' } = {}) {
   const token = randomHex(32);
-  const kind = deviceKind(userAgent);
+  const hash = await hashOf(token);
+  const ua = String(userAgent).slice(0, 300); // 저장하는 글자와 같은 것으로 종류를 정함 (나중에 목록 · 비교가 같은 결과)
+  const kind = deviceKind(ua);
   const [old] = await pool.query('SELECT id, user_agent FROM trusted_browsers WHERE user_id = ?', [userId]);
   const replaced = old.filter((r) => deviceKind(r.user_agent) === kind).map((r) => r.id);
-  if (replaced.length) await pool.query('DELETE FROM trusted_browsers WHERE user_id = ? AND id IN (?)', [userId, replaced]);
-  await pool.query(`DELETE FROM trusted_browsers WHERE user_id = ? AND NOT (${VALID})`, [userId]);
-  const [[made]] = await pool.query('INSERT INTO trusted_browsers (user_id, token_hash, user_agent, ip, expires_at) VALUES (?, ?, ?, ?, ?) RETURNING id', [
-    userId,
-    await hashOf(token),
-    String(userAgent).slice(0, 300),
-    String(ip).slice(0, 64),
-    NO_EXPIRY,
+  const results = await batch([
+    ...(replaced.length ? [['DELETE FROM trusted_browsers WHERE user_id = ? AND id IN (?)', [userId, replaced]]] : []),
+    [`DELETE FROM trusted_browsers WHERE user_id = ? AND NOT (${VALID})`, [userId]],
+    ['INSERT INTO trusted_browsers (user_id, token_hash, user_agent, ip, expires_at) VALUES (?, ?, ?, ?, ?) RETURNING id', [userId, hash, ua, String(ip).slice(0, 64), NO_EXPIRY]],
   ]);
-  return { token, id: made.id };
+  return { token, id: results.at(-1).results[0].id };
 }
 
 // ── 목록 · 해제 ── (설정 › 보안 › 기억된 브라우저, 관리자 '사용자' 탭)

@@ -5,8 +5,9 @@ import { deviceLabel, deviceKind } from '../../lib/userAgent.js';
 import { KEEP_LOGIN_DAYS } from './auth.service.js';
 
 // ── 로그인 세션 · 로그인 기록 (2026-12-17, 관리자 페이지 '사용자' 탭) ──
-// 중복 로그인 허용 (0028, 2026-12-18 — 12/17 회의 "중복 로그인 허용"): 로그인 하나 = login_logs 의 한 줄.
-//   새로 로그인해도 다른 기기 · 브라우저의 로그인은 그대로. 끝내는 건 그 줄만 (로그아웃 · 설정에서 다른 기기 끝내기 · 관리자는 전부)
+// 로그인 하나 = login_logs 의 한 줄 (0028, 2026-12-18). 한 계정 PC 1대 · 모바일 1대 (종환님 결정):
+//   같은 종류로 새로 로그인하면 예전 것은 'replaced' 로 끝 (startSession). 다른 종류는 그대로.
+//   끝내는 곳: 로그아웃 · 기기 관리의 원격 로그아웃(revoked) · 비밀번호 변경(다른 기기 전부) · 관리자 강제 · 임시 비밀번호(전부)
 //   (예전 0015: 한 사람은 한 곳에서만 — users.session_id 하나. 그 칸은 이제 "가장 최근 로그인"으로만 남고, 0020 전 로그인을 받아 주는 데 씀)
 // 여기서는 로그인 시작 · 끝내기 · 목록과 기록(login_logs, 0020 · ops_login_failures, 0019)을 맡는다
 
@@ -21,7 +22,8 @@ export const SESSION_OVER = {
 // "로그인 유지"로 들어온 세션은 세션 값 앞에 k 를 붙인다 (2026-12-17). 나머지는 16진수라 겹치지 않음.
 // DB 칸을 새로 만들지 않고도 관리자 페이지가 토큰 기간(7일 · 30일)을 구분하게 (admin.sessions)
 export const KEEP_SID_PREFIX = 'k';
-// 끝낸 자리에 넣는 값 (users.session_id). 토큰의 세션 값은 이 글자로 시작하지 않아서 절대 맞지 않고, "다른 곳 모두"에서도 세지 않음
+// 끝낸 자리에 넣는 값 (users.session_id). 로그인으로 만드는 세션 값은 이 글자로 시작하지 않고, "다른 곳 모두"에서도 세지 않음
+// (봇 내부 호출 currentSessionId 도 이 값은 쓰지 않음)
 const DEAD_SID_PREFIX = 'x';
 const deadSid = () => DEAD_SID_PREFIX + randomHex(16);
 
@@ -37,7 +39,7 @@ export async function startSession(userId, { ip = '', userAgent = '', remember =
     ['UPDATE users SET session_id = ? WHERE id = ?', [sid, userId]],
     [`INSERT INTO login_logs (user_id, session_id, ip, user_agent, last_seen_at, trusted_id) VALUES (?, ?, ?, ?, ${NOW}, ?)`, [userId, sid, ip, String(userAgent).slice(0, 300), trustedId]],
   ]);
-  const kind = deviceKind(userAgent);
+  const kind = deviceKind(String(userAgent).slice(0, 300)); // 저장한 글자와 같은 길이로 판단 (목록 · 비교가 같은 결과)
   const [open] = await pool.query('SELECT DISTINCT session_id AS sid, user_agent AS ua FROM login_logs WHERE user_id = ? AND ended_at IS NULL AND session_id <> ?', [userId, sid]);
   for (const o of open) if (deviceKind(o.ua) === kind) await endSession(userId, o.sid, 'replaced');
   // 0020 전 로그인(줄 없음)은 종류를 몰라서 그대로 — 위에서 users.session_id 를 바꿨으니 예전 규칙으로도 이미 무효
@@ -73,19 +75,22 @@ export async function endAllSessions(userId, reason, { except = null } = {}) {
   if (u?.sid && !u.sid.startsWith(DEAD_SID_PREFIX) && u.sid !== except && !sids.includes(u.sid)) sids.push(u.sid);
   let n = 0;
   for (const sid of sids) if (await endSession(userId, sid, reason)) n += 1;
+  // 세션 값이 없는 아주 예전 토큰(0015 전)은 users.session_id 가 비어 있을 때만 통과 → 비어 있으면 막아 둠 (남길 세션이 없을 때만)
+  if (!except) await pool.query('UPDATE users SET session_id = ? WHERE id = ? AND session_id IS NULL', [deadSid(), userId]);
   return n;
 }
 
-// 무효가 된 토큰(sid)이 왜 끝났는지 → 'forced' | 'revoked' | 'ended' | 'replaced'(기본, 기록이 없을 때도)
+// 무효가 된 토큰(sid)이 왜 끝났는지 → 'forced' | 'revoked' | 'replaced'(같은 종류 새 기기) | 'ended'(나머지 · 기록 없음)
 export async function sessionOverReason(sid) {
-  if (!sid) return 'replaced';
+  if (!sid) return 'ended'; // 세션 값이 없는 아주 예전 토큰
   try {
     const [rows] = await pool.query('SELECT end_reason AS reason FROM login_logs WHERE session_id = ?', [sid]);
     const reason = rows[0]?.reason;
     if (reason === 'forced' || reason === 'revoked') return reason;
-    return ['logout', 'idle', 'closed'].includes(reason) ? 'ended' : 'replaced';
+    if (reason === 'replaced') return 'replaced';
+    return 'ended'; // 로그아웃 · 동작 없음 · 브라우저 닫음 · 기록 없음
   } catch {
-    return 'replaced';
+    return 'ended';
   }
 }
 

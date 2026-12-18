@@ -9,7 +9,8 @@ import { pool } from '../../lib/db.js';
 import { hashPassword, verifyPassword } from '../../lib/crypto.js';
 import { getIo } from '../../realtime/io.js';
 import { ADMIN_ROLES_SQL } from '../../lib/roles.js';
-import { revokeAllTrust } from './trust.service.js'; // 비밀번호가 바뀌면 기억된 브라우저 해제
+import { revokeAllTrust } from './trust.service.js'; // 비밀번호가 바뀌면 인증된 기기 해제
+import { endAllSessions } from './session.service.js'; // 비밀번호가 바뀌면 다른 기기 로그인도 끝냄 (PC 1대 · 모바일 1대, 2026-12-18)
 
 export const PASSWORD_MIN = 6;
 export const PASSWORD_MAX = 100; // PBKDF2 는 긴 글자도 처리하지만 너무 긴 입력으로 CPU 를 쓰지 않게
@@ -133,8 +134,10 @@ export async function issueTempPassword(userId, adminId) {
   if (!rows[0]) return null;
   const temp = makeTempPassword();
   await pool.query('UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?', [await hashPassword(temp), userId]);
-  // 비밀번호가 바뀌었으니 기억된 브라우저도 전부 해제 → 다음 로그인 때 2차 인증부터 다시 (2026-12-18, trust.service)
+  // 비밀번호가 바뀌었으니 인증된 기기도 전부 해제 → 다음 로그인 때 2차 인증부터 다시 (2026-12-18, trust.service)
   await revokeAllTrust(userId);
+  // 로그인돼 있던 기기도 모두 끝냄 (관리자 강제와 같은 이유 'forced'). 예전 비밀번호를 아는 사람이 다른 기기에 남아 있지 않게
+  await endAllSessions(userId, 'forced').catch((err) => console.error('[temp password] 로그인 끝내기 실패', err));
   await pool.query("UPDATE password_reset_requests SET resolved_at = datetime('now', '+9 hours'), resolved_by = ? WHERE user_id = ? AND resolved_at IS NULL", [
     adminId,
     userId,
@@ -157,13 +160,16 @@ export const WRONG_CURRENT_PASSWORD = '지금 비밀번호가 틀려요.';
 
 // ── 비밀번호 바꾸기 (본인) ── 지금 비밀번호가 맞아야 바꿀 수 있다. 바꾸면 "바꿔야 함" 표시도 지움.
 // 반환: null = 성공, 글자 = 안내 (지금 비밀번호 틀림 등)
-export async function changePassword(userId, { currentPassword, newPassword }) {
+// keepSid: 지금 비밀번호를 바꾸는 이 로그인 — 이것만 남기고 다른 기기 로그인은 끝냄 (2026-12-18)
+export async function changePassword(userId, { currentPassword, newPassword }, { keepSid = null } = {}) {
   const rule = checkPassword(newPassword);
   if (rule) return rule;
   if (!(await checkCurrentPassword(userId, currentPassword))) return WRONG_CURRENT_PASSWORD;
   if (currentPassword === newPassword) return '지금과 다른 비밀번호로 정해 주세요.';
   await pool.query('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', [await hashPassword(newPassword), userId]);
-  // 비밀번호를 바꾸면 기억된 브라우저도 전부 해제 (지금 쓰는 브라우저 포함) — 예전 비밀번호를 누가 알았을 때를 대비 (2026-12-18)
+  // 비밀번호를 바꾸면 인증된 기기도 전부 해제 (지금 쓰는 기기 포함) — 예전 비밀번호를 누가 알았을 때를 대비 (2026-12-18)
   await revokeAllTrust(userId);
+  // 다른 기기의 로그인도 끝냄 (지금 이 로그인만 남김). 한 계정에 PC · 모바일 두 곳이 로그인돼 있을 수 있어서 (2026-12-18)
+  await endAllSessions(userId, 'revoked', { except: keepSid }).catch((err) => console.error('[password] 다른 기기 로그아웃 실패', err));
   return null;
 }

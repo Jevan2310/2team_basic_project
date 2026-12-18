@@ -106,3 +106,26 @@ test('기기 관리: 로그인 기록에 인증된 기기 번호가 남고 목�
   const again = await listOpenSessions(7, { currentSid: a });
   assert.deepEqual(again.map((s) => s.trustId).sort(), [3, 4]);
 });
+
+test('비밀번호 바꾸기: 지금 로그인만 남고 다른 기기는 끝 · 임시 비밀번호: 모두 끝 (forced)', async () => {
+  const { changePassword, issueTempPassword } = await import('../src/modules/auth/recovery.service.js');
+  const { hashPassword } = await import('../src/lib/crypto.js');
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = 7').run(await hashPassword('Old-pass-2026!'));
+  const pc = await startSession(7, PC);
+  const phone = await startSession(7, PHONE);
+  assert.equal(await changePassword(7, { currentPassword: 'Old-pass-2026!', newPassword: 'New-pass-2026!' }, { keepSid: pc }), null);
+  assert.deepEqual([await valid(pc), await valid(phone)], [true, false]);
+  assert.equal(await sessionOverReason(phone), 'revoked');
+  assert.ok(await issueTempPassword(7, 1));
+  assert.equal(await valid(pc), false);
+  assert.equal(await sessionOverReason(pc), 'forced');
+});
+
+test('기기 종류: 휴대폰 · 태블릿 · 안드로이드 = 모바일, 데스크톱 UA 를 보내는 아이패드는 PC', async () => {
+  const { deviceKind } = await import('../src/lib/userAgent.js');
+  assert.equal(deviceKind(PHONE.userAgent), 'mobile');
+  assert.equal(deviceKind(TABLET.userAgent), 'mobile');
+  assert.equal(deviceKind('Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 Chrome/131.0 Safari/537.36'), 'mobile');
+  assert.equal(deviceKind(PC.userAgent), 'pc');
+  assert.equal(deviceKind('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15'), 'pc'); // 아이패드 기본 설정
+});

@@ -97,8 +97,8 @@ router.post('/signup', async (c) => {
 });
 
 // 로그인 성공 처리 (회원가입 직후 자동 로그인도 같음) → 토큰
-// 중복 로그인 허용 (0028, 2026-12-18): 로그인 하나를 새로 열고(login_logs 한 줄) 그 세션 값을 토큰에 넣는다. 다른 곳의 로그인은 그대로
-//   (예전 0015 에는 다른 곳을 끊었음 — account:session-replaced 는 이제 보내지 않음)
+// 로그인 하나를 새로 열고(login_logs 한 줄) 그 세션 값을 토큰에 넣는다 (0028, 2026-12-18).
+//   한 계정 PC 1대 · 모바일 1대: 같은 종류의 예전 로그인은 startSession 이 'replaced' 로 끝냄 (account:session-ended). 다른 종류는 그대로
 async function issueLogin(c, user, { remember = false, trustedId = null } = {}) {
   const sid = await startSession(user.id, { ip: clientIp(c), userAgent: c.req.header('User-Agent'), remember, trustedId });
   return signToken(user, sid, { remember });
@@ -148,7 +148,7 @@ router.post('/login', async (c) => {
   // 등록한 게 없으면 예전처럼 바로 로그인 (보안 등록 필수가 켜져 있으면 들어가서 설정 › 보안으로 잠김)
   const methods = await loginMethods(user.id, rpOrNull(c)?.rpID ?? null);
   // 기억된 브라우저면 그 번호 (수단이 없어도 확인해서 기기 관리에서 같은 기기로 묶음)
-  const trustedId = await claimTrust(user.id, trustToken);
+  const trustedId = await claimTrust(user.id, trustToken, { userAgent: c.req.header('User-Agent') ?? '' });
   if (methods.length && !trustedId) {
     const emailTo = methods.includes('email') ? maskEmail(user.workEmail ?? '') : null; // "na**@company.com 으로 보내요" 안내용
     return c.json({ twoFactor: { ticket: await signTicket(user.id, { remember: keep }), methods, emailTo } });
@@ -209,8 +209,8 @@ router.post('/2fa/passkey', async (c) => {
   }
 });
 
-// POST /api/auth/2fa/verify  { ticket, method: 'email'|'otp'|'passkey', code?, response?, trust? }
-//   → { token, user, trustToken? }   trust: "이 브라우저 기억하기" 체크 → 기억표를 같이 줌 (화면이 저장)
+// POST /api/auth/2fa/verify  { ticket, method: 'email'|'otp'|'passkey', code?, response? }
+//   → { token, user, trustToken }   통과하면 이 기기가 인증된 기기 (기억표를 항상 같이 줌, 화면이 저장 — 2026-12-18)
 router.post('/2fa/verify', async (c) => {
   const b = (await body(c)) ?? {};
   const t = await needTicket(c, b.ticket);
@@ -247,8 +247,8 @@ router.post('/2fa/verify', async (c) => {
 // ── 기억된 브라우저 (본인) ──
 // 화면은 기억표를 헤더 X-Trust-Token 으로 보냄 → 목록에서 "지금 쓰는 브라우저" 를 표시하고, touch 에 씀
 
-// POST /api/auth/trust/touch → { valid }  화면을 쓰는 동안 하루 한 번쯤 "아직 쓰는 중" (7일 시계를 다시 0부터)
-//   valid: false 면 이미 풀린 기억 → 화면이 기억표를 지움
+// POST /api/auth/trust/touch → { valid }  화면을 쓰는 동안 하루 한 번쯤 "아직 쓰는 중" (마지막 사용 · 이 로그인과 같은 기기로 묶기)
+//   valid: false 면 이미 풀린 인증(새 기기 · 비밀번호 변경 · 관리자 해제) → 화면이 기억표를 지움
 router.post('/trust/touch', requireAuth, async (c) => {
   const me = c.get('user');
   const trustedId = await touchTrust(me.id, c.req.header('X-Trust-Token') ?? '');
