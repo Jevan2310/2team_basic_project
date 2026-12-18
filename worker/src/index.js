@@ -17,6 +17,7 @@ import adminRoutes from './modules/admin/admin.routes.js'; // 계정 관리 (관
 import meetingRoutes from './modules/meetings/meetings.routes.js';
 import reportRoutes from './modules/reports/reports.routes.js';
 import documentRoutes from './modules/documents/documents.routes.js';
+import securityRoutes from './modules/security/security.routes.js'; // 설정 › 보안 (OTP 등, 2026-12-18)
 import { REALTIME_NAME } from './realtime/io.js';
 import { pullGoogleChanges } from './modules/drive/googleFiles.js';
 import { autoSubmitDue } from './modules/reports/reports.service.js';
@@ -49,6 +50,7 @@ app.route('/api/admin', adminRoutes);
 app.route('/api/meetings', meetingRoutes);
 app.route('/api/reports', reportRoutes);
 app.route('/api/documents', documentRoutes);
+app.route('/api/security', securityRoutes);
 
 // 실시간: WebSocket 연결은 Durable Object 로 그대로 넘긴다 (로그인 확인은 Durable Object 안에서)
 app.get('/ws', (c) => {

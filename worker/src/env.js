@@ -63,6 +63,16 @@ export const config = {
       dailyNeurons: Number(e.AI_DAILY_NEURONS ?? 9500),
     };
   },
+  // OTP 비밀 값을 DB 에 잠가 둘 열쇠 (2026-12-18). 따로 안 정하면 JWT_SECRET 으로 (구글 tokenKey 와 같은 방식).
+  // ※ 나중에 바꾸면 이미 켠 OTP 를 못 풀어서 모두 다시 등록해야 함
+  get otpKey() {
+    const e = getEnv();
+    return e.OTP_ENC_KEY || config.jwtSecret;
+  },
+  // OTP 앱에 보이는 이름 ("TAVO: 내아이디")
+  get otpIssuer() {
+    return getEnv().OTP_ISSUER || 'TAVO';
+  },
   get google() {
     const e = getEnv();
     return {

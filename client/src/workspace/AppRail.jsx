@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
-import Avatar from '../components/users/Avatar.jsx';
 import Icon from '../components/common/Icon.jsx';
 import Logo from '../components/common/Logo.jsx';
 import { isAdmin } from '../lib/roles.js';
@@ -9,11 +8,10 @@ import { useResetCount } from '../lib/useResetCount.js';
 import { useNotices } from '../notices/noticeStore.js';
 import { useApprovalCounts } from './approvalApi.js';
 import { FAVORITE_OPTIONS, MAX_FAVORITES, useRailFavorites } from './railFavorites.js';
-import { THEMES, getTheme, setTheme } from '../lib/theme.js';
 
 // 맨 왼쪽 아이콘 줄 (피그마 시안의 Slim App Sidebar) — Dock 처럼 (2026-12-16):
 //   위 = 홈 · 드라이브 · 채팅(내 부서방) (늘 그대로) / 가운데 = 즐겨찾기 (사람마다 고름: 공지 · 결재 · 공문 · 주간 보고 · 회의실 · 캘린더, railFavorites.js)
-//   그 아래 조직도 (고정) / 맨 아래 = 관리자 · ⚙ 설정 · 로그아웃. ⚙ 설정을 누르면 작은 창: 내 정보 · [프로필 변경] · 화면 테마
+//   그 아래 조직도 (고정) / 맨 아래 = 관리자 · ⚙ 설정 · 로그아웃. ⚙ 설정을 누르면 설정 화면(/settings, 2026-12-18 — 예전엔 작은 창)
 //   (예전 상태 화면 버튼 → 설정으로, 맨 아래 프로필 사진도 설정 안으로 — 2026-12-16 팀 논의) 예전 위쪽 메뉴(메신저 · 드라이브 · 상태 · 프로필 · 로그아웃)를 옮겨 왔다.
 // 휴대폰(아래 막대): 홈 · 드라이브 · 채팅 · 즐겨찾기 앞 3개 · [더보기] — 조직도 · 즐겨찾기 고르기 · 관리자 · 프로필 · 로그아웃은 더보기 시트로 (넘치지 않게)
 // onClickCapture: 저장 안 한 편집 탭이 있을 때 드라이브를 떠나면 한 번 묻기 (App.jsx 의 guardLeave)
@@ -26,7 +24,6 @@ export default function AppRail({ onClickCapture }) {
   const { items: favorites, keys: favoriteKeys, save: saveFavorites } = useRailFavorites(user.id);
   const [editing, setEditing] = useState(false);
   const [more, setMore] = useState(false); // 휴대폰 더보기 시트
-  const [settings, setSettings] = useState(false); // ⚙ 설정 창
   const [tip, setTip] = useState(null); // 마우스를 올린 칸의 이름 (Dock 처럼 옆에 말풍선)
   const { unread: noticeCount } = useNotices();
   const approvalCounts = useApprovalCounts();
@@ -72,7 +69,6 @@ export default function AppRail({ onClickCapture }) {
       {editing && <FavoritesEditor keys={favoriteKeys} onChange={saveFavorites} onClose={() => setEditing(false)} />}
       {more && (
         <MoreSheet
-          user={user}
           admin={isAdmin(user)}
           resetCount={resetCount}
           onPickFavorites={() => {
@@ -91,21 +87,14 @@ export default function AppRail({ onClickCapture }) {
             {resetCount > 0 && <span className="rail-badge" aria-hidden="true">{resetCount > 9 ? '9+' : resetCount}</span>}
           </NavLink>
         )}
-        <div className="rail-settings-wrap">
-          <button type="button" className={`rail-btn ${settings ? 'active' : ''}`} onClick={() => setSettings((v) => !v)} title="설정" aria-label="설정" aria-haspopup="dialog" aria-expanded={settings}>
-            <Icon name="gear" />
-          </button>
-          {settings && (
-            <div className="rail-settings-pop" role="dialog" aria-label="설정">
-              <SettingsBody user={user} onDone={() => setSettings(false)} />
-            </div>
-          )}
-        </div>
+        {/* ⚙ 설정: 누르면 바로 설정 화면 (2026-12-18 — 예전 작은 창 대신, 애플 설정처럼 항목을 먼저 고름) */}
+        <NavLink to="/settings" className={item} title="설정" aria-label="설정">
+          <Icon name="gear" />
+        </NavLink>
         <button type="button" className="rail-btn" onClick={logout} title="로그아웃" aria-label="로그아웃">
           <Icon name="sign-out" className="rail-drawn" />
         </button>
       </div>
-      {settings && <ClickAway selector=".rail-settings-wrap" onAway={() => setSettings(false)} />}
       {tip && (
         <span className="rail-tip" style={{ top: tip.top, left: tip.left }} aria-hidden="true">
           {tip.label}
@@ -193,61 +182,8 @@ function FavoritesEditor({ keys, onChange, onClose }) {
   );
 }
 
-// 설정 내용 (데스크톱 ⚙ 창 · 휴대폰 더보기 공용): 내 정보 + [프로필 변경] + 화면 테마. 나중에 설정 항목이 늘면 여기에
-function SettingsBody({ user, onDone }) {
-  const [theme, setThemeState] = useState(getTheme);
-  return (
-    <div className="rail-settings">
-      <p className="rail-settings-title">설정</p>
-      <div className="rail-settings-me">
-        <Avatar user={user} size={40} />
-        <span className="rail-settings-who">
-          <strong>{user.nickname}</strong>
-          <small>{[user.department, user.title ?? user.position].filter(Boolean).join(' · ')}</small>
-        </span>
-        <Link to="/profile" className="rail-settings-edit" onClick={onDone}>
-          프로필 변경
-        </Link>
-      </div>
-      <p className="rail-settings-label">화면</p>
-      <div className="rail-theme" role="radiogroup" aria-label="화면 테마">
-        {THEMES.map((t) => (
-          <button
-            key={t.value}
-            type="button"
-            role="radio"
-            aria-checked={theme === t.value}
-            className={theme === t.value ? 'on' : ''}
-            onClick={() => {
-              setTheme(t.value);
-              setThemeState(t.value);
-            }}
-          >
-            {t.value === 'system' ? '시스템' : t.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// 바깥을 누르거나 Esc 면 닫기 (selector 안을 누른 건 무시)
-function ClickAway({ selector, onAway }) {
-  useEffect(() => {
-    const onDown = (e) => !e.target.closest(selector) && onAway();
-    const onKey = (e) => e.key === 'Escape' && onAway();
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [selector, onAway]);
-  return null;
-}
-
-// 휴대폰 더보기 시트 (아래에서 올라옴): 조직도 · 즐겨찾기 고르기 · 관리자 · 설정(내 정보 · 프로필 변경 · 화면) · 로그아웃 (상태 화면은 뺌, 2026-12-16). 바깥(어두운 곳) · Esc · 항목을 누르면 닫힘
-function MoreSheet({ user, admin, resetCount, onPickFavorites, onLogout, onClose }) {
+// 휴대폰 더보기 시트 (아래에서 올라옴): 조직도 · 즐겨찾기 고르기 · 관리자 · 설정(→ 설정 화면) · 로그아웃 (상태 화면은 뺌, 2026-12-16). 바깥(어두운 곳) · Esc · 항목을 누르면 닫힘
+function MoreSheet({ admin, resetCount, onPickFavorites, onLogout, onClose }) {
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();
     document.addEventListener('keydown', onKey);
@@ -270,9 +206,9 @@ function MoreSheet({ user, admin, resetCount, onPickFavorites, onLogout, onClose
             {resetCount > 0 && <span className="rail-sheet-count">{resetCount}</span>}
           </Link>
         )}
-        <div className="rail-sheet-settings">
-          <SettingsBody user={user} onDone={onClose} />
-        </div>
+        <Link to="/settings" className="rail-sheet-item" onClick={onClose}>
+          <Icon name="gear" size={20} /> 설정
+        </Link>
         <button
           type="button"
           className="rail-sheet-item danger"

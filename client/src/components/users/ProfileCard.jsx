@@ -182,7 +182,7 @@ function ProfileCard({ user: known, anchor, onClose }) {
             className="primary"
             onClick={() => {
               onClose();
-              navigate('/profile');
+              navigate('/settings/profile');
             }}
           >
             내 프로필 수정
