@@ -31,6 +31,8 @@ const ACTIONS = {
   google_expiry: ['구글 유지기간', 'warn'],
   security_required: ['보안 등록 필수', 'warn'], // 관리자 › 정책 스위치 (2026-12-18)
   force_logout: ['강제 로그아웃', 'warn'],
+  signup_approve: ['가입 승인', 'ok'], // 가입 요청을 최종 관리자가 승인 → 계정 생김 (2026-12-18 포너)
+  signup_reject: ['가입 거절', 'warn'], // 가입 요청을 거절 → 요청만 지움
   trust_revoke: ['인증된 기기 해제', 'warn'], // 2차 인증을 건너뛰던 기기를 관리자가 끊음 (2026-12-18)
   chat_flag: ['채팅 신고 처리', 'ok'],
   ops_report: ['오류 신고 처리', 'ok'],

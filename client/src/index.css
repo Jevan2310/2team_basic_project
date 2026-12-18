@@ -927,7 +927,7 @@ button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.og-person):not(.pe
 .auth-form .pw-toggle:active { background: #e8ebf0; }
 .auth-form .pw-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 0; }
 /* 위쪽 안내 한 줄 · 아이디/비밀번호 찾기 링크 줄 */
-.auth-notice { margin: 0; padding: 11px 14px; border-radius: 8px; background: var(--primary-soft); color: var(--text); font-size: 14px; line-height: 1.55; } /* 로그인 화면 안내 (로그아웃된 이유) */
+.auth-notice { margin: 0; padding: 11px 14px; border-radius: 8px; background: var(--primary-soft); color: var(--text); font-size: 14px; line-height: 1.55; word-break: keep-all; text-wrap: pretty; } /* 로그인 화면 안내 (로그아웃된 이유 · 가입 승인 대기). 단어 중간에서 안 끊기게 (2026-12-18) */
 .auth-note { margin: 0 0 2px; color: var(--muted); font-size: 13px; line-height: 1.65; }
 .auth-note small { font-size: inherit; }
 /* 긴 설명은 한 문장씩 줄로 (가운뎃점 목록) */
@@ -1190,6 +1190,8 @@ select.adm-level { width: 92px; }
 @media (max-width: 720px) {
   .page.adm-page { padding: 20px 14px 40px; }
   .adm-tabs { display: flex; overflow-x: auto; scrollbar-width: none; }
+  /* 탭이 좁아져 글자가 세로로 한 자씩 쌓이던 것 → 줄어들지 않고 옆으로 밀어서 보기 (2026-12-18 포너, 사용자 탭 빨간 숫자가 붙으며 더 좁아짐) */
+  .adm-tabs a { flex: none; white-space: nowrap; }
   .adm-add, .adm-search { width: 100%; margin-left: 0; }
   .adm-add input { flex: 1; width: auto; }
   .adm-tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 6px; padding: 10px 8px; }
@@ -1532,7 +1534,11 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
 .security-switch:disabled { opacity: 0.6; cursor: default; }
 
 /* 회원가입: 부서는 고르지 않음 — 신규 입사자 안내 방으로 (2026-12-18) */
-.signup-dept-note { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--d-fill-2, #f1f5f9); font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.signup-dept-note { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--d-fill-2, #f1f5f9); font-size: 13px; line-height: 1.5; color: var(--text-2); word-break: keep-all; text-wrap: pretty; }
+/* 가입 요청을 보낸 뒤 화면 (2026-12-18 포너, SignupPage 의 SignupRequested) */
+.signup-requested { text-align: center; word-break: keep-all; text-wrap: pretty; }
+.signup-requested h2 { margin: 0; font-size: 20px; }
+.signup-requested p { margin: 0; line-height: 1.6; }
 
 /* ── 회사 코드 · 지금 회사 줄 (멀티 테넌시, 2026-12-18 — components/auth/CompanyStep.jsx) ── */
 .company-step-lead { margin: 0 0 4px; font-size: 14px; color: var(--muted); line-height: 1.5; }

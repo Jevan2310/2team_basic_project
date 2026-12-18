@@ -5,6 +5,7 @@ import { api } from '../../lib/api.js';
 import { isAdmin, isOwner, roleLabel } from '../../lib/roles.js';
 import Avatar from '../../components/users/Avatar.jsx';
 import Dialog from '../../components/common/Dialog.jsx';
+import SignupRequests from './SignupRequests.jsx';
 import './usersPanel.css';
 
 // 관리자 페이지 '사용자' 탭 (/admin/users, 관리자 이상) — 2026-12-17 포너
@@ -65,8 +66,11 @@ export default function UsersPanel() {
   );
   const count = (key) => (key === 'all' ? users.length : users.filter((u) => u.state === key).length);
 
+  // 위: 가입 요청 (2026-12-18 포너 — 팀 논의로 사용자 탭 위쪽에) / 아래: 사용자 목록. 승인하면 목록을 바로 다시 불러옴
   return (
-    <section className="adm-card" aria-label="사용자">
+    <div className="usr-stack">
+      <SignupRequests onApproved={load} />
+      <section className="adm-card" aria-label="사용자">
       <header className="adm-card-head">
         <div className="adm-seg" role="group" aria-label="상태로 걸러 보기">
           {FILTERS.map((f) => (
@@ -103,7 +107,8 @@ export default function UsersPanel() {
         </div>
       )}
       {openId && <PersonDialog key={openId} userId={openId} onClose={() => setOpenId(null)} onChanged={load} />}
-    </section>
+      </section>
+    </div>
   );
 }
 

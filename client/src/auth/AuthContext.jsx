@@ -371,8 +371,16 @@ export function AuthProvider({ children }) {
     return () => clearInterval(timer);
   }, [token, trustUser]);
 
+  // 가입 승인 (2026-12-18 포너): 보통 가입은 서버가 "요청"만 받고 토큰을 주지 않는다 (202 { pending: true, nickname })
+  //   → 로그인하지 않고 { pending, nickname } 를 돌려줘서 가입 화면이 "승인을 기다려요" 안내로 바뀜.
+  //   토큰이 오면(예전 방식 · 회사 만들기) 그대로 로그인
   const signup = useCallback(
-    async (form) => saveLogin(await api('/auth/signup', { method: 'POST', body: form })),
+    async (form) => {
+      const res = await api('/auth/signup', { method: 'POST', body: form });
+      if (res.pending) return { pending: true, nickname: res.nickname };
+      saveLogin(res);
+      return { pending: false };
+    },
     [saveLogin],
   );
 

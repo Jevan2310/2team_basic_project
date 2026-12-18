@@ -1,6 +1,7 @@
 import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth.js';
 import { useResetCount } from '../../lib/useResetCount.js';
+import { useSignupCount } from '../../lib/useSignupCount.js';
 import { isAdmin, isOwner, roleLabel } from '../../lib/roles.js';
 import OrgPanel from './OrgPanel.jsx';
 import AccountsPanel from './AccountsPanel.jsx';
@@ -24,7 +25,7 @@ const TABS = [
   { key: 'ops', label: '대시보드', desc: '놓치면 안 되는 경고와 서비스 상태, 채팅 · 봇 · 결재 지표를 한눈에 봐요. 칸을 누르면 자세한 기록으로 가요.', preview: true },
   { key: 'org', label: '조직', desc: '부서를 만들고 사람의 부서 · 직책 · 권한을 정해요.' },
   { key: 'accounts', label: '계정', desc: '비밀번호를 잊은 사람에게 임시 비밀번호를 만들어 주고, 구글 연결 유지기간을 정해요.' },
-  { key: 'users', label: '사용자', desc: '누가 접속 중인지, 언제 어디서 로그인했는지 보고, 필요하면 로그아웃시켜요.' },
+  { key: 'users', label: '사용자', desc: '가입 요청을 승인하고, 누가 접속 중인지, 언제 어디서 로그인했는지 보고, 필요하면 로그아웃시켜요.' },
   { key: 'logs', label: '로그', desc: '누가 언제 무엇을 했는지 기록을 봐요. 관리자 작업은 모두 여기에 남아요.' },
   { key: 'data', label: '데이터', desc: '데이터베이스 · 저장소 현황을 보고, 표 내용을 확인하고, 오래된 기록을 정리해요.', ownerOnly: true },
   { key: 'policy', label: '정책', desc: '보안 등록 필수 · 약관 · 비밀번호 규칙을 정해요.', ownerOnly: true },
@@ -34,6 +35,7 @@ export default function AdminPage() {
   const { user, token } = useAuth();
   const { tab } = useParams();
   const resetCount = useResetCount(token, isAdmin(user));
+  const signupCount = useSignupCount(token, isOwner(user)); // 가입 요청 (2026-12-18 포너): '사용자' 탭 빨간 숫자 — 승인할 수 있는 최종 관리자에게만
 
   if (!isAdmin(user)) return <Navigate to="/" replace />;
   const tabs = TABS.filter((t) => !t.ownerOnly || isOwner(user));
@@ -51,6 +53,7 @@ export default function AdminPage() {
           <NavLink key={t.key} to={`/admin/${t.key}`} className={({ isActive }) => (isActive ? 'on' : '')}>
             {t.label}
             {t.key === 'accounts' && resetCount > 0 && <span className="adm-tab-badge">{resetCount}</span>}
+            {t.key === 'users' && signupCount > 0 && <span className="adm-tab-badge">{signupCount}</span>}
             {t.ownerOnly && <span className="adm-tab-owner">최종</span>}
             {t.preview && <span className="adm-tab-owner">시험 중</span>}
           </NavLink>

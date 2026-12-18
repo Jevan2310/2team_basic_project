@@ -39,9 +39,12 @@ export default function SignupPage({ newCompany = null, onBack, onOwnerReady, in
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // 가입 요청을 보냄 (2026-12-18 포너): { nickname } → 칸 대신 "승인을 기다려요" 안내. 새로 고침하면 다시 빈 가입 화면 (요청은 서버에 남아 있음)
+  const [requested, setRequested] = useState(null);
 
   // 이미 로그인했으면 처음 화면으로 (로그인 화면과 같게, 예전엔 /drive)
   if (user) return <Navigate to="/" replace />;
+  if (requested) return <SignupRequested nickname={requested.nickname} company={company} />;
   // 회사가 없으면(처음이거나 [바꾸기]) 이 화면에서 바로 회사 찾기 → 고르면 채우던 칸 그대로 가입 계속
   if (!newCompany && !company)
     return (
@@ -76,7 +79,8 @@ export default function SignupPage({ newCompany = null, onBack, onOwnerReady, in
       // 동의 여부 + 화면이 보여 준 약관 버전 (서버가 지금 버전과 비교)
       const owner = { ...body, ...trimContact(body), username: body.username.trim(), consentVersions: currentConsentVersions() };
       if (newCompany) return onOwnerReady(owner, form); // 회사 메일 인증 단계로 (만들기는 그다음)
-      await signup(owner);
+      const result = await signup(owner);
+      if (result?.pending) return setRequested({ nickname: result.nickname }); // 승인 대기 → 안내 화면
       navigate('/', { replace: true });
     } catch (err) {
       setError(err.message);
@@ -135,16 +139,53 @@ export default function SignupPage({ newCompany = null, onBack, onOwnerReady, in
           <FieldError id="err-nickname">{shown('nickname')}</FieldError>
         </label>
         {/* 부서는 고르지 않음 — 가입하면 부서 없음 → '신규 입사자 안내' 방으로 (2026-12-18). 실제 부서는 관리자가 조직도에서 */}
-        {!newCompany && <p className="signup-dept-note">가입하면 <strong>신규 입사자 안내</strong> 방에서 인사팀의 안내를 받아요. 부서는 관리자가 정해 주면 그 부서 방으로 옮겨져요.</p>}
+        {/* 가입 승인 (2026-12-18 포너): 가입은 요청 → 최종 관리자가 승인해야 로그인 */}
+        {!newCompany && (
+          <p className="signup-dept-note">
+            가입하면 <strong>최종 관리자의 승인</strong>을 기다려요.
+            <br />
+            승인되면 <strong>신규 입사자 안내</strong> 방에서 인사팀의 안내를 받고,
+            <br />
+            부서는 관리자가 정해 줘요.
+          </p>
+        )}
         <ContactFields form={form} onChange={onChange} onBlur={onBlur} errorOf={shown} />
         {/* 약관 동의 (필수 2개, 2026-12-15). 안내는 제출했을 때만 */}
         <ConsentFields agreements={form.agreements} onChange={(agreements) => setForm((prev) => ({ ...prev, agreements }))} error={submitted ? errors.consent : undefined} />
         <FormError>{error}</FormError>
-        <button type="submit" className="auth-submit" disabled={submitting}>{submitting ? '가입 중…' : newCompany ? '다음: 회사 메일 인증' : '가입하기'}</button>
+        <button type="submit" className="auth-submit" disabled={submitting}>{submitting ? (newCompany ? '확인 중…' : '보내는 중…') : newCompany ? '다음: 회사 메일 인증' : '가입 요청 보내기'}</button>
       </form>
       <p className="auth-switch">
         이미 계정이 있으신가요? <Link to="/login" className="auth-switch-link">로그인</Link>
       </p>
+    </main>
+  );
+}
+
+// 가입 요청을 보낸 뒤 화면 (2026-12-18 포너). 아직 계정이 없으니 로그인 링크만 — 승인 전에 로그인하면 "승인을 기다리는 중" 안내가 나옴
+function SignupRequested({ nickname, company }) {
+  return (
+    <main className="page auth-page">
+      <h1 className="auth-brand" aria-label="TAVO 가입 요청 완료">
+        <Logo size={44} className="auth-logo" />
+      </h1>
+      <section className="auth-form signup-requested" role="status">
+        <h2>가입 요청을 보냈어요</h2>
+        {/* 줄은 뜻 단위로 직접 나눔 (좁은 화면에서 "로그인할 / 수 있어요"처럼 끊기지 않게) */}
+        <p>
+          <strong>{nickname}</strong>님의 가입 요청을
+          <br />
+          {company?.name ? <strong>{company.name}</strong> : '회사'} 최종 관리자에게 보냈어요.
+        </p>
+        <p className="muted">
+          승인되면 방금 정한 아이디로 로그인해요.
+          <br />
+          늦어지면 회사 관리자에게 알려 주세요.
+        </p>
+        <Link to="/login" className="auth-submit-link">
+          로그인 화면으로
+        </Link>
+      </section>
     </main>
   );
 }
