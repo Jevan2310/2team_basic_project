@@ -4,15 +4,17 @@
 export const cellName = (slug) => `company:${slug}`;
 export const cellStub = (env, slug) => env.REALTIME.get(env.REALTIME.idFromName(cellName(slug)));
 
-const H = { slug: 'X-TT-Company', name: 'X-TT-Company-Name', bootstrap: 'X-TT-Bootstrap' };
+const H = { slug: 'X-TT-Company', name: 'X-TT-Company-Name', bootstrap: 'X-TT-Bootstrap', verified: 'X-TT-Verified-Email' };
 
 // bootstrap: 새 회사의 첫 사람(최종 관리자) 만들기 — index.js 의 POST /api/platform/companies 만 붙임
-export function tenantRequest(request, company, { bootstrap = false } = {}) {
+//   verifiedEmail: 입구가 코드로 확인한 최종 관리자 메일 → 회사 메일 "인증됨"으로 저장
+export function tenantRequest(request, company, { bootstrap = false, verifiedEmail = null } = {}) {
   const headers = new Headers(request.headers);
   for (const k of [...headers.keys()]) if (k.toLowerCase().startsWith('x-tt-')) headers.delete(k);
   headers.set(H.slug, company.slug);
   headers.set(H.name, encodeURIComponent(company.name));
   if (bootstrap) headers.set(H.bootstrap, '1');
+  if (bootstrap && verifiedEmail) headers.set(H.verified, verifiedEmail);
   return new Request(request, { headers });
 }
 
@@ -22,3 +24,4 @@ export function readTenant(request) {
 }
 
 export const isBootstrap = (request) => request.headers.get(H.bootstrap) === '1';
+export const verifiedEmailOf = (request) => request.headers.get(H.verified);

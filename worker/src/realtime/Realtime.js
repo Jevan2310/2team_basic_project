@@ -13,7 +13,7 @@ import { prefixedBucket } from '../tenant/r2Prefix.js';
 import { MIGRATIONS } from '../tenant/migrations.js';
 import { importLegacy } from '../tenant/legacyImport.js';
 import { LEGACY } from '../tenant/platform.js';
-import { readTenant, isBootstrap } from '../tenant/route.js';
+import { readTenant, isBootstrap, verifiedEmailOf } from '../tenant/route.js';
 import { runScheduledTasks } from '../tenant/scheduled.js';
 
 // ── 회사 객체 (멀티 테넌시, 2026-12-18) ──
@@ -357,8 +357,24 @@ export class Realtime extends DurableObject {
       "UPDATE users SET role = 'owner', department = COALESCE((SELECT name FROM departments WHERE name = '경영지원팀'), department) WHERE id = ?",
       data.user.id,
     );
+    // 입구가 코드로 확인한 회사 메일 → "인증됨" (0022: 인증한 주소가 지금 work_email 과 같을 때만 인증으로 봄)
+    const verified = verifiedEmailOf(request);
+    if (verified) {
+      sql.exec(
+        "UPDATE users SET work_email_verified = ?, work_email_verified_at = datetime('now', '+9 hours') WHERE id = ? AND lower(work_email) = ?",
+        verified,
+        data.user.id,
+        verified,
+      );
+    }
     this.userCache.delete(data.user.id);
     return Response.json({ ...data, user: { ...data.user, role: 'owner' } }, { status: 201 });
+  }
+
+  // 회사 코드 찾기 (index.js): 이 회사에 이 메일의 최종 관리자가 있는지
+  async ownerHasEmail(company, email) {
+    await this.ensureCompany(company);
+    return this.ctx.storage.sql.exec("SELECT 1 FROM users WHERE role = 'owner' AND lower(work_email) = ? LIMIT 1", String(email).toLowerCase()).toArray().length > 0;
   }
 
   // 지금 접속 수 (상태 화면·시험용)

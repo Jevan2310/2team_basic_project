@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { api } from '../lib/api.js';
 import { useAuth } from '../auth/useAuth.js';
 import Logo from '../components/common/Logo.jsx';
 import { FieldError, FormError } from '../components/auth/AuthFields.jsx';
@@ -9,8 +10,9 @@ import SignupPage from './SignupPage.jsx';
 // 새 회사 만들기 (멀티 테넌시, 2026-12-18) — 누구나. 슬랙의 "워크스페이스 만들기" 같은 것
 //   1단계: 회사 이름 · 회사 코드 (직원이 로그인할 때 넣는 코드, 겹치면 안 됨)
 //   2단계: 그 회사의 최종 관리자 계정 = 회원가입 칸 그대로 (SignupPage newCompany)
+//   3단계: 최종 관리자 회사 메일로 6자리 코드 → 맞으면 회사를 만듦 (회사 코드를 잊었을 때 이 메일로 찾음 — 로그인 화면 › 회사 코드를 모르겠어요)
 // 만들면 그 회사로 바뀌고 바로 로그인. 회사 기본 구성(부서 6개 · 공지방 · 공유 폴더 · 봇 · 회의실)은 서버가 넣어 줌
-// 서버: POST /api/platform/companies (worker/src/index.js)
+// 서버: POST /api/platform/email-code → POST /api/platform/companies (worker/src/index.js)
 function companyErrors({ name, slug }) {
   const e = {};
   if (name.trim().length < 2 || name.trim().length > 30) e.name = '회사 이름은 2~30자로 적어 주세요.';
@@ -25,9 +27,20 @@ export default function NewCompanyPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(null); // 1단계를 마친 { name, slug }
+  const [owner, setOwner] = useState(null); // 2단계를 마친 { owner(보낼 값), form(돌아갈 때 채울 값) }
 
   if (user) return <Navigate to="/" replace />;
-  if (ready) return <SignupPage newCompany={ready} onBack={() => setReady(null)} />;
+  // "계정 정보 고치기" → 2단계로, 채운 칸은 그대로
+  if (ready && owner?.owner) return <EmailCodeStep company={ready} owner={owner.owner} onBack={() => setOwner((o) => ({ form: o.form, owner: null }))} />;
+  if (ready)
+    return (
+      <SignupPage
+        newCompany={ready}
+        onBack={() => setReady(null)}
+        initialForm={owner?.form ?? null}
+        onOwnerReady={(o, form) => setOwner({ owner: o, form })}
+      />
+    );
 
   const errors = companyErrors(form);
   const shown = (k) => (submitted ? errors[k] : undefined);
@@ -76,6 +89,94 @@ export default function NewCompanyPage() {
       <p className="auth-switch">
         이미 회사가 있나요? <Link to="/login" className="auth-switch-link">로그인</Link>
       </p>
+    </main>
+  );
+}
+
+// 3단계: 회사 메일 인증 코드 → 회사 만들기
+function EmailCodeStep({ company, owner, onBack }) {
+  const { createCompany } = useAuth();
+  const navigate = useNavigate();
+  const [code, setCode] = useState('');
+  const [sent, setSent] = useState(null); // { sentTo, demo, demoCode? }
+  const [wait, setWait] = useState(0); // 다시 보내기까지 남은 초
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const first = useRef(false);
+
+  const send = async () => {
+    setError('');
+    try {
+      const r = await api('/platform/email-code', { method: 'POST', body: { email: owner.workEmail } });
+      setSent(r);
+      setWait(60);
+    } catch (err) {
+      setError(err.message);
+      if (err.status === 429) setWait(60);
+    }
+  };
+
+  // 이 단계에 들어오면 바로 한 번 보냄 (StrictMode 에서 두 번 안 가게)
+  useEffect(() => {
+    if (first.current) return;
+    first.current = true;
+    send();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!wait) return undefined;
+    const t = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!/^\d{6}$/.test(code.trim())) return setError('메일로 받은 6자리 숫자를 넣어 주세요.');
+    setBusy(true);
+    try {
+      await createCompany(company, owner, code.trim());
+      navigate('/', { replace: true });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="page auth-page">
+      <h1 className="auth-brand" aria-label="TAVO 새 회사 만들기">
+        <Logo size={44} className="auth-logo" />
+      </h1>
+      <p className="company-line">
+        <strong>{company.name}</strong>
+        <span className="muted">{company.slug}</span>
+      </p>
+      <form className="auth-form" onSubmit={onSubmit} noValidate>
+        <p className="company-step-lead">
+          최종 관리자 회사 메일 <strong>{owner.workEmail}</strong> 로 6자리 인증 코드를 보냈어요. 10분 안에 넣어 주세요.
+        </p>
+        {sent?.demo && (
+          <p className="auth-notice">
+            <small>시연 모드 (메일 설정 없음) — 코드: <strong>{sent.demoCode}</strong></small>
+          </p>
+        )}
+        <div className="email-code-row">
+          <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" aria-label="인증 코드" autoFocus />
+        </div>
+        <FormError>{error}</FormError>
+        <button type="submit" className="auth-submit" disabled={busy}>{busy ? '만드는 중…' : '회사 만들기'}</button>
+        <p className="auth-find">
+          <a href="#resend" onClick={(e) => (e.preventDefault(), wait ? null : send())} aria-disabled={wait > 0}>
+            {wait ? `다시 보내기 (${wait}초)` : '코드 다시 보내기'}
+          </a>
+          <span className="auth-find-sep" aria-hidden="true">|</span>
+          <a href="#back" onClick={(e) => (e.preventDefault(), onBack())}>
+            계정 정보 고치기
+          </a>
+        </p>
+      </form>
     </main>
   );
 }

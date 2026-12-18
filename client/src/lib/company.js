@@ -53,6 +53,14 @@ export async function lookupCompany(slug) {
   return data.company;
 }
 
+// 회사 찾기 (로그인 화면 자동 완성): 이름 일부 · 코드 앞부분 → [{ slug, name }] 최대 5개
+export async function searchCompanies(text) {
+  const res = await fetch(`/api/platform/companies?q=${encodeURIComponent(String(text ?? '').trim())}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message ?? '회사를 찾지 못했어요.');
+  return data.companies ?? [];
+}
+
 // 회사 코드 규칙 (서버 tenant/platform.js SLUG_RULE 과 같게)
 export const COMPANY_SLUG_RULE = /^[a-z][a-z0-9-]{2,19}$/;
 

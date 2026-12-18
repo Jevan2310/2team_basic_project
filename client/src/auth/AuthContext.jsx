@@ -332,10 +332,10 @@ export function AuthProvider({ children }) {
     [saveLogin],
   );
 
-  // 새 회사 만들기 (멀티 테넌시, 2026-12-18): 회사 + 최종 관리자 계정을 한 번에 → 이 브라우저의 회사를 바꾸고 바로 로그인
+  // 새 회사 만들기 (멀티 테넌시, 2026-12-18): 회사 + 최종 관리자 계정을 한 번에 (회사 메일 인증 코드와 같이) → 이 브라우저의 회사를 바꾸고 바로 로그인
   const createCompany = useCallback(
-    async (company, owner) => {
-      const data = await api('/platform/companies', { method: 'POST', body: { company, owner } });
+    async (company, owner, emailCode) => {
+      const data = await api('/platform/companies', { method: 'POST', body: { company, owner, emailCode } });
       setCompany(data.company);
       return saveLogin(data);
     },

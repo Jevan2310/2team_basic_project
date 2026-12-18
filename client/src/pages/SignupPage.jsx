@@ -28,11 +28,12 @@ function signupErrors(form) {
 
 // newCompany: 새 회사 만들기의 둘째 단계 (pages/NewCompanyPage.jsx, 멀티 테넌시 2026-12-18) → 같은 칸으로 그 회사의 최종 관리자 계정을 만든다
 //   없으면 보통 가입: 지금 회사(lib/company.js)에 가입. 회사가 아직 없으면 로그인 화면(회사 코드 입력)으로
-export default function SignupPage({ newCompany = null, onBack }) {
-  const { user, signup, createCompany } = useAuth();
+//   onOwnerReady(owner): newCompany 일 때 칸을 다 맞게 채우면 부름 → 다음 단계(회사 메일 인증 코드, NewCompanyPage)로. initialForm: 그 단계에서 돌아왔을 때 채워 둘 값
+export default function SignupPage({ newCompany = null, onBack, onOwnerReady, initialForm = null }) {
+  const { user, signup } = useAuth();
   const company = useCompany();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ username: '', password: '', passwordCheck: '', nickname: '', ...EMPTY_CONTACT, agreements: {} });
+  const [form, setForm] = useState(() => initialForm ?? { username: '', password: '', passwordCheck: '', nickname: '', ...EMPTY_CONTACT, agreements: {} });
   // touched: 한 번이라도 들어갔다 나온 칸 → 그 칸만 안내를 보여 줌 (처음부터 빨간 글씨가 가득하지 않게). 제출하면 전부
   const [touched, setTouched] = useState({});
   const [submitted, setSubmitted] = useState(false);
@@ -65,7 +66,8 @@ export default function SignupPage({ newCompany = null, onBack }) {
       const { passwordCheck: _, ...body } = form;
       // 동의 여부 + 화면이 보여 준 약관 버전 (서버가 지금 버전과 비교)
       const owner = { ...body, ...trimContact(body), username: body.username.trim(), consentVersions: currentConsentVersions() };
-      await (newCompany ? createCompany(newCompany, owner) : signup(owner));
+      if (newCompany) return onOwnerReady(owner, form); // 회사 메일 인증 단계로 (만들기는 그다음)
+      await signup(owner);
       navigate('/', { replace: true });
     } catch (err) {
       setError(err.message);
@@ -95,7 +97,7 @@ export default function SignupPage({ newCompany = null, onBack }) {
       <form className="auth-form" onSubmit={onSubmit} noValidate>
         {newCompany && (
           <p className="company-step-lead">
-            이 회사의 <strong>최종 관리자</strong> 계정을 만들어요. 가입하면 경영지원팀으로 들어가고, 직원은 회사 코드 <strong>{newCompany.slug}</strong> 로 가입해요.
+            이 회사의 <strong>최종 관리자</strong> 계정을 만들어요. 경영지원팀으로 들어가고, 직원은 회사 코드 <strong>{newCompany.slug}</strong> 로 가입해요. <strong>회사 메일</strong>은 다음 단계에서 인증해요 (회사 코드를 잊었을 때 이 메일로 찾아요).
           </p>
         )}
         <p className="auth-note">
@@ -129,7 +131,7 @@ export default function SignupPage({ newCompany = null, onBack }) {
         {/* 약관 동의 (필수 2개, 2026-12-15). 안내는 제출했을 때만 */}
         <ConsentFields agreements={form.agreements} onChange={(agreements) => setForm((prev) => ({ ...prev, agreements }))} error={submitted ? errors.consent : undefined} />
         <FormError>{error}</FormError>
-        <button type="submit" className="auth-submit" disabled={submitting}>{submitting ? '가입 중…' : newCompany ? '회사 만들기' : '가입하기'}</button>
+        <button type="submit" className="auth-submit" disabled={submitting}>{submitting ? '가입 중…' : newCompany ? '다음: 회사 메일 인증' : '가입하기'}</button>
       </form>
       <p className="auth-switch">
         이미 계정이 있으신가요? <Link to="/login" className="auth-switch-link">로그인</Link>

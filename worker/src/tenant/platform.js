@@ -36,6 +36,16 @@ function ensureTables(db) {
         r2_writes   INTEGER NOT NULL DEFAULT 0,
         ai_neurons  REAL NOT NULL DEFAULT 0
       )`),
+      // 회사 밖에서 보내는 메일 코드 (새 회사 만들기의 최종 관리자 메일 인증, 회사 코드 찾기 메일 간격) — tenant/platformMail.js
+      db.prepare(`CREATE TABLE IF NOT EXISTS platform_email_codes (
+        email       TEXT NOT NULL,
+        purpose     TEXT NOT NULL,
+        code_hash   TEXT NULL,
+        attempts    INTEGER NOT NULL DEFAULT 0,
+        expires_at  INTEGER NOT NULL,
+        created_at  INTEGER NOT NULL,
+        PRIMARY KEY (email, purpose)
+      )`),
       db.prepare('INSERT OR IGNORE INTO companies (slug, name) VALUES (?, ?)').bind(LEGACY.slug, LEGACY.name),
     ])
     .catch((err) => {
@@ -45,7 +55,7 @@ function ensureTables(db) {
   return ready;
 }
 
-async function q(sql, ...values) {
+export async function q(sql, ...values) {
   const db = platformDb();
   await ensureTables(db);
   return (await db.prepare(sql).bind(...values).all()).results;
@@ -66,6 +76,24 @@ export async function findCompany(slug) {
 }
 
 export const listCompanies = () => q('SELECT slug, name, created_at AS createdAt FROM companies ORDER BY created_at');
+
+// 로그인 화면의 회사 찾기 (2026-12-18): 이름 일부 또는 코드 앞부분 → 최대 5개 { slug, name }
+// 누구나 볼 수 있다 (시연용 · 회사 최대 5개라 정함). 한 글자부터, % _ 는 글자 그대로 찾음
+export async function searchCompanies(text) {
+  const word = String(text ?? '').trim().toLowerCase().slice(0, 30);
+  if (!word) return [];
+  const like = word.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+  return q(
+    `SELECT slug, name FROM companies
+      WHERE lower(name) LIKE ? ESCAPE '\\' OR slug LIKE ? ESCAPE '\\'
+      ORDER BY (slug = ?) DESC, (slug LIKE ? ESCAPE '\\') DESC, name
+      LIMIT 5`,
+    `%${like}%`,
+    `${like}%`,
+    word,
+    `${like}%`,
+  );
+}
 
 // 새 회사 자리 잡기 (회사 코드가 겹치면 null). 최종 관리자 만들기에 실패하면 removeCompany 로 되돌림
 export async function claimCompany(slug, name) {
