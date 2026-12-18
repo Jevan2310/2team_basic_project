@@ -4,10 +4,14 @@ import { api } from '../../lib/api.js';
 import { toSquareJpeg } from '../../lib/image.js';
 import Avatar from '../../components/users/Avatar.jsx';
 import ContactFields from '../../components/users/ContactFields.jsx';
+import GoogleEmailDialog from '../../components/users/GoogleEmailDialog.jsx';
+import { Link } from 'react-router-dom';
 import { contactOf } from '../../lib/contact.js';
 
-// 내 정보에서 고치는 칸은 이름 · 전화번호만. 메일(회사 · 구글)은 설정 › 보안에서 넣고 인증 (2026-12-18)
-// → 여기서 메일을 같이 보내면 보안에서 바꾼 메일을 예전 값으로 되돌릴 수 있어서, 보내는 칸에서 아예 뺀다
+// 내 정보의 저장 버튼으로 보내는 칸은 이름 · 전화번호만 (2026-12-18)
+//   회사 메일: 보기만 — 본인 인증용이라 설정 › 보안 › 이메일 인증에서 바꾸고 인증
+//   구글 메일: 이 화면의 "메일" 묶음에서 따로 저장 (GoogleEmailDialog — 드라이브 구글 문서 공유용, 본인 인증과 상관없음)
+// → 저장 버튼에 메일을 같이 보내면 다른 곳에서 바꾼 메일을 예전 값으로 되돌릴 수 있어서, 보내는 칸에서 아예 뺀다
 const phoneOf = (user) => {
   const { officePhone, mobilePhone } = contactOf(user);
   return { officePhone, mobilePhone };
@@ -21,6 +25,7 @@ export default function ProfileSettings() {
   const { token, user, updateUser } = useAuth();
   // 부서는 여기서 못 바꿈 (관리자가 조직도에서, 2026-12-09) → 폼에는 이름·연락처만
   const [form, setForm] = useState({ nickname: user.nickname, ...phoneOf(user) });
+  const [googleDialog, setGoogleDialog] = useState(false); // 구글 메일 바꾸기 창
   // 성공 안내("저장했어요." 등)는 화면 아래 가운데 작은 팝업으로 잠깐 (2026-12-09, 예전엔 맨 아래 작은 글씨라 잘 안 보였음).
   // 실패 안내는 금방 사라지면 놓치기 쉬워서 저장 버튼 바로 위에 남겨 둔다
   // toast: { text, n, left, bottom, leaving }
@@ -154,7 +159,29 @@ export default function ProfileSettings() {
           <input value={user.department ?? '부서 없음'} disabled />
         </label>
         </section>
-        {/* 이메일 칸은 설정 › 보안으로 옮김 (2026-12-18, 넣고 바로 인증) */}
+        {/* 메일 (2026-12-18): 회사 메일은 보기만(보안에서 인증 · 변경), 구글 메일은 여기서 */}
+        <section className="profile-group" aria-labelledby="pg-mail">
+          <h2 id="pg-mail" className="profile-group-title">메일</h2>
+          <div className="profile-mail-row">
+            <div>
+              <strong>회사 메일</strong>
+              <span>{user.workEmail || '없음'}</span>
+              <small className="muted">본인 인증에 써요. 바꾸기 · 인증은 <Link to="/settings/security/email">보안 › 이메일 인증</Link>에서 해요.</small>
+            </div>
+          </div>
+          <div className="profile-mail-row">
+            <div>
+              <strong>
+                구글 메일 <small className="muted">선택</small>
+              </strong>
+              <span>{user.googleEmail || '없음'}</span>
+              <small className="muted">드라이브의 구글 문서 · 시트 · 슬라이드를 공유받을 때 써요. 본인 인증과는 상관없어요.</small>
+            </div>
+            <button type="button" className="secondary" onClick={() => setGoogleDialog(true)}>
+              {user.googleEmail ? '변경하기' : '넣기'}
+            </button>
+          </div>
+        </section>
         <section className="profile-group" aria-labelledby="pg-phone">
           <h2 id="pg-phone" className="profile-group-title">연락처</h2>
           <ContactFields form={form} onChange={onChange} part="phone" />
@@ -164,6 +191,7 @@ export default function ProfileSettings() {
       </form>
 
       {/* 보안(비밀번호 · OTP) · 화면 테마는 설정의 다른 항목으로 나눔 (2026-12-18, SettingsPage) */}
+      {googleDialog && <GoogleEmailDialog current={user.googleEmail} token={token} onClose={() => setGoogleDialog(false)} onSaved={(u) => updateUser(u)} />}
 
       {/* 성공 팝업: 화면에 고정, 프로필 칸 가운데·저장 버튼 위, 2.4초 뒤 아래로 내려가며 사라짐. role="status" → 화면 읽기 프로그램도 읽어 줌 */}
       {toast && (

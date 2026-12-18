@@ -1405,7 +1405,8 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
 .security-row button.secondary { background: var(--d-fill-2, #eef1f5); color: var(--text); }
 .security-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .security-badge { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; vertical-align: 1px; background: var(--d-fill-2, #eef1f5); color: var(--muted); }
-.security-badge.on { background: var(--d-green-soft, #dcfce7); color: var(--d-green-text, #15803d); }
+/* 딱지 색은 두 가지만 (2026-12-18 종환님): 회색(기본) · 강조(인증 완료 · 인증됨 — ok, 예전 on 도 같게) */
+.security-badge.on, .security-badge.ok { background: var(--primary-soft); color: var(--primary); }
 @media (max-width: 560px) {
   .security-row { flex-direction: column; align-items: stretch; }
   .security-buttons { justify-content: flex-start; }
@@ -1435,7 +1436,7 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
 .settings-nav { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 14px; }
 .settings-nav h1 { margin: 0 0 2px 4px; font-size: 24px; }
 .settings-list { margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
-.settings-list li + li { border-top: 1px solid var(--d-line, #eef1f5); }
+.settings-list > li + li { border-top: 1px solid var(--d-line, #eef1f5); } /* 바로 아래 줄만 (안쪽 설명 목록에는 선 없이, 2026-12-18) */
 .settings-item { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 10px; color: var(--text); text-decoration: none; }
 .settings-item:hover { background: var(--d-fill-2, #f1f5f9); }
 .settings-item.active { background: color-mix(in srgb, var(--primary) 13%, transparent); }
@@ -1445,7 +1446,7 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
 .settings-item-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--muted); }
 .settings-me { padding: 10px; }
 .settings-me .settings-item-text strong { font-size: 16px; }
-.settings-icon { flex-shrink: 0; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: #fff; }
+.settings-icon { flex-shrink: 0; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--text-2); background: var(--d-fill-2, #eef1f5); } /* 회색 한 가지 (2026-12-18) */
 .settings-chevron { flex-shrink: 0; font-size: 20px; line-height: 1; color: var(--muted); }
 .settings-item.active .settings-chevron { color: var(--primary); }
 .settings-detail { min-width: 0; display: flex; flex-direction: column; gap: 20px; }
@@ -1477,7 +1478,7 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
 /* 설정 › 보안 목록 (2026-12-18): 비밀번호 변경 · 이메일 인증 · OTP 인증 — 오른쪽에 지금 상태 */
 .security-menu .settings-item { padding: 13px 14px; }
 .security-menu-state { flex-shrink: 0; font-size: 13px; color: var(--muted); }
-.security-menu-state.on { color: var(--d-green-text, #15803d); font-weight: 600; }
+.security-menu-state.on { color: var(--primary); font-weight: 600; }
 .settings-desc { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--text-2); }
 .settings-desc-sub { margin-top: -2px; font-size: 12.5px; color: var(--muted); } /* 덧붙이는 규칙 설명 (기간 · 개수) — 본문보다 작고 흐리게 (2026-12-18) */
 .settings-password .auth-form { max-width: none; margin: 0; }
@@ -1571,9 +1572,8 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
 .company-field-box .muted { font-size: 12px; }
 .company-field-change { margin-left: auto; font-size: 13px; color: var(--primary); font-weight: 600; }
 /* 기기 관리 (설정 › 보안, 2026-12-18): 로그인 중 · 2차 인증 건너뜀 · 이 브라우저 · 지금 접속 중 */
-.security-badge.live { background: var(--primary-soft); color: var(--primary); }
-.security-badge.here { background: var(--text); color: var(--surface); }
-.security-badge.trust { background: var(--d-indigo-soft, #e0e7ff); color: var(--d-indigo-text, #4338ca); }
+.security-badge.here { background: none; border: 1px solid var(--border); color: var(--text-2); padding: 0 7px; } /* 이 기기: 테두리만 */
+.device-live { font-size: 12px; color: var(--muted); align-self: center; } /* 지금 접속 중: 작은 글씨 */
 .device-states { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }
 .device-states .security-badge { margin-left: 0; }
 .device-forget { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 12px; font-size: 14px; cursor: pointer; }
@@ -1584,3 +1584,21 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
 .device-slot-title { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
 .device-slot .security-row { border-top: none; padding-top: 4px; }
 .tf-device-note { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* 설정 › 보안 묶음 (2026-12-18): 비밀번호 · 본인 인증 · 기기 관리 — 묶음 제목 + 한 줄 설명 + 목록 */
+.security-section + .security-section { margin-top: 22px; }
+.security-section-title { margin: 0 0 6px 4px; font-size: 13px; font-weight: 700; color: var(--muted); letter-spacing: 0.02em; }
+.security-section-desc { margin: -2px 0 8px 4px; font-size: 12.5px; color: var(--muted); }
+.security-menu .security-badge.ok { margin-left: 0; }
+/* 설명 글은 짧은 항목으로 (기기 관리 등) */
+.settings-points { margin: 0 0 4px; padding-left: 18px; font-size: 13px; line-height: 1.7; color: var(--text-2); }
+.settings-points li::marker { color: var(--muted); }
+/* 내 정보 › 메일 (2026-12-18): 회사 메일(보기만) · 구글 메일(변경) 한 줄씩 */
+.profile-mail-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.profile-mail-row + .profile-mail-row { padding-top: 12px; border-top: 1px solid var(--d-line, #eef1f5); }
+.profile-mail-row > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.profile-mail-row strong { font-size: 14px; }
+.profile-mail-row span { font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
+.profile-mail-row small { font-size: 12.5px; line-height: 1.5; }
+.profile-mail-row > button { flex-shrink: 0; }
+.auth-form .profile-mail-row > button { padding: 8px 14px; background: var(--surface); color: var(--primary); border: 1px solid var(--border); font-weight: 600; } /* 저장 버튼과 헷갈리지 않게 테두리 버튼 */

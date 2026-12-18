@@ -86,16 +86,12 @@ export default function DeviceManager({ token, onChanged }) {
   return (
     <section className="profile-group security-group" aria-labelledby="pg-devices">
       <h2 id="pg-devices" className="profile-group-title">기기 관리</h2>
-      <p className="settings-desc">
-        한 계정은 <strong>PC 1대 · 모바일 1대</strong>까지 로그인할 수 있어요.
-        <br />
-        다른 PC(또는 모바일)에서 로그인하면 새 기기가 그 자리를 차지하고, 예전 기기는 로그아웃돼요.
-      </p>
-      <p className="settings-desc settings-desc-sub">
-        본인 확인 수단(이메일 · OTP · 패스키)이 있으면 새 기기에서 한 번 확인하고, 그 뒤로는 그 기기에서 묻지 않아요.
-        <br />
-        기기를 잃어버렸으면 원격 로그아웃하고 비밀번호를 바꿔 주세요. 비밀번호를 바꾸면 모든 기기의 인증이 풀려요.
-      </p>
+      {/* 설명은 짧은 항목으로 (2026-12-18 종환님: 글은 필요하지만 정돈되게) */}
+      <ul className="settings-points">
+        <li>다른 PC(또는 모바일)에서 로그인하면 예전 기기는 로그아웃돼요.</li>
+        <li>본인 인증을 등록했다면 새 기기에서 한 번만 확인해요.</li>
+        <li>기기를 잃어버렸으면 원격 로그아웃하고 비밀번호를 바꿔 주세요.</li>
+      </ul>
 
       {!data && !error && <small className="muted">불러오는 중…</small>}
       {data &&
@@ -115,11 +111,12 @@ export default function DeviceManager({ token, onChanged }) {
                     <strong>
                       {label}
                       {current && <span className="security-badge here">이 기기</span>}
-                      {s && !current && s.online && <span className="security-badge live">지금 접속 중</span>}
                     </strong>
+                    {/* 상태 딱지: 회색 하나 + 인증됨만 강조색 */}
                     <span className="device-states">
-                      {s ? <span className="security-badge on">로그인 중</span> : <span className="security-badge">로그아웃됨</span>}
-                      {t && <span className="security-badge trust">인증됨</span>}
+                      <span className="security-badge">{s ? '로그인 중' : '로그아웃됨'}</span>
+                      {t && <span className="security-badge ok">인증됨</span>}
+                      {s && !current && s.online && <span className="device-live">지금 접속 중</span>}
                     </span>
                     <small className="muted">
                       {s ? `${String(s.createdAt).slice(0, 16)} 로그인 · 마지막 활동 ${ago(s.lastSeenAt)}${s.keep ? ' · 로그인 유지' : ''}` : `마지막 사용 ${dateOnly(t.lastUsedAt)}`}
