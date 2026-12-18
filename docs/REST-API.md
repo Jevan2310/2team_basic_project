@@ -64,6 +64,9 @@
 | GET | `/api/admin/users/:userId/sessions` | — | `{ user, onlineKnown, logs: [{ id, at, result, ip, device, endedAt, endReason }] }` 최근 성공 · 실패 30개 | 403 / 404 |
 | POST | `/api/admin/users/:userId/logout` | — | `{ ok }` 강제 로그아웃 (열린 화면을 바로 닫고 토큰 무효. 다시 로그인은 가능) + 관리자 작업 기록 | 400 나 자신 / 403 관리자 계정은 최종 관리자만 / 404 / 409 그사이 다시 로그인함 |
 | POST | `/api/admin/ops/chat-flags/:id/done` | — | `{ ok }` 대시보드 '채팅에서 확인할 것'의 신고 · 금칙어 처리 완료 (2026-12-18). 처리한 사람 · 때 기록 + 관리자 작업 기록(`chat_flag`) | 403 / 409 없거나 이미 처리됨 |
+| GET | `/api/admin/banned-words` | — | `{ words: [{ word, source: 'default' \| 'custom', on }] }` 금칙어 목록 (2026-12-18). 채팅 글을 보내거나 고칠 때 검사해서, 걸려도 보내기는 막지 않고 `ops_chat_flags`(kind `profanity`, 사유에 걸린 낱말만 · 본문은 저장 안 함)에 기록. 낱말 사이 숫자 · 기호는 무시, 띄어쓰기는 넘지 않음 | 403 |
+| POST | `/api/admin/banned-words` | `{ word }` (띄어쓰기 없이 1~20자) | 201 `{ word }` 더하기. 기본 목록에서 뺐던 낱말이면 다시 켜기. 관리자 작업 기록(`banned_word`). 1분 안에 반영 | 400 / 403 / 409 이미 있음 |
+| DELETE | `/api/admin/banned-words/:word` | — | `{ word }` 빼기 (기본 목록 낱말은 꺼 두기) + 관리자 작업 기록 | 403 / 404 / 409 이미 뺌 |
 | GET | `/api/admin/google-expiry` | — | `{ days, connected }` 구글 연결 유지기간(`null` = 무제한, 처음 상태) · 지금 연결된 사람 수 (DB `0018_google_expiry.sql`) | 403 |
 | GET | `/api/admin/google-expiry/preview?days=` | — | `{ connected, expiring, docs }` 이 기간으로 저장하면 바로 끊기는 사람 수 · 그 사람들이 만든 구글 문서 수 | 400 / 403 |
 | PUT | `/api/admin/google-expiry` | `{ days }` 1~3650 정수 또는 `null` | `{ days, expired }` 저장하고 이미 지난 연결은 바로 끊음. 이후는 예약 실행(2시간마다). 끊긴 사람에게 `google:lost` | 400 / 403 |

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth.js';
 import { api } from '../../lib/api.js';
+import BannedWordsDialog from './BannedWordsDialog.jsx';
 import './opsDashboard.css';
 
 // 관리자 페이지 · 대시보드 탭 (/admin/ops, 관리자 이상, 2026-12-16)
@@ -78,6 +79,7 @@ export default function OpsDashboardPanel() {
   }, [token]);
   // 채팅 신고 · 금칙어 '처리 완료' (2026-12-18) → 다시 불러와 목록 · 경고 숫자를 맞춤
   const [closing, setClosing] = useState(null);
+  const [wordsOpen, setWordsOpen] = useState(false); // 금칙어 관리 창
   const [flagError, setFlagError] = useState('');
   const closeFlag = async (flag) => {
     setClosing(flag.id);
@@ -240,6 +242,9 @@ export default function OpsDashboardPanel() {
           <div className="adm-card-head">
             <h2>채팅에서 확인할 것</h2>
             <span className="muted">금칙어 · 신고된 메시지</span>
+            <button type="button" className="adm-btn ops-head-btn" onClick={() => setWordsOpen(true)}>
+              금칙어 관리
+            </button>
           </div>
           <p className="adm-hint muted">대화 본문은 가려요. 사용자가 신고한 메시지만 신고한 때의 글을 보여 줘요.</p>
           {flagError && <p className="form-error adm-pad" role="alert">{flagError}</p>}
@@ -272,7 +277,8 @@ export default function OpsDashboardPanel() {
               ))}
             </ul>
           )}
-          <Src pad>✅ 신고 (메시지 메뉴 '신고') · 🧪 금칙어 (검사 코드는 다음 단계) — ops_chat_flags</Src>
+          <Src pad>✅ ops_chat_flags — 신고 (메시지 메뉴 '신고') · 금칙어 (보내거나 고칠 때 검사, 목록은 '금칙어 관리')</Src>
+          {wordsOpen && <BannedWordsDialog onClose={() => setWordsOpen(false)} />}
         </section>
         <section className="adm-card">
           <div className="adm-card-head">

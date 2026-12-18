@@ -13,6 +13,7 @@ import { getLinkDays, setLinkDays, parseLinkDays, expiryPreview, expireDue, MAX_
 import { listLogs, LOG_KINDS } from './admin.logs.js';
 import { opsSummary } from './admin.ops.js';
 import { closeFlag } from '../messages/reports.service.js';
+import { listWords, addWord, removeWord } from '../messages/profanity.js';
 import { listSessions, personSessions } from './admin.sessions.js';
 import { endSession } from '../auth/session.service.js';
 
@@ -375,6 +376,24 @@ router.post('/ops/chat-flags/:id{[0-9]+}/done', async (c) => {
   if (!flag) return c.json({ message: '없거나 이미 처리된 신고예요.' }, 409);
   await audit(c.get('user'), 'chat_flag', `${flag.room ?? '지운 방'} · ${flag.who ?? '알 수 없음'}`, `${flag.kind === 'report' ? '신고' : '금칙어'} — ${flag.reason}`);
   return c.json({ ok: true });
+});
+// 금칙어 목록 (2026-12-18, profanity.js) — 걸려도 보내기는 막지 않고 위 '채팅에서 확인할 것'에 기록만. 바꾸면 최대 1분 뒤 반영
+// GET /api/admin/banned-words → { words: [{ word, source: 'default' | 'custom', on }] }
+router.get('/banned-words', async (c) => c.json(await listWords()));
+// POST /api/admin/banned-words { word } → 201 { word } (기본 목록에서 뺐던 낱말이면 다시 켜기)
+router.post('/banned-words', async (c) => {
+  const { word } = await c.req.json().catch(() => ({}));
+  const r = await addWord(word, c.get('user').id);
+  if (!r.word) return c.json({ message: r.message }, r.status);
+  await audit(c.get('user'), 'banned_word', r.word, '금칙어 더함');
+  return c.json({ word: r.word }, 201);
+});
+// DELETE /api/admin/banned-words/:word → { word } (기본 목록 낱말이면 꺼 두기)
+router.delete('/banned-words/:word', async (c) => {
+  const r = await removeWord(c.req.param('word'), c.get('user').id);
+  if (!r.word) return c.json({ message: r.message }, r.status);
+  await audit(c.get('user'), 'banned_word', r.word, '금칙어 뺌');
+  return c.json({ word: r.word });
 });
 
 // ── 데이터 (최종 관리자만) — 현황 · 보기(읽기 전용, 비밀 칸 가림) · 정해 둔 정리 ──

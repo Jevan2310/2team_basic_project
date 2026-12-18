@@ -19,6 +19,7 @@ const TABLES = {
   room_members: ['채팅방 참여자', '채팅'],
   messages: ['메시지', '채팅'],
   message_reactions: ['메시지 반응', '채팅'],
+  banned_words: ['금칙어 목록 (바꾼 것만)', '채팅'],
   folders: ['폴더', '드라이브'],
   files: ['파일', '드라이브'],
   file_activity: ['드라이브 활동', '드라이브'],

@@ -149,3 +149,20 @@
   .ops-reports-tr { grid-template-columns: 40px 1fr auto; row-gap: 2px; padding: 8px; }
   .ops-reports-tr > :nth-child(4), .ops-reports-tr > :nth-child(5) { display: none; }
 }
+/* 금칙어 관리 (2026-12-18): 카드 머리 오른쪽 버튼 + 창 */
+.ops-head-btn { margin-left: auto; }
+.dialog.bw-dialog { width: min(480px, 100%); max-height: 86vh; overflow-y: auto; }
+.bw { display: flex; flex-direction: column; gap: 10px; }
+.bw-note { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-2); }
+.bw-add { display: flex; gap: 8px; }
+.bw-add input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
+.bw-add input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--d-indigo-soft, #eef2ff); }
+.bw-add .adm-btn { height: 36px; }
+.bw-head { margin: 8px 0 0; font-size: 14px; }
+.bw-head .muted { margin-left: 4px; font-size: 12.5px; font-weight: 500; }
+.bw-empty { margin: 0; font-size: 13px; }
+.bw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.bw-chip { padding: 4px 10px; border: 1px dashed var(--border-strong); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 13px; text-decoration: line-through; cursor: pointer; }
+.bw-chip.on { border-style: solid; border-color: var(--d-red-text, #b42318); background: var(--d-red-soft, #fdecea); color: var(--d-red-text, #b42318); text-decoration: none; }
+.bw-chip:disabled { opacity: .5; cursor: default; }
+.bw-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
