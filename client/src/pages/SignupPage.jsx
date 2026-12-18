@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth.js';
 import Logo from '../components/common/Logo.jsx';
-import { useDepartments } from '../lib/useDepartments.js';
 import ContactFields from '../components/users/ContactFields.jsx';
 import { EMPTY_CONTACT, contactErrors, trimContact } from '../lib/contact.js';
 import { FieldError, FormError, PasswordInput, PasswordRules, PASSWORD_INPUT_MAX, passwordError, USERNAME_RULE } from '../components/auth/AuthFields.jsx';
@@ -28,13 +27,12 @@ function signupErrors(form) {
 export default function SignupPage() {
   const { user, signup } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ username: '', password: '', passwordCheck: '', nickname: '', department: '', ...EMPTY_CONTACT, agreements: {} });
+  const [form, setForm] = useState({ username: '', password: '', passwordCheck: '', nickname: '', ...EMPTY_CONTACT, agreements: {} });
   // touched: 한 번이라도 들어갔다 나온 칸 → 그 칸만 안내를 보여 줌 (처음부터 빨간 글씨가 가득하지 않게). 제출하면 전부
   const [touched, setTouched] = useState({});
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const departments = useDepartments();
 
   // 이미 로그인했으면 처음 화면으로 (로그인 화면과 같게, 예전엔 /drive)
   if (user) return <Navigate to="/" replace />;
@@ -60,7 +58,7 @@ export default function SignupPage() {
     try {
       const { passwordCheck: _, ...body } = form;
       // 동의 여부 + 화면이 보여 준 약관 버전 (서버가 지금 버전과 비교)
-      await signup({ ...body, ...trimContact(body), username: body.username.trim(), department: body.department || null, consentVersions: currentConsentVersions() });
+      await signup({ ...body, ...trimContact(body), username: body.username.trim(), consentVersions: currentConsentVersions() });
       navigate('/', { replace: true });
     } catch (err) {
       setError(err.message);
@@ -102,15 +100,8 @@ export default function SignupPage() {
           <input name="nickname" value={form.nickname} onChange={onChange} onBlur={onBlur} maxLength={20} {...a11y('nickname')} />
           <FieldError id="err-nickname">{shown('nickname')}</FieldError>
         </label>
-        <label>
-          부서 <small>선택</small>
-          <select name="department" value={form.department} onChange={onChange}>
-            <option value="">부서 없음</option>
-            {departments.map((d) => (
-              <option key={d.id} value={d.name}>{d.name}</option>
-            ))}
-          </select>
-        </label>
+        {/* 부서는 고르지 않음 — 새로 입사한 사람은 모두 인사팀으로 (2026-12-18, 서버가 정함). 실제 부서는 관리자가 조직도에서 */}
+        <p className="signup-dept-note">가입하면 <strong>인사팀</strong>으로 배정돼요. 인사팀 대화방에서 안내를 받은 뒤, 관리자가 내 부서로 옮겨 줘요.</p>
         <ContactFields form={form} onChange={onChange} onBlur={onBlur} errorOf={shown} />
         {/* 약관 동의 (필수 2개, 2026-12-15). 안내는 제출했을 때만 */}
         <ConsentFields agreements={form.agreements} onChange={(agreements) => setForm((prev) => ({ ...prev, agreements }))} error={submitted ? errors.consent : undefined} />

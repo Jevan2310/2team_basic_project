@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { createUser, checkLogin, signToken, verifyToken } from './auth.service.js';
 import { startSession, endSession, recordLoginFailure } from './session.service.js';
-import { waitUntil } from '../../env.js';
+import { waitUntil, getEnv } from '../../env.js';
+import { pool } from '../../lib/db.js';
 import { getIo } from '../../realtime/io.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { checkProfile, cleanContact, isUnknownDepartment, UNKNOWN_DEPARTMENT } from '../users/users.rules.js';
@@ -32,7 +33,17 @@ function validateSignup({ username, password, nickname, department, workEmail, g
 
 const body = (c) => c.req.json().catch(() => ({}));
 
-// POST /api/auth/signup  { username, password, nickname, department?, workEmail, officePhone, googleEmail?, mobilePhone?,
+// 새로 입사해 가입한 사람은 모두 인사팀으로 (2026-12-18) → 첫 접속 때 인사팀 부서방에 자동으로 들어가 안내를 받음.
+// 실제 부서는 관리자가 조직도에서 옮긴다. 인사팀이 없어진 회사면 부서 없음으로
+// (NEW_HIRE_DEPARTMENT 로 바꿀 수 있음, 빈 값이면 예전처럼 부서 없음)
+async function newHireDepartment() {
+  const name = (getEnv().NEW_HIRE_DEPARTMENT ?? '인사팀').trim();
+  if (!name) return null;
+  const [[row]] = await pool.query('SELECT name FROM departments WHERE name = ?', [name]);
+  return row?.name ?? null;
+}
+
+// POST /api/auth/signup  { username, password, nickname, workEmail, officePhone, googleEmail?, mobilePhone?,
 //                         agreements: { terms, privacy }, consentVersions: { terms, privacy } } → 201 { token, user }
 // 필수 동의가 빠지면 400, 화면이 보던 약관 버전이 지금과 다르면 409 (2026-12-15)
 router.post('/signup', async (c) => {
@@ -42,6 +53,7 @@ router.post('/signup', async (c) => {
   signupPerIp.hit(ip);
 
   const b = await body(c);
+  delete b.department; // 가입 화면에서 고르지 않음 — 서버가 인사팀으로 정함 (예전 화면이 보내도 무시)
   const error = validateSignup(b ?? {});
   if (error) return c.json({ message: error }, 400);
   const consent = consentError(b.agreements, b.consentVersions);
@@ -55,7 +67,7 @@ router.post('/signup', async (c) => {
       username: b.username,
       password: b.password,
       nickname: b.nickname.trim(),
-      department: b.department?.trim(),
+      department: await newHireDepartment(),
       contact,
     });
     // 동의 기록 (항목별 · 버전 · 시각 · IP). 실패하면 방금 만든 계정을 지워서 "동의 기록 없는 계정"이 남지 않게
