@@ -85,3 +85,16 @@ test('0020 전 로그인(기록 없음)은 예전 규칙 · 관리자 강제 로
   assert.equal(await endAllSessions(7, 'forced'), 1);
   assert.equal(await valid('legacy1'), false);
 });
+
+test('기기 관리: 로그인 기록에 기억된 브라우저 번호가 남고 목록에 trustId 로 나옴', async () => {
+  const a = await startSession(7, { trustedId: 3 });
+  const b = await startSession(7);
+  const list = await listOpenSessions(7, { currentSid: a });
+  assert.equal(list.find((s) => s.current).trustId, 3);
+  assert.equal(list.find((s) => !s.current).trustId, null);
+  const { linkSessionTrust } = await import('../src/modules/auth/session.service.js');
+  await linkSessionTrust(7, b, 4); // 기억표를 가진 화면이 "아직 써요"를 보낼 때 묶임
+  await linkSessionTrust(7, a, 9); // 이미 묶인 것은 그대로
+  const again = await listOpenSessions(7, { currentSid: a });
+  assert.deepEqual(again.map((s) => s.trustId).sort(), [3, 4]);
+});

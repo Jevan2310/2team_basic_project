@@ -67,13 +67,13 @@ test('로그인 수단: 등록한 것만 (회사 메일 인증 · OTP · 지금 
 });
 
 test('기억하기 → 그 사람 · 그 기억표로만 통과, DB 에는 해시만', async () => {
-  const token = await rememberBrowser(ID, { userAgent: CHROME, ip: '1.2.3.4' });
+  const token = (await rememberBrowser(ID, { userAgent: CHROME, ip: '1.2.3.4' })).token;
   assert.match(token, /^[0-9a-f]{64}$/);
   assert.ok(!db.prepare('SELECT token_hash FROM trusted_browsers').get().token_hash.includes(token));
-  assert.equal(await claimTrust(ID, token), true);
-  assert.equal(await claimTrust(OTHER, token), false); // 다른 사람이 그 브라우저에서 로그인하면 기억 안 됨
-  assert.equal(await claimTrust(ID, 'f'.repeat(64)), false);
-  assert.equal(await claimTrust(ID, undefined), false);
+  assert.equal(Boolean(await claimTrust(ID, token)), true);
+  assert.equal(Boolean(await claimTrust(OTHER, token)), false); // 다른 사람이 그 브라우저에서 로그인하면 기억 안 됨
+  assert.equal(Boolean(await claimTrust(ID, 'f'.repeat(64))), false);
+  assert.equal(Boolean(await claimTrust(ID, undefined)), false);
   const [b] = await listTrust(ID, token);
   assert.equal(b.device, 'Chrome · Windows');
   assert.equal(b.ip, '1.2.3.4');
@@ -82,48 +82,48 @@ test('기억하기 → 그 사람 · 그 기억표로만 통과, DB 에는 해�
 });
 
 test('7일 동안 안 쓰면 풀림, 쓰면 다시 7일 — 그래도 30일이 지나면 끝', async () => {
-  const token = await rememberBrowser(ID);
+  const token = (await rememberBrowser(ID)).token;
   setTimes('-6 days', '+20 days');
-  assert.equal(await touchTrust(ID, token), true); // 6일째 씀 → 시계 다시 0
+  assert.equal(Boolean(await touchTrust(ID, token)), true); // 6일째 씀 → 시계 다시 0
   setTimes('-8 days', '+20 days');
-  assert.equal(await claimTrust(ID, token), false); // 8일 동안 안 씀 → 풀림
-  assert.equal(await touchTrust(ID, token), false); // 풀린 것은 touch 로 살아나지 않음
+  assert.equal(Boolean(await claimTrust(ID, token)), false); // 8일 동안 안 씀 → 풀림
+  assert.equal(Boolean(await touchTrust(ID, token)), false); // 풀린 것은 touch 로 살아나지 않음
   assert.deepEqual(await listTrust(ID), []); // 목록에도 안 나옴
-  const again = await rememberBrowser(ID);
+  const again = (await rememberBrowser(ID)).token;
   setTimes('-1 days', '-1 minutes'); // 어제도 썼지만 30일이 지남
-  assert.equal(await claimTrust(ID, again), false);
+  assert.equal(Boolean(await claimTrust(ID, again)), false);
 });
 
 test(`한 사람 최대 ${TRUST_MAX_PER_USER}개 — 넘으면 가장 오래 안 쓴 것부터 지움`, async () => {
   const tokens = [];
   for (let i = 0; i < TRUST_MAX_PER_USER; i++) {
-    tokens.push(await rememberBrowser(ID));
+    tokens.push((await rememberBrowser(ID)).token);
     // 앞에 만든 것일수록 오래전에 쓴 것으로
     db.prepare("UPDATE trusted_browsers SET last_used_at = datetime('now', '+9 hours', ?) WHERE id = (SELECT MAX(id) FROM trusted_browsers)").run(`-${TRUST_MAX_PER_USER - i} hours`);
   }
-  await rememberBrowser(OTHER); // 다른 사람 것은 개수에 안 셈
-  const newest = await rememberBrowser(ID);
+  (await rememberBrowser(OTHER)).token; // 다른 사람 것은 개수에 안 셈
+  const newest = (await rememberBrowser(ID)).token;
   assert.equal((await listTrust(ID)).length, TRUST_MAX_PER_USER);
-  assert.equal(await claimTrust(ID, tokens[0]), false); // 가장 오래 안 쓴 것이 빠짐
-  assert.equal(await claimTrust(ID, tokens[1]), true);
-  assert.equal(await claimTrust(ID, newest), true);
+  assert.equal(Boolean(await claimTrust(ID, tokens[0])), false); // 가장 오래 안 쓴 것이 빠짐
+  assert.equal(Boolean(await claimTrust(ID, tokens[1])), true);
+  assert.equal(Boolean(await claimTrust(ID, newest)), true);
   assert.equal((await listTrust(OTHER)).length, 1);
 });
 
 test('해제: 하나 (내 것만) · 전부', async () => {
-  const a = await rememberBrowser(ID);
-  const b = await rememberBrowser(ID);
-  const theirs = await rememberBrowser(OTHER);
+  const a = (await rememberBrowser(ID)).token;
+  const b = (await rememberBrowser(ID)).token;
+  const theirs = (await rememberBrowser(OTHER)).token;
   const [first] = await listTrust(ID, a);
   const otherId = (await listTrust(OTHER))[0].id;
   assert.equal(await revokeTrust(ID, otherId), false); // 남의 것은 못 지움
-  assert.equal(await claimTrust(OTHER, theirs), true);
+  assert.equal(Boolean(await claimTrust(OTHER, theirs)), true);
   const aId = (await listTrust(ID, a)).find((x) => x.current).id;
   assert.ok(first);
   assert.equal(await revokeTrust(ID, aId), true);
-  assert.equal(await claimTrust(ID, a), false);
-  assert.equal(await claimTrust(ID, b), true);
+  assert.equal(Boolean(await claimTrust(ID, a)), false);
+  assert.equal(Boolean(await claimTrust(ID, b)), true);
   assert.equal(await revokeAllTrust(ID), 1);
-  assert.equal(await claimTrust(ID, b), false);
-  assert.equal(await claimTrust(OTHER, theirs), true);
+  assert.equal(Boolean(await claimTrust(ID, b)), false);
+  assert.equal(Boolean(await claimTrust(OTHER, theirs)), true);
 });

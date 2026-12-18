@@ -29,11 +29,12 @@ const quiet = (what) => (err) => console.error(`[session] ${what} 실패`, err);
 
 // 새로 로그인: 세션 값을 새로 만들고(remember: 로그인 유지 → 앞에 k) 로그인 줄을 하나 넣는다. 다른 곳의 로그인은 그대로
 // users.session_id 는 가장 최근 로그인으로 (0020 전 방식 확인 · 봇 내부 호출의 마지막 대안)
-export async function startSession(userId, { ip = '', userAgent = '', remember = false } = {}) {
+// trustedId: 기억된 브라우저로 들어왔거나 들어오면서 기억했으면 그 번호 (기기 관리에서 같은 기기로 묶음)
+export async function startSession(userId, { ip = '', userAgent = '', remember = false, trustedId = null } = {}) {
   const sid = (remember ? KEEP_SID_PREFIX : '') + randomHex(16);
   await batch([
     ['UPDATE users SET session_id = ? WHERE id = ?', [sid, userId]],
-    [`INSERT INTO login_logs (user_id, session_id, ip, user_agent, last_seen_at) VALUES (?, ?, ?, ?, ${NOW})`, [userId, sid, ip, String(userAgent).slice(0, 300)]],
+    [`INSERT INTO login_logs (user_id, session_id, ip, user_agent, last_seen_at, trusted_id) VALUES (?, ?, ?, ?, ${NOW}, ?)`, [userId, sid, ip, String(userAgent).slice(0, 300), trustedId]],
   ]);
   return sid;
 }
@@ -102,7 +103,7 @@ const OPEN_SQL = `ended_at IS NULL AND created_at >= datetime('now', '+9 hours',
 
 export async function listOpenSessions(userId, { currentSid = null, liveSids = new Set() } = {}) {
   const [rows] = await pool.query(
-    `SELECT id, session_id AS sid, ip, user_agent AS ua, created_at AS createdAt, COALESCE(last_seen_at, created_at) AS lastSeenAt
+    `SELECT id, session_id AS sid, ip, user_agent AS ua, created_at AS createdAt, COALESCE(last_seen_at, created_at) AS lastSeenAt, trusted_id AS trustId
        FROM login_logs WHERE user_id = ? AND ${OPEN_SQL}
       ORDER BY (session_id = ?) DESC, COALESCE(last_seen_at, created_at) DESC`,
     [userId, currentSid ?? ''],
@@ -115,6 +116,10 @@ export async function listOpenSessions(userId, { currentSid = null, liveSids = n
     online: liveSids.has(sid),
   }));
 }
+
+// 이 로그인과 기억된 브라우저를 잇기 (기억표를 가진 화면이 하루 한 번 "아직 써요"를 보낼 때 — 예전에 들어온 로그인도 묶이게)
+export const linkSessionTrust = (userId, sid, trustedId) =>
+  pool.query('UPDATE login_logs SET trusted_id = ? WHERE user_id = ? AND session_id = ? AND trusted_id IS NULL', [trustedId, userId, sid]).catch(quiet('기기 묶기'));
 
 // 줄 번호 → 내 로그인이면 세션 값 (남의 것 · 끝난 것은 null)
 export async function openSessionSid(userId, id) {

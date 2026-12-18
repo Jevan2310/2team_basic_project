@@ -5,7 +5,8 @@
 --   토큰의 sid 와 같은 줄이 열려 있으면 그 토큰은 유효 (auth.service findAuthUser). 새로 로그인해도 다른 곳은 그대로
 --   users.session_id 는 "가장 최근 로그인"으로만 남김 (봇이 그 사람 대신 내부 API 를 부를 때, 0020 전 로그인 받아 주기)
 --   last_seen_at   그 로그인으로 마지막으로 서버를 쓴 시각 (requireAuth 가 5분에 한 번쯤 갱신) — 설정 화면의 "마지막 활동"
---   end_reason     + revoked: 본인이 다른 기기에서 이 로그인을 끝냄 (설정 › 보안 › 로그인된 기기)
+--   end_reason     + revoked: 본인이 다른 기기에서 이 로그인을 끝냄 (설정 › 보안 › 기기 관리)
+--   trusted_id     이 로그인이 어느 기억된 브라우저(0027)로 들어왔는지 / 들어오면서 기억했는지 → 기기 관리에서 같은 기기를 한 줄로 묶음
 -- 표를 다시 만드는 이유: SQLite 는 CHECK 를 고칠 수 없어서. 기존 기록은 그대로 옮김 (last_seen_at 은 로그인 시각으로 시작)
 CREATE TABLE login_logs_next (
   id            INTEGER PRIMARY KEY,
@@ -15,6 +16,7 @@ CREATE TABLE login_logs_next (
   user_agent    TEXT NOT NULL DEFAULT '',
   created_at    TEXT NOT NULL DEFAULT (datetime('now', '+9 hours')),
   last_seen_at  TEXT NULL,
+  trusted_id    INTEGER NULL,   -- trusted_browsers.id (지워져도 그대로 두고 화면에서 짝이 없으면 무시)
   ended_at      TEXT NULL,
   end_reason    TEXT NULL CHECK (end_reason IN ('logout', 'idle', 'closed', 'replaced', 'forced', 'revoked'))
 );

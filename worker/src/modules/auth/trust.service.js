@@ -67,30 +67,34 @@ export async function loginMethods(userId, rpID = null) {
 const hashOf = (token) => hmacHex(config.jwtSecret, `trusted-browser:${token}`);
 const looksLikeToken = (t) => typeof t === 'string' && /^[0-9a-f]{64}$/.test(t);
 
-// 로그인 때: 이 브라우저가 이 사람의 기억된 브라우저인지. 맞으면 마지막 사용 시각을 지금으로 → true
+// 로그인 때: 이 브라우저가 이 사람의 기억된 브라우저인지. 맞으면 마지막 사용 시각을 지금으로 → 그 기억의 번호 (아니면 null)
+// 번호는 로그인 기록(login_logs.trusted_id)에 남겨 기기 관리에서 같은 기기를 한 줄로 묶음 (2026-12-18)
 // 표가 아직 없으면(배포가 마이그레이션보다 먼저 나간 경우) 기억이 없는 것으로 봄 → 2차 인증을 물어봄 (로그인이 500 으로 막히지 않게)
 export async function claimTrust(userId, token) {
-  if (!looksLikeToken(token)) return false;
+  if (!looksLikeToken(token)) return null;
   try {
-    const [res] = await pool.query(`UPDATE trusted_browsers SET last_used_at = ${NOW} WHERE user_id = ? AND token_hash = ? AND ${VALID}`, [userId, await hashOf(token)]);
-    return res.affectedRows > 0;
+    const [rows] = await pool.query(`UPDATE trusted_browsers SET last_used_at = ${NOW} WHERE user_id = ? AND token_hash = ? AND ${VALID} RETURNING id`, [
+      userId,
+      await hashOf(token),
+    ]);
+    return rows[0]?.id ?? null;
   } catch (err) {
     console.error('[trust] 기억된 브라우저 확인 실패', err);
-    return false;
+    return null;
   }
 }
 
 // 화면을 쓰는 동안 (하루 한 번쯤): "이 브라우저 아직 쓰고 있어요" → 7일 시계를 다시 0부터.
-// 이미 풀린(7일 지남 · 30일 지남 · 해제됨) 기억은 살리지 않는다 → false (화면이 기억표를 지움)
+// 이미 풀린(7일 지남 · 30일 지남 · 해제됨) 기억은 살리지 않는다 → null (화면이 기억표를 지움)
 export const touchTrust = claimTrust;
 
-// 2차 인증을 통과하고 "이 브라우저 기억하기"를 체크했을 때 → 기억표 (한 번만 돌려줌)
+// 2차 인증을 통과하고 "이 브라우저 기억하기"를 체크했을 때 → { token: 기억표 (한 번만 돌려줌), id }
 // 한 사람 5개가 넘으면 가장 오래 안 쓴 것부터 지움. 풀린 기억도 이참에 정리
 export async function rememberBrowser(userId, { userAgent = '', ip = '' } = {}) {
   const token = randomHex(32);
   const expiresAt = kstString(new Date(Date.now() + TRUST_MAX_DAYS * 24 * 60 * 60 * 1000));
   await pool.query(`DELETE FROM trusted_browsers WHERE user_id = ? AND NOT (${VALID})`, [userId]);
-  await pool.query('INSERT INTO trusted_browsers (user_id, token_hash, user_agent, ip, expires_at) VALUES (?, ?, ?, ?, ?)', [
+  const [[made]] = await pool.query('INSERT INTO trusted_browsers (user_id, token_hash, user_agent, ip, expires_at) VALUES (?, ?, ?, ?, ?) RETURNING id', [
     userId,
     await hashOf(token),
     String(userAgent).slice(0, 300),
@@ -103,7 +107,7 @@ export async function rememberBrowser(userId, { userAgent = '', ip = '' } = {}) 
        SELECT id FROM trusted_browsers WHERE user_id = ? ORDER BY last_used_at DESC, id DESC LIMIT ${TRUST_MAX_PER_USER})`,
     [userId, userId],
   );
-  return token;
+  return { token, id: made.id };
 }
 
 // ── 목록 · 해제 ── (설정 › 보안 › 기억된 브라우저, 관리자 '사용자' 탭)

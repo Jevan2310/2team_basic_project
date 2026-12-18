@@ -7,8 +7,7 @@ import PasswordPage from '../PasswordPage.jsx';
 import EmailSettings from './EmailSettings.jsx';
 import OtpSettings from './OtpSettings.jsx';
 import PasskeySettings from './PasskeySettings.jsx';
-import TrustedBrowsers from './TrustedBrowsers.jsx';
-import LoginDevices from './LoginDevices.jsx';
+import DeviceManager from './DeviceManager.jsx';
 import { getTrust } from '../../auth/trustStore.js';
 
 // 설정 › 보안 (2026-12-18): 비밀번호 변경 · 이메일 인증 · OTP 인증 · 패스키 네 줄. 줄을 누르면 바로 아래로 슬라이드되며 펼쳐짐 (한 번에 하나)
@@ -21,10 +20,8 @@ const ITEMS = [
   { key: 'email', title: '이메일 인증', Page: EmailSettings, needsPledge: true },
   { key: 'otp', title: 'OTP 인증', Page: OtpSettings, needsPledge: true },
   { key: 'passkey', title: '패스키', Page: PasskeySettings, needsPledge: true },
-  // 로그인된 기기 (2026-12-18, 중복 로그인 허용): 지금 로그인돼 있는 기기 · 브라우저 목록 · 로그아웃시키기
-  { key: 'devices', title: '로그인된 기기', Page: LoginDevices },
-  // 기억된 브라우저 (2026-12-18, 로그인 2차 인증 — 부팀장): 2차 인증을 건너뛰는 브라우저 목록 · 해제
-  { key: 'browsers', title: '기억된 브라우저', Page: TrustedBrowsers },
+  // 기기 관리 (2026-12-18): 로그인 중인 기기(중복 로그인 허용) + 2차 인증을 건너뛰는 기억된 브라우저(부팀장)를 한 목록으로
+  { key: 'devices', title: '기기 관리', Page: DeviceManager },
 ];
 
 export default function SecuritySettings({ token, open }) {
@@ -40,7 +37,7 @@ export default function SecuritySettings({ token, open }) {
         api('/users/me/password-status', { token }),
         // 기억된 브라우저 개수 (오른쪽 요약용). 실패해도 나머지 보안 화면은 그대로 보이게 null
         api('/auth/trusted-browsers', { token, headers: getTrust(user?.username) ? { 'X-Trust-Token': getTrust(user?.username) } : undefined }).catch(() => null),
-        // 로그인된 기기 개수 (오른쪽 요약용, 2026-12-18). 실패하면 빈칸
+        // 기기 관리 줄 수 (오른쪽 요약용, 2026-12-18) = 로그인 중 + 기억만 남은 브라우저. 실패하면 빈칸
         api('/auth/sessions', { token }).catch(() => null),
       ])
         .then(([s, pw, trust, devices]) => alive() && setState({ ...s, pw, trusted: trust?.browsers ?? null, devices: devices?.sessions ?? null }))
@@ -69,8 +66,7 @@ export default function SecuritySettings({ token, open }) {
     email: state ? (state.email.workVerified ? '인증됨' : '인증 안 됨') : '',
     otp: state ? (state.otp.enabled ? '켜짐' : '꺼짐') : '',
     passkey: state ? (state.passkeys.length ? `${state.passkeys.length}개` : '없음') : '',
-    devices: state?.devices ? `${state.devices.length}곳` : '',
-    browsers: state?.trusted ? (state.trusted.length ? `${state.trusted.length}개` : '없음') : '',
+    devices: state?.devices ? `${state.devices.length + (state.trusted ?? []).filter((t) => !t.current && !state.devices.some((s) => s.trustId === t.id)).length}곳` : '',
   };
   const on = { email: state?.email.workVerified, otp: state?.otp.enabled, passkey: state?.passkeys.length > 0 };
   const toggle = (key) => navigate(open === key ? '/settings/security' : `/settings/security/${key}`, { replace: true });

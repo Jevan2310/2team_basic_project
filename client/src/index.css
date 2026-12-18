@@ -1570,5 +1570,11 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
 .auth-form .company-field-box:hover { border-color: var(--primary); }
 .company-field-box .muted { font-size: 12px; }
 .company-field-change { margin-left: auto; font-size: 13px; color: var(--primary); font-weight: 600; }
-/* 로그인된 기기 (설정 › 보안, 2026-12-18): 다른 곳의 화면이 지금 열려 있음 */
+/* 기기 관리 (설정 › 보안, 2026-12-18): 로그인 중 · 2차 인증 건너뜀 · 이 브라우저 · 지금 접속 중 */
 .security-badge.live { background: var(--primary-soft); color: var(--primary); }
+.security-badge.here { background: var(--text); color: var(--surface); }
+.security-badge.trust { background: var(--d-indigo-soft, #e0e7ff); color: var(--d-indigo-text, #4338ca); }
+.device-states { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }
+.device-states .security-badge { margin-left: 0; }
+.device-forget { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 12px; font-size: 14px; cursor: pointer; }
+.device-forget input { margin-top: 3px; }

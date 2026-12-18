@@ -20,7 +20,7 @@ const SECTIONS = [
     icon: 'lock',
     color: '#3478f6',
     Page: SecuritySettings, // 세 줄, 누르면 아래로 펼침 (open = 펼친 줄)
-    subs: ['password', 'email', 'otp', 'passkey', 'devices', 'browsers'], // devices: 로그인된 기기 · browsers: 기억된 브라우저 (2026-12-18)
+    subs: ['password', 'email', 'otp', 'passkey', 'devices'], // devices: 기기 관리 (로그인 중 + 기억된 브라우저, 2026-12-18)
   },
   { key: 'display', title: '화면', desc: '밝게 · 어둡게', icon: 'eye', color: '#6b5bd6', Page: ThemeSettings },
 ];
@@ -29,6 +29,7 @@ export default function SettingsPage() {
   const { user, token } = useAuth();
   const { section, sub: subKey } = useParams();
   if (section === 'email') return <Navigate to="/settings/security/email" replace />; // 잠깐 있던 이메일 항목 주소
+  if (section === 'security' && subKey === 'browsers') return <Navigate to="/settings/security/devices" replace />; // 기억된 브라우저 → 기기 관리로 합침 (2026-12-18)
   const current = SECTIONS.find((s) => s.key === (section ?? 'profile'));
   if (!current) return <Navigate to="/settings" replace />;
   if (subKey && !current.subs?.includes(subKey)) return <Navigate to={`/settings/${current.key}`} replace />;
