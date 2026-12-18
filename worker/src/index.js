@@ -73,7 +73,7 @@ platform.post('/api/platform/companies', async (c) => {
       await removeCompany(slug); // 자리만 잡힌 회사가 남지 않게 (회사 DB 는 사람 없이 남지만, 같은 코드로 다시 만들면 그대로 씀)
       return c.json(data, res.status);
     }
-    await consumeNewCompanyCode(verifiedEmail);
+    await consumeNewCompanyCode(verifiedEmail).catch((err) => console.error('[new company] 코드 지우기 실패', err)); // 회사는 이미 만들어짐 → 실패로 돌려주지 않음
     return c.json({ company: claimed.company, ...data }, 201);
   } catch (err) {
     await removeCompany(slug).catch(() => {});

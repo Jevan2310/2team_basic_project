@@ -71,7 +71,9 @@ export async function findCompany(slug) {
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.company;
   const [row] = await q('SELECT slug, name FROM companies WHERE slug = ?', key);
   const company = row ? { slug: row.slug, name: row.name } : null;
-  cache.set(key, { company, at: Date.now() });
+  // "없음"은 기억하지 않는다: 배포에서는 isolate 가 여러 개라, 회사를 막 만든 직후 다른 isolate 가 예전 "없음"을 들고 있으면
+  // 그 회사 요청이 404 → 화면이 회사를 지우고 로그아웃함
+  if (company) cache.set(key, { company, at: Date.now() });
   return company;
 }
 

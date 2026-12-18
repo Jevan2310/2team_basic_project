@@ -42,3 +42,16 @@ test('R2: 회사 폴더를 앞에 붙이고, 첫 회사(prefix 없음)는 그대
   assert.deepEqual(calls, [['put', 'c/acme/avatars/a.png'], ['get', 'c/acme/drive/1'], ['delete', ['c/acme/a', 'c/acme/b']]]);
   assert.equal(prefixedBucket(bucket, ''), bucket);
 });
+
+test('내려받기 주소 · 봇 표: 만든 회사에서만 통과', async () => {
+  const { signDownload, verifyDownload } = await import('../src/modules/drive/downloadLink.js');
+  const { signPayload, verifyPayload } = await import('../src/modules/bot/actionToken.js');
+  const env = { JWT_SECRET: 'test-secret-0123456789' };
+  const inCompany = (slug, fn) => runWith({ env, company: { slug, name: slug } }, fn);
+  const link = await inCompany('acme', () => signDownload(5, 9));
+  assert.equal((await inCompany('acme', () => verifyDownload(link))).fileId, 9);
+  await assert.rejects(inCompany('techup', () => verifyDownload(link)));
+  const t = await inCompany('acme', () => signPayload({ a: 1 }, 'bot-action', '5m'));
+  assert.equal((await inCompany('acme', () => verifyPayload(t, 'bot-action'))).a, 1);
+  assert.equal(await inCompany('techup', () => verifyPayload(t, 'bot-action')), null);
+});
