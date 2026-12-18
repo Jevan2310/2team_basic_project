@@ -130,21 +130,6 @@ a { color: var(--primary); text-decoration: none; }
 .rail-fav-opt.on .rail-fav-check { border-color: var(--primary); background: var(--primary); color: var(--d-surface, #fff); }
 .rail-fav-done { width: 100%; margin-top: 10px; padding: 8px; border: none; border-radius: 8px; background: var(--primary); color: var(--d-surface, #fff); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 /* ⚙ 설정 창 (왼쪽 줄 옆) · 휴대폰 더보기 안의 설정 */
-.rail-settings-wrap { position: relative; }
-.rail-settings-pop { position: fixed; left: 80px; bottom: 24px; z-index: var(--z-menu); width: 260px; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 32px rgb(15 23 42 / 0.18); }
-.rail-settings-title { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: var(--text); }
-.rail-settings-me { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
-.rail-settings-who { flex: 1; min-width: 0; display: flex; flex-direction: column; } /* 프로필 동그라미도 span 이라 > span 으로 잡으면 늘어남 */
-.rail-settings-me strong { font-size: 14px; color: var(--text); }
-.rail-settings-me small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
-.rail-settings-edit { flex-shrink: 0; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
-.rail-settings-edit:hover { border-color: var(--primary); color: var(--primary); }
-.rail-settings-label { margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
-.rail-theme { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 3px; border-radius: 10px; background: var(--d-fill-2, #f1f5f9); }
-.rail-theme button { padding: 6px 0; border: none; border-radius: 8px; background: none; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.rail-theme button.on { background: var(--surface); color: var(--primary); box-shadow: 0 1px 3px rgb(15 23 42 / 0.12); }
-.rail-sheet-settings { margin: 6px 0; padding: 12px 8px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-.rail-sheet-settings .rail-settings-title { display: none; }
 /* 휴대폰 전용: 더보기 버튼 · 시트 (데스크톱에서는 안 보임) */
 .rail-more-btn { display: none; }
 .rail-sheet-scrim { position: fixed; inset: 0; z-index: var(--z-dialog); background: rgb(0 0 0 / 0.32); }
@@ -1366,3 +1351,110 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
 .legal-page { max-width: 720px; }
 .legal-page > h1 { text-align: center; }
 .pw-age-dialog p { line-height: 1.6; }
+
+/* 내 프로필 › 보안 (2026-12-18): 비밀번호 · OTP. 다크 모드는 --d-* 변수 방식 그대로 */
+.security-group { margin-top: 20px; }
+.security-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.security-row + .security-row { padding-top: 16px; border-top: 1px solid var(--d-line, #eef1f5); }
+.security-row > div:first-child { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.security-row strong { font-size: 15.5px; }
+.security-row small { font-size: 12.5px; }
+.security-action { flex-shrink: 0; color: var(--primary); font-size: 14px; text-decoration: none; }
+.security-action:hover { text-decoration: underline; }
+.security-row button { flex-shrink: 0; padding: 8px 14px; border: none; border-radius: 8px; background: var(--primary); color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.security-row button.secondary { background: var(--d-fill-2, #eef1f5); color: var(--text); }
+.security-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.security-badge { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; vertical-align: 1px; background: var(--d-fill-2, #eef1f5); color: var(--muted); }
+.security-badge.on { background: var(--d-green-soft, #dcfce7); color: var(--d-green-text, #15803d); }
+@media (max-width: 560px) {
+  .security-row { flex-direction: column; align-items: stretch; }
+  .security-buttons { justify-content: flex-start; }
+}
+
+/* OTP 창 */
+.otp-dialog { width: min(400px, 100%); max-height: 86vh; }
+.otp-dialog p { font-size: 14px; line-height: 1.55; color: var(--text-2); }
+.otp-steps { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.6; color: var(--text-2); }
+.otp-qr { display: flex; justify-content: center; padding: 4px 0; }
+.qr-code { border-radius: 8px; border: 1px solid var(--border); }
+.otp-dialog .link-button { align-self: center; font-size: 13px; }
+.otp-key { display: flex; flex-direction: column; gap: 4px; align-items: center; text-align: center; }
+.otp-key code { font-size: 15px; letter-spacing: 0.04em; word-break: break-all; user-select: all; }
+.otp-code-input { text-align: center; font-size: 22px !important; letter-spacing: 0.3em; font-variant-numeric: tabular-nums; }
+.otp-recovery-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 16px; margin: 12px 0; padding: 12px 16px 12px 36px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; }
+.otp-recovery-list code { font-size: 14.5px; letter-spacing: 0.03em; }
+.otp-recovery-tools { justify-content: flex-start; margin-top: 0; }
+.otp-check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; }
+
+/* 설정 (2026-12-18) — 애플 설정처럼 왼쪽 목록에서 항목을 고르면 오른쪽에 그 설정. 휴대폰(767px 이하)은 목록 → 항목 한 화면씩 */
+.settings-page { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 28px; max-width: 1040px; margin: 0 auto; padding: 24px 24px 48px; align-items: start; }
+.settings-nav { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 14px; }
+.settings-nav h1 { margin: 0 0 2px 4px; font-size: 24px; }
+.settings-list { margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+.settings-list li + li { border-top: 1px solid var(--d-line, #eef1f5); }
+.settings-item { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 10px; color: var(--text); text-decoration: none; }
+.settings-item:hover { background: var(--d-fill-2, #f1f5f9); }
+.settings-item.active { background: color-mix(in srgb, var(--primary) 13%, transparent); }
+.settings-item.active strong { color: var(--primary); }
+.settings-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.settings-item-text strong { font-size: 14.5px; font-weight: 600; }
+.settings-item-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--muted); }
+.settings-me { padding: 10px; }
+.settings-me .settings-item-text strong { font-size: 16px; }
+.settings-icon { flex-shrink: 0; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: #fff; }
+.settings-chevron { flex-shrink: 0; font-size: 20px; line-height: 1; color: var(--muted); }
+.settings-item.active .settings-chevron { color: var(--primary); }
+.settings-detail { min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.settings-title { margin: 6px 0 0; font-size: 22px; }
+.settings-back { display: none; }
+.settings-detail .profile-photo { margin-bottom: 0; }
+.settings-detail .security-group { margin-top: 0; }
+.settings-profile { display: flex; flex-direction: column; gap: 20px; }
+@media (max-width: 767px) {
+  .settings-page { display: block; padding: 16px 16px 96px; }
+  .settings-nav { position: static; }
+  .settings-page.has-section .settings-nav { display: none; }
+  .settings-page:not(.has-section) .settings-detail { display: none; }
+  .settings-item.active:not(:hover) { background: none; }
+  .settings-item.active strong { color: var(--text); }
+  .settings-item.active .settings-chevron { color: var(--muted); }
+  .settings-back { display: inline-block; align-self: flex-start; color: var(--primary); font-size: 15px; text-decoration: none; }
+}
+
+/* 설정 › 이메일 (2026-12-18) */
+.settings-note { margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--d-fill-2, #f1f5f9); color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
+.email-demo-code { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px; border: 1px dashed var(--border); border-radius: 10px; }
+.email-demo-code code { font-size: 24px; font-weight: 700; letter-spacing: 0.3em; color: var(--text); }
+.email-dialog-buttons { align-items: center; }
+.email-dialog-spacer { flex: 1; }
+.email-resend { font-size: 13px !important; }
+.email-hints { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--text-2); }
+
+/* 설정 › 보안 목록 (2026-12-18): 비밀번호 변경 · 이메일 인증 · OTP 인증 — 오른쪽에 지금 상태 */
+.security-menu .settings-item { padding: 13px 14px; }
+.security-menu-state { flex-shrink: 0; font-size: 13px; color: var(--muted); }
+.security-menu-state.on { color: var(--d-green-text, #15803d); font-weight: 600; }
+.settings-desc { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--text-2); }
+.settings-password .auth-form { max-width: none; margin: 0; }
+
+/* 보안 줄 펼치기 (2026-12-18): 누르면 바로 아래로 미끄러지며 펼쳐짐 */
+.security-menu-row { width: 100%; border: none; background: none; font: inherit; text-align: left; cursor: pointer; }
+.security-menu .settings-chevron { transition: transform var(--motion, 0.2s) ease; }
+.security-menu li.open .settings-chevron { transform: rotate(90deg); color: var(--primary); }
+.security-menu li.open .security-menu-row strong { color: var(--primary); }
+.slide-panel { display: grid; grid-template-rows: 1fr; animation: slide-panel-in 0.28s ease-out; }
+.slide-panel-inner { min-height: 0; overflow: hidden; padding: 4px 6px 10px; }
+@keyframes slide-panel-in { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .slide-panel { animation: none; } }
+/* 펼친 칸 안은 바깥 상자와 겹치지 않게 테두리 · 그림자 · 제목 없이 */
+.slide-panel .profile-group { padding: 8px 10px 6px; border: none; box-shadow: none; background: none; }
+.slide-panel .profile-group-title { display: none; }
+.slide-panel .settings-password .auth-form { padding: 8px 10px 6px; border: none; box-shadow: none; background: none; }
+
+/* 설정 › 보안 › 패스키 (2026-12-18) */
+.passkey-actions { justify-content: flex-start; padding-top: 4px; }
+.passkey-actions button { padding: 8px 14px; border: none; border-radius: 8px; background: var(--primary); color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.passkey-actions button.secondary { background: var(--d-fill-2, #eef1f5); color: var(--text); }
+.passkey-actions button:disabled { opacity: 0.5; cursor: default; }
+.passkey-ok { color: var(--d-green-text, #15803d) !important; font-size: 13px; font-weight: 600; }
+.passkey-wait { padding: 12px; border-radius: 10px; background: var(--d-fill-2, #f1f5f9); }

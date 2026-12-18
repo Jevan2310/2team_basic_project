@@ -1,0 +1,82 @@
+import { Link, Navigate, NavLink, useParams } from 'react-router-dom';
+import { useAuth } from '../auth/useAuth.js';
+import Avatar from '../components/users/Avatar.jsx';
+import Icon from '../components/common/Icon.jsx';
+import ProfileSettings from './settings/ProfileSettings.jsx';
+import SecuritySettings from './settings/SecuritySettings.jsx';
+import ThemeSettings from './settings/ThemeSettings.jsx';
+
+// 설정 (2026-12-18) — 애플 "설정"처럼 왼쪽에서 항목을 고르면 오른쪽에 그 설정.
+//   /settings            넓은 화면: 왼쪽 목록 + 첫 항목(내 정보) / 휴대폰: 목록만
+//   /settings/:section   넓은 화면: 목록 + 그 항목 / 휴대폰: 그 항목만 (위에 ‹ 설정)
+//   /settings/:section/:sub  항목 안에서 펼친 줄 (보안 › 비밀번호 변경 · 이메일 인증 · OTP 인증 — 그 자리에서 아래로 펼쳐짐)
+// 왼쪽 줄의 ⚙ 를 누르면 바로 여기로 (예전 작은 창 · /profile 화면 대신). 항목이 늘면 SECTIONS 에 한 줄
+const SECTIONS = [
+  { key: 'profile', title: '내 정보', desc: '사진 · 이름 · 연락처', Page: ProfileSettings },
+  {
+    key: 'security',
+    title: '보안',
+    desc: '비밀번호 · 이메일 · OTP · 패스키',
+    icon: 'lock',
+    color: '#3478f6',
+    Page: SecuritySettings, // 세 줄, 누르면 아래로 펼침 (open = 펼친 줄)
+    subs: ['password', 'email', 'otp', 'passkey'],
+  },
+  { key: 'display', title: '화면', desc: '밝게 · 어둡게', icon: 'eye', color: '#6b5bd6', Page: ThemeSettings },
+];
+
+export default function SettingsPage() {
+  const { user, token } = useAuth();
+  const { section, sub: subKey } = useParams();
+  if (section === 'email') return <Navigate to="/settings/security/email" replace />; // 잠깐 있던 이메일 항목 주소
+  const current = SECTIONS.find((s) => s.key === (section ?? 'profile'));
+  if (!current) return <Navigate to="/settings" replace />;
+  if (subKey && !current.subs?.includes(subKey)) return <Navigate to={`/settings/${current.key}`} replace />;
+  const { Page } = current;
+  const who = [user.department, user.title ?? user.position].filter(Boolean).join(' · ');
+  // 고른 항목에 불. /settings (항목 없이) 이면 넓은 화면에 보이는 내 정보에 불
+  const navClass = (key) => () => `settings-item ${current.key === key ? 'active' : ''}`;
+
+  return (
+    <main className={`settings-page ${section ? 'has-section' : ''}`}>
+      <nav className="settings-nav" aria-label="설정 항목">
+        <h1>설정</h1>
+        {/* 맨 위: 내 정보 (애플 설정의 계정 칸처럼 사진 + 이름) */}
+        <ul className="settings-list">
+          <li>
+            <NavLink to="/settings/profile" className={() => `${navClass('profile')()} settings-me`}>
+              <Avatar user={user} size={44} />
+              <span className="settings-item-text">
+                <strong>{user.nickname}</strong>
+                <small>{who || '사진 · 이름 · 연락처'}</small>
+              </span>
+              <span className="settings-chevron" aria-hidden="true">›</span>
+            </NavLink>
+          </li>
+        </ul>
+        <ul className="settings-list">
+          {SECTIONS.filter((s) => s.icon).map((s) => (
+            <li key={s.key}>
+              <NavLink to={`/settings/${s.key}`} className={navClass(s.key)}>
+                <span className="settings-icon" style={{ background: s.color }} aria-hidden="true">
+                  <Icon name={s.icon} size={17} />
+                </span>
+                <span className="settings-item-text">
+                  <strong>{s.title}</strong>
+                  <small>{s.desc}</small>
+                </span>
+                <span className="settings-chevron" aria-hidden="true">›</span>
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <section className="settings-detail" aria-labelledby="settings-title">
+        <Link to="/settings" className="settings-back">‹ 설정</Link>
+        <h2 id="settings-title" className="settings-title">{current.title}</h2>
+        <Page key={current.key} token={token} open={subKey ?? null} />
+      </section>
+    </main>
+  );
+}

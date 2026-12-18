@@ -11,7 +11,7 @@ import { passwordError } from '../../../../shared/passwordPolicy.js';
 
 // 비밀번호 바꾸기에서 지금 비밀번호를 틀린 횟수: 한 사람당 15분에 5번까지 (로그인해 둔 남의 화면에서 하나씩 넣어 보는 것 막기).
 // 확인(1단계)과 바꾸기(2단계)가 같이 센다. 맞히면 초기화
-const wrongCurrentPw = createLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
+export const wrongCurrentPw = createLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
 import { AVATAR_MAX_BYTES, AVATAR_TYPES, detectImageType, updateProfile, saveAvatar, clearAvatar } from './users.service.js';
 
 const router = new Hono();
@@ -51,6 +51,13 @@ router.patch('/me', async (c) => {
   if (b.department !== undefined) {
     if ((b.department || null) !== (c.get('user').department ?? null)) return c.json({ message: '부서는 관리자가 조직도에서 변경해요.' }, 403);
     delete b.department;
+  }
+  // 회사 메일은 설정 › 보안에서 새 주소로 온 코드를 맞혀야 바뀐다 (2026-12-18, /api/security/email/*).
+  // 예전 화면이 지금 메일을 그대로 같이 보내는 건 괜찮게 (그 칸만 빼고 저장), 다른 주소로 바꾸려 하면 막음
+  if (b.workEmail !== undefined) {
+    const same = String(b.workEmail ?? '').trim().toLowerCase() === String(c.get('user').workEmail ?? '').toLowerCase();
+    if (!same) return c.json({ message: '회사 메일은 설정 › 보안에서 인증하고 바꿔요.' }, 403);
+    delete b.workEmail;
   }
   const error = checkProfile(b ?? {}, { partial: true });
   if (error) return c.json({ message: error }, 400);

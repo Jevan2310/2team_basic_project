@@ -17,3 +17,14 @@ JWT_SECRET=여기에-아무-긴-문자열-16자-이상
 # GOOGLE_CLIENT_SECRET=
 # GOOGLE_REDIRECT_URI=http://localhost:5173/api/google/callback
 # GOOGLE_TOKEN_KEY=
+
+# (선택) 개인 OTP 비밀 값을 DB 에 잠가 둘 열쇠 (2026-12-18). 없으면 JWT_SECRET 으로 잠금.
+#   ※ 한 번 정하면 바꾸지 말 것 — 바꾸면 이미 켠 OTP 를 못 풀어서 모두 다시 등록해야 함
+# OTP_ENC_KEY=
+# OTP_ISSUER=TAVO              # 인증 앱에 보이는 이름
+
+# (선택) 이메일 인증 코드 보내기 — 시연용 Gmail 계정 + 앱 비밀번호 (2026-12-18). 없으면 "시연 모드"(메일 대신 화면에 코드)
+#   앱 비밀번호: 그 Gmail 계정에서 2단계 인증 켜기 → https://myaccount.google.com/apppasswords
+# GMAIL_USER=
+# GMAIL_APP_PASSWORD=
+# MAIL_FROM_NAME=TAVO

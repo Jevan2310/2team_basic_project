@@ -1,19 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useAuth } from '../auth/useAuth.js';
-import { api } from '../lib/api.js';
-import { toSquareJpeg } from '../lib/image.js';
-import Avatar from '../components/users/Avatar.jsx';
-import ContactFields from '../components/users/ContactFields.jsx';
-import { contactOf, trimContact } from '../lib/contact.js';
-import { FormError } from '../components/auth/AuthFields.jsx';
-import { THEMES, getTheme, setTheme } from '../lib/theme.js';
+import { useAuth } from '../../auth/useAuth.js';
+import { api } from '../../lib/api.js';
+import { toSquareJpeg } from '../../lib/image.js';
+import Avatar from '../../components/users/Avatar.jsx';
+import ContactFields from '../../components/users/ContactFields.jsx';
+import { contactOf } from '../../lib/contact.js';
 
-// 내 프로필: 사진 바꾸기·지우기, 이름·연락처 수정 (부서는 보기만 — 관리자가 조직도에서). 바꾸면 서버가 user:updated 로 모두에게 알린다 (연락처는 빼고)
-export default function ProfilePage() {
+// 내 정보에서 고치는 칸은 이름 · 전화번호만. 메일(회사 · 구글)은 설정 › 보안에서 넣고 인증 (2026-12-18)
+// → 여기서 메일을 같이 보내면 보안에서 바꾼 메일을 예전 값으로 되돌릴 수 있어서, 보내는 칸에서 아예 뺀다
+const phoneOf = (user) => {
+  const { officePhone, mobilePhone } = contactOf(user);
+  return { officePhone, mobilePhone };
+};
+const trimPhone = (form) => ({ officePhone: form.officePhone.trim(), mobilePhone: form.mobilePhone.trim() });
+import { FormError } from '../../components/auth/AuthFields.jsx';
+
+// 설정 › 내 정보 (예전 /profile 화면, 2026-12-18 설정 화면 안으로): 사진 바꾸기·지우기, 이름·연락처 수정 (부서는 보기만 — 관리자가 조직도에서).
+// 바꾸면 서버가 user:updated 로 모두에게 알린다 (연락처는 빼고)
+export default function ProfileSettings() {
   const { token, user, updateUser } = useAuth();
   // 부서는 여기서 못 바꿈 (관리자가 조직도에서, 2026-12-09) → 폼에는 이름·연락처만
-  const [form, setForm] = useState({ nickname: user.nickname, ...contactOf(user) });
+  const [form, setForm] = useState({ nickname: user.nickname, ...phoneOf(user) });
   // 성공 안내("저장했어요." 등)는 화면 아래 가운데 작은 팝업으로 잠깐 (2026-12-09, 예전엔 맨 아래 작은 글씨라 잘 안 보였음).
   // 실패 안내는 금방 사라지면 놓치기 쉬워서 저장 버튼 바로 위에 남겨 둔다
   // toast: { text, n, left, bottom, leaving }
@@ -53,17 +60,11 @@ export default function ProfilePage() {
   };
   const [busy, setBusy] = useState(false);
   const fileRef = useRef(null);
-  // 화면 테마 (다크 모드, 2026-12-14): 누르면 바로 바뀌고 이 브라우저에 저장 — 아래 저장 버튼과는 따로
-  const [theme, setThemeState] = useState(getTheme);
-  const pickTheme = (value) => {
-    setTheme(value);
-    setThemeState(value);
-  };
 
   const unchanged =
     form.nickname.trim() === user.nickname &&
-    JSON.stringify(trimContact(form)) === JSON.stringify(contactOf(user));
-  const missing = !user.workEmail || !user.officePhone; // 이 칸이 생기기 전에 가입한 사람
+    JSON.stringify(trimPhone(form)) === JSON.stringify(phoneOf(user));
+  const missing = !user.officePhone; // 이 칸이 생기기 전에 가입한 사람 (회사 메일 없음 안내는 설정 › 보안에서)
   const onChange = (e) => setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
 
   // 서버 요청 하나를 돌리고 결과를 안내 문구로 보여 준다. setFail: 실패 안내를 어디에 띄울지 (사진 칸 / 저장 버튼 위)
@@ -101,7 +102,7 @@ export default function ProfilePage() {
       () =>
         api('/users/me', {
           method: 'PATCH',
-          body: { nickname: form.nickname, ...trimContact(form) },
+          body: { nickname: form.nickname, ...trimPhone(form) },
           token,
         }),
       '저장했어요.',
@@ -109,13 +110,12 @@ export default function ProfilePage() {
     // 저장되면 칸을 서버에 저장된 값으로 맞춘다 (2026-12-09 점검).
     // 서버가 메일을 소문자로, 앞뒤 빈칸을 빼서 저장하는데 칸은 입력한 그대로라 "바뀐 게 있음"으로 보여
     // 저장 버튼이 계속 켜져 있었음 (예: Name@Company.com → name@company.com)
-    if (data?.user) setForm({ nickname: data.user.nickname, ...contactOf(data.user) });
+    if (data?.user) setForm({ nickname: data.user.nickname, ...phoneOf(data.user) });
   };
 
   return (
-    <main className="page auth-page">
-      <h1>내 프로필</h1>
-      {missing && <p className="form-error profile-missing">회사 메일과 사내 전화번호를 넣어 주세요. (필수 칸이 새로 생겼어요)</p>}
+    <div className="settings-profile">
+      {missing && <p className="form-error profile-missing">사내 전화번호를 넣어 주세요. (필수 칸이 새로 생겼어요)</p>}
 
       <section className="profile-photo">
         <Avatar user={user} size={96} />
@@ -147,20 +147,14 @@ export default function ProfilePage() {
           아이디 <small>변경할 수 없어요</small>
           <input value={user.username} disabled />
         </label>
-        {/* 비밀번호는 따로 화면에서 (지금 비밀번호 확인이 필요해서) — 2026-12-09 */}
-        <p className="profile-password">
-          비밀번호 <Link to="/password">비밀번호 변경</Link>
-        </p>
+        {/* 비밀번호 변경은 아래 "보안" 묶음으로 옮김 (2026-12-18) */}
         {/* 부서는 보기만 — 관리자가 조직도에서 변경 (2026-12-09 포너). 관리자가 바꾸면 user:updated 로 여기도 바로 바뀜 */}
         <label>
           부서 <small>관리자가 조직도에서 변경해요</small>
           <input value={user.department ?? '부서 없음'} disabled />
         </label>
         </section>
-        <section className="profile-group" aria-labelledby="pg-email">
-          <h2 id="pg-email" className="profile-group-title">이메일</h2>
-          <ContactFields form={form} onChange={onChange} part="email" />
-        </section>
+        {/* 이메일 칸은 설정 › 보안으로 옮김 (2026-12-18, 넣고 바로 인증) */}
         <section className="profile-group" aria-labelledby="pg-phone">
           <h2 id="pg-phone" className="profile-group-title">연락처</h2>
           <ContactFields form={form} onChange={onChange} part="phone" />
@@ -169,18 +163,7 @@ export default function ProfilePage() {
         <button type="submit" disabled={busy || unchanged || !form.nickname.trim()}>저장</button>
       </form>
 
-      {/* 화면 테마: 폼 밖 (저장 버튼 없이 바로 적용) */}
-      <section className="profile-group profile-theme" aria-labelledby="pg-theme">
-        <h2 id="pg-theme" className="profile-group-title">화면</h2>
-        <div className="theme-seg" role="group" aria-label="화면 테마">
-          {THEMES.map((t) => (
-            <button key={t.value} type="button" aria-pressed={theme === t.value} onClick={() => pickTheme(t.value)}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-        <small className="muted">이 브라우저에만 저장돼요. '시스템 따라가기'는 컴퓨터의 밝게 · 어둡게 설정을 따라가요.</small>
-      </section>
+      {/* 보안(비밀번호 · OTP) · 화면 테마는 설정의 다른 항목으로 나눔 (2026-12-18, SettingsPage) */}
 
       {/* 성공 팝업: 화면에 고정, 프로필 칸 가운데·저장 버튼 위, 2.4초 뒤 아래로 내려가며 사라짐. role="status" → 화면 읽기 프로그램도 읽어 줌 */}
       {toast && (
@@ -189,6 +172,6 @@ export default function ProfilePage() {
           {toast.text}
         </div>
       )}
-    </main>
+    </div>
   );
 }

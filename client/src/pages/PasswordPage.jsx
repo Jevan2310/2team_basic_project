@@ -13,7 +13,8 @@ import Icon from '../components/common/Icon.jsx';
 //   ① 지금 비밀번호(임시 비밀번호)를 넣고 "확인" → 서버가 맞다고 해야(POST /users/me/password/verify)
 //   ② 새 비밀번호 칸이 열린다 → 바꾸기(PUT /users/me/password) 때 서버가 지금 비밀번호를 한 번 더 확인
 //   틀린 횟수는 서버가 한 사람당 15분에 5번까지만 받아 준다 (429)
-export default function PasswordPage() {
+// embedded: 설정 › 보안 › 비밀번호 변경 안에 넣을 때 (2026-12-18) — 바깥 틀 · 제목 · 아래 돌아가기 링크 없이 (제목 · ‹ 보안 은 설정 화면이 그림)
+export default function PasswordPage({ embedded = false }) {
   const { token, user, updateUser, logout } = useAuth();
   const navigate = useNavigate();
   // 들어올 때 값으로 고정: 바꾸고 나면 user.mustChangePassword 가 false 가 되는데,
@@ -81,24 +82,27 @@ export default function PasswordPage() {
     setForm({ currentPassword: '', newPassword: '', newPasswordCheck: '' });
   };
 
+  const Wrap = embedded ? 'div' : 'main';
+  const wrapClass = embedded ? 'settings-password' : 'page auth-page';
+
   if (done) {
     return (
-      <main className="page auth-page">
-        <h1>비밀번호 변경</h1>
+      <Wrap className={wrapClass}>
+        {!embedded && <h1>비밀번호 변경</h1>}
         <div className="auth-form auth-done" role="status">
           <strong>비밀번호를 변경했어요.</strong>
           <p>다음 로그인부터 새 비밀번호를 쓰면 돼요.</p>
-          <button type="button" className="auth-submit" onClick={() => navigate(forced ? '/' : '/profile', { replace: true })} autoFocus>
-            {forced ? '시작하기' : '내 프로필로'}
+          <button type="button" className="auth-submit" onClick={() => navigate(forced ? '/' : '/settings/security', { replace: true })} autoFocus>
+            {forced ? '시작하기' : '보안 설정으로'}
           </button>
         </div>
-      </main>
+      </Wrap>
     );
   }
 
   return (
-    <main className="page auth-page">
-      <h1>{forced ? '새 비밀번호 정하기' : '비밀번호 변경'}</h1>
+    <Wrap className={wrapClass}>
+      {!embedded && <h1>{forced ? '새 비밀번호 정하기' : '비밀번호 변경'}</h1>}
       {forced && (
         <p className="auth-banner" role="note">
           관리자가 만들어 준 <strong>임시 비밀번호</strong>로 로그인했어요.
@@ -151,14 +155,16 @@ export default function PasswordPage() {
           </>
         )}
       </form>
+      {!embedded && (
       <p className="auth-switch">
         {forced ? (
           // 바꾸기 싫으면 로그아웃만 (다른 화면으로는 못 감)
           <button type="button" className="link-button" onClick={logout}>로그아웃</button>
         ) : (
-          <Link to="/profile">내 프로필로 돌아가기</Link>
+          <Link to="/settings/security">설정으로 돌아가기</Link>
         )}
       </p>
-    </main>
+      )}
+    </Wrap>
   );
 }
