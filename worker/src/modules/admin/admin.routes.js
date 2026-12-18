@@ -370,7 +370,7 @@ router.get('/logs/:kind', async (c) => {
 // ── 대시보드 (관리자 이상) — 운영 요약. 자세히 보기(데이터 탭 연결)는 화면에서 최종 관리자에게만 ──
 // GET /api/admin/ops → { at, alerts, services, kpis, week, … } (admin.ops.js)
 router.get('/ops', async (c) => c.json({ ...(await opsSummary()), owner: isOwner(c.get('user')) }));
-// POST /api/admin/ops/chat-flags/:id/review { result: ok | warn | critical, note } → { ok } — 채팅 신고 · 금칙어 '확인하기' 창 (2026-12-18, 0023)
+// POST /api/admin/ops/chat-flags/:id/review { result: ok | warn | critical, note } → { ok } — 채팅 신고 · 금칙어 '확인하기' 창 (2026-12-18, 0026)
 //   정상(문제 없음 · 오탐) · 주의 · 경고 중 하나를 고르고 사유(1~200자)를 적으면 처리 끝 → 대시보드 목록에서 빠짐. 이미 확인한 것이면 409
 router.post('/ops/chat-flags/:id{[0-9]+}/review', async (c) => {
   const { result, note } = await c.req.json().catch(() => ({}));

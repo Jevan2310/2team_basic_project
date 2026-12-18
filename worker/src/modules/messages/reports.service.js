@@ -1,7 +1,7 @@
 import { pool } from '../../lib/db.js';
 
-// 채팅 신고 (2026-12-18) — 메시지 메뉴 '신고' → ops_chat_flags(kind = 'report', 0019 · 0021)
-//   관리자는 대시보드 '채팅에서 확인할 것'에서 보고 '확인하기' → 정상 · 주의 · 경고를 고른다 (admin.ops.js, 0023)
+// 채팅 신고 (2026-12-18) — 메시지 메뉴 '신고' → ops_chat_flags(kind = 'report', 0019 · 0024)
+//   관리자는 대시보드 '채팅에서 확인할 것'에서 보고 '확인하기' → 정상 · 주의 · 경고를 고른다 (admin.ops.js, 0026)
 //   신고한 사람은 관리자에게만 보이고, 메시지를 쓴 사람에게는 알리지 않는다. 메시지는 자동으로 가리지 않는다
 export const REPORT_REASONS = {
   abuse: '욕설 · 비하',
@@ -75,7 +75,7 @@ export async function reportMessage({ roomId, messageId, reporterId, reason, det
   return { ok: true };
 }
 
-// 관리자 '확인하기' 결과 (0023): ok 정상 (문제 없음 · 오탐) · warn 주의 · critical 경고. 고르면 처리 끝
+// 관리자 '확인하기' 결과 (0026): ok 정상 (문제 없음 · 오탐) · warn 주의 · critical 경고. 고르면 처리 끝
 export const REVIEW_RESULTS = { ok: '정상', warn: '주의', critical: '경고' };
 export const REVIEW_NOTE_MAX = 200;
 

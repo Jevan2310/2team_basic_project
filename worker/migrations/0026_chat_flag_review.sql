@@ -14,8 +14,8 @@ CREATE TABLE ops_chat_flags_next (
   state       TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new', 'ok', 'warn', 'critical')),
   handled_by  INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
   handled_at  TEXT NULL,
-  reporter_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL, -- 신고한 사람 (0021)
-  excerpt     TEXT NOT NULL DEFAULT '',                -- 신고한 때의 글 (0021)
+  reporter_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL, -- 신고한 사람 (0024)
+  excerpt     TEXT NOT NULL DEFAULT '',                -- 신고한 때의 글 (0024)
   review_note TEXT NOT NULL DEFAULT ''                 -- 확인한 관리자가 적은 사유 (최대 200자)
 );
 INSERT INTO ops_chat_flags_next (id, created_at, message_id, room_id, user_id, kind, reason, state, handled_by, handled_at, reporter_id, excerpt)

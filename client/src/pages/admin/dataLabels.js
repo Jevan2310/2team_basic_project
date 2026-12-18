@@ -64,7 +64,7 @@ const T = (label, tone = 'gray') => ({ label, tone });
 // 상태 이름표는 표마다 실제로 쓰는 값만 (데이터 탭 걸러 보기 탭이 이 순서 · 이 개수로 나옴, 2026-12-18)
 const JOB_STATE = { ok: T('정상', 'green'), warn: T('주의', 'amber'), critical: T('장애', 'red') }; // 예약 실행 결과
 const ISSUE_STATE = { new: T('확인 전', 'red'), doing: T('처리 중', 'amber'), done: T('처리 완료', 'gray') }; // 오류 신고
-// 채팅 신고 · 금칙어 (0023): 확인 중 → 관리자가 '확인하기'로 정상 · 주의 · 경고 중 하나를 고름. 서버 고장이 아니라서 '장애' 대신 '경고'
+// 채팅 신고 · 금칙어 (0026): 확인 중 → 관리자가 '확인하기'로 정상 · 주의 · 경고 중 하나를 고름. 서버 고장이 아니라서 '장애' 대신 '경고'
 const FLAG_STATE = { new: T('확인 중', 'blue'), ok: T('정상', 'green'), warn: T('주의', 'amber'), critical: T('경고', 'red') };
 const VALUES = {
   'approval_docs.status': { 임시: T('임시'), 진행: T('진행', 'blue'), 승인: T('승인', 'green'), 반려: T('반려', 'red'), 회수: T('회수') },
