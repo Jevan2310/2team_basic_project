@@ -100,8 +100,8 @@ export default function SignupPage() {
           <input name="nickname" value={form.nickname} onChange={onChange} onBlur={onBlur} maxLength={20} {...a11y('nickname')} />
           <FieldError id="err-nickname">{shown('nickname')}</FieldError>
         </label>
-        {/* 부서는 고르지 않음 — 새로 입사한 사람은 모두 인사팀으로 (2026-12-18, 서버가 정함). 실제 부서는 관리자가 조직도에서 */}
-        <p className="signup-dept-note">가입하면 <strong>인사팀</strong>으로 배정돼요. 인사팀 대화방에서 안내를 받은 뒤, 관리자가 내 부서로 옮겨 줘요.</p>
+        {/* 부서는 고르지 않음 — 가입하면 부서 없음 → '신규 입사자 안내' 방으로 (2026-12-18). 실제 부서는 관리자가 조직도에서 */}
+        <p className="signup-dept-note">가입하면 <strong>신규 입사자 안내</strong> 방에서 인사팀의 안내를 받아요. 부서는 관리자가 정해 주면 그 부서 방으로 옮겨져요.</p>
         <ContactFields form={form} onChange={onChange} onBlur={onBlur} errorOf={shown} />
         {/* 약관 동의 (필수 2개, 2026-12-15). 안내는 제출했을 때만 */}
         <ConsentFields agreements={form.agreements} onChange={(agreements) => setForm((prev) => ({ ...prev, agreements }))} error={submitted ? errors.consent : undefined} />

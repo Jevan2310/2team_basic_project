@@ -78,7 +78,11 @@ export default function MainPage() {
   const isTeamChat = pathname === '/chat';
   useEffect(() => {
     if (!isTeamChat || roomsApi.loading) return;
-    const team = roomsApi.rooms.find((r) => r.type === 'department') ?? roomsApi.rooms.find((r) => r.type === 'group' && r.joined);
+    // 부서가 아직 없는 신규 입사자는 '신규 입사자 안내' 방으로 (2026-12-18)
+    const team =
+      roomsApi.rooms.find((r) => r.type === 'department') ??
+      roomsApi.rooms.find((r) => r.type === 'onboarding') ??
+      roomsApi.rooms.find((r) => r.type === 'group' && r.joined);
     navigate(team ? `/rooms/${team.id}` : '/', { replace: true });
   }, [isTeamChat, roomsApi.loading, roomsApi.rooms, navigate]);
 
