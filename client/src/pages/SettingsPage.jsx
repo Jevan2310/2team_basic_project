@@ -26,7 +26,7 @@ const SECTIONS = [
     subs: ['password', 'email', 'otp', 'passkey', 'browsers'], // browsers: 기억된 브라우저 (2026-12-18, 로그인 2차 인증)
   },
   { key: 'display', title: '화면', desc: '밝게 · 어둡게', icon: 'eye', color: '#6b5bd6', Page: ThemeSettings },
-  { key: 'report', title: '문제 신고', desc: '안 되는 곳 알리기 · 내 신고', icon: 'send', color: '#e8590c', Page: ReportSettings }, // 2026-12-18, 관리자 답변이 오면 '새 답변'
+  { key: 'report', title: '문제 신고', desc: '안 되는 곳 알리기 · 내 신고', icon: 'flag', color: '#e8590c', Page: ReportSettings }, // 2026-12-18, 관리자 답변이 오면 '새 답변'
 ];
 
 export default function SettingsPage() {

@@ -148,7 +148,7 @@ export function UnreadProvider({ children }) {
     const onDocDue = onDoc('due');
     // 문제 신고 (2026-12-18): 관리자가 내 신고를 처리 완료 → 누르면 설정 › 문제 신고 (답변)
     const onOpsReportDone = ({ id, title, reply, by }) =>
-      enqueue({ id: `opsreport-${id}-${Date.now()}`, kind: 'opsreport', roomName: '🛠 문제 신고를 처리했어요', author: by?.nickname ?? '관리자', content: `${title} — ${reply}`, link: '/settings/report' }, TOAST_MS * 2);
+      enqueue({ id: `opsreport-${id}-${Date.now()}`, kind: 'opsreport', roomName: '🚩 문제 신고를 처리했어요', author: by?.nickname ?? '관리자', content: `${title} — ${reply}`, link: '/settings/report' }, TOAST_MS * 2);
     const onReportChecked = onReport('checked');
     const onReportRemind = onReport('remind');
     const onNoticeNew = onNotice('new');
