@@ -705,7 +705,8 @@ button.widget-room-title:hover { background: var(--d-fill, #f5f3ef); }
 }
 /* mo5 버튼 누르는 순간 살짝 작아짐 (목록 줄은 제외) */
 /* 누르면 살짝 작아지는 효과. 프로필 카드를 여는 사람 줄·사진·이름은 글자·그림처럼 보이는 버튼이라 빼고 배경색만 바뀜 */
-button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.og-person):not(.person-button):not(.msg-avatar-btn):not(.msg-author-btn):not(.pw-toggle):active, .rail-btn:active { transform: scale(0.96); }
+/* .security-menu-row: 설정 › 보안의 넓은 줄 버튼은 줄 전체가 작아지면 보기 안 좋아서 뺌 → 대신 바탕색만 (2026-12-18 포너) */
+button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.og-person):not(.person-button):not(.msg-avatar-btn):not(.msg-author-btn):not(.pw-toggle):not(.security-menu-row):active, .rail-btn:active { transform: scale(0.96); }
 
 /* ── TAVO 공통 로고 (components/common/Logo.jsx) — 아이콘 크기(--logo-size)에 글자 크기 · 간격을 맞춘다 ── */
 .tavo-logo { display: inline-flex; align-items: center; gap: calc(var(--logo-size) * 0.3); line-height: 1; }
@@ -950,6 +951,32 @@ button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.og-person):not(.pe
 .auth-form .auth-help:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .auth-help-pop { position: fixed; z-index: 1000; padding: 10px 12px; border-radius: 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: 0 8px 24px rgb(16 24 40 / 0.14); font-size: 13px; line-height: 1.6; }
 .auth-help-pop b { font-weight: 600; }
+/* 한국어 줄 바꿈 (2026-12-18): 단어 중간에서 끊지 않고(keep-all), 마지막 줄에 한두 글자만 남지 않게(pretty) */
+.auth-help-pop { word-break: keep-all; text-wrap: pretty; }
+.auth-help-pop .auth-help-sub { display: inline-block; margin-top: 4px; color: var(--muted); font-size: 12.5px; }
+
+/* ── 로그인 2차 인증 (2026-12-18, components/auth/TwoFactorStep.jsx) ──
+   로그인 칸과 같은 카드(.auth-form) 안에 제목 · 방법 고르기 · 코드 칸 · "이 브라우저 기억하기" */
+/* 한국어 줄 바꿈: 단어 중간에서 끊지 않고, 마지막 줄에 "요." 같은 한두 글자만 남지 않게 */
+.tf-form { word-break: keep-all; text-wrap: pretty; }
+/* 메일 주소: 따로 한 줄. 아주 길면(띄어쓰기 없음) 칸 안에서 아무 데서나 끊어 넘치지 않게 */
+.tf-email { display: block; margin-top: 2px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; word-break: normal; }
+.tf-head h2 { margin: 0 0 4px; font-size: 19px; font-weight: 700; }
+.tf-head p { margin: 0; color: var(--muted); font-size: 14px; }
+/* 방법 고르기: 회색 바탕 위의 납작한 버튼들. 고른 것만 흰 바탕 (.auth-form button 의 파란 버튼 모양을 덮어씀) */
+.tf-methods { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--d-fill-2, #f1f3f5); }
+.auth-form .tf-methods button { flex: 1; padding: 8px 6px; border-radius: 7px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; }
+.auth-form .tf-methods button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(16 24 40 / 0.12); }
+.auth-form .tf-methods button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.tf-field input { letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+.tf-field small { font-size: 12.5px; line-height: 1.5; }
+.tf-desc { margin: 0; font-size: 14px; line-height: 1.6; color: var(--text); }
+.tf-desc b, .tf-demo b { font-weight: 600; }
+.tf-demo { color: var(--d-amber-text, #9a6700) !important; }
+/* 글자 버튼 (코드 다시 받기 · 다른 계정으로 로그인): 파란 버튼 모양 대신 링크처럼 */
+.auth-form .link-button { padding: 0; background: none; color: var(--primary); font-weight: 500; font-size: 13.5px; border-radius: 4px; }
+.auth-form .link-button:disabled { opacity: 0.5; }
+.auth-form .tf-resend { align-self: flex-start; margin-top: 2px; }
 .auth-find { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 0; font-size: 13.5px; color: var(--muted); }
 .auth-find-sep { color: #c9ced8; font-size: 12px; }
 /* "아이디가 기억나지 않나요? 아이디 찾기" — 링크를 보라 굵은 글씨로 눈에 띄게 */
@@ -1401,6 +1428,10 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
 
 /* 설정 (2026-12-18) — 애플 설정처럼 왼쪽 목록에서 항목을 고르면 오른쪽에 그 설정. 휴대폰(767px 이하)은 목록 → 항목 한 화면씩 */
 .settings-page { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 28px; max-width: 1040px; margin: 0 auto; padding: 24px 24px 48px; align-items: start; }
+/* 한국어 줄 바꿈 (2026-12-18 포너): 설정 화면 글 전체가 좁은 폭에서 "주세/요" · "휴대/폰"처럼 단어 중간에서 끊기던 것 →
+   띄어쓰기 단위로만 끊고(keep-all), 마지막 줄에 한두 글자만 남지 않게(pretty).
+   메일 주소 · 긴 영어처럼 띄어쓰기가 없는 글은 칸을 넘치지 않게 그 안에서 끊음(overflow-wrap) */
+.settings-page { word-break: keep-all; text-wrap: pretty; overflow-wrap: anywhere; }
 .settings-nav { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 14px; }
 .settings-nav h1 { margin: 0 0 2px 4px; font-size: 24px; }
 .settings-list { margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
@@ -1448,10 +1479,12 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
 .security-menu-state { flex-shrink: 0; font-size: 13px; color: var(--muted); }
 .security-menu-state.on { color: var(--d-green-text, #15803d); font-weight: 600; }
 .settings-desc { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--text-2); }
+.settings-desc-sub { margin-top: -2px; font-size: 12.5px; color: var(--muted); } /* 덧붙이는 규칙 설명 (기간 · 개수) — 본문보다 작고 흐리게 (2026-12-18) */
 .settings-password .auth-form { max-width: none; margin: 0; }
 
 /* 보안 줄 펼치기 (2026-12-18): 누르면 바로 아래로 미끄러지며 펼쳐짐 */
 .security-menu-row { width: 100%; border: none; background: none; font: inherit; text-align: left; cursor: pointer; }
+.security-menu-row:not(:disabled):active { background: color-mix(in srgb, var(--text) 9%, transparent); } /* 누르는 동안 바탕만 조금 진하게 (글자색 기준이라 다크에서도 맞음) */
 .security-menu .settings-chevron { transition: transform var(--motion, 0.2s) ease; }
 .security-menu li.open .settings-chevron { transform: rotate(90deg); color: var(--primary); }
 .security-menu li.open .security-menu-row strong { color: var(--primary); }

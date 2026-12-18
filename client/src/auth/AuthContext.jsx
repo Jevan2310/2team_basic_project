@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AuthContext } from './useAuth.js';
 import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
+import { getTrust, setTrust, clearTrust, touchDue, markTouched } from './trustStore.js'; // 기억된 브라우저 (로그인 2차 인증 건너뛰기, 2026-12-18)
 
 const TOKEN_KEY = 'chat.token';
 
@@ -321,10 +322,51 @@ export function AuthProvider({ children }) {
   }, []);
 
   // remember: 로그인 화면의 "로그인 유지" 체크 (2026-12-17) → 브라우저를 닫아도 유지, 7일 안 쓰면 · 30일이 지나면 로그아웃
+  // 2차 인증 (2026-12-18): 본인 확인 수단을 등록한 사람은 서버가 토큰 대신 { twoFactor } 를 준다
+  //   → 여기서는 로그인하지 않고 그대로 돌려줌. 로그인 화면이 2차 인증 단계를 보여 주고 verifyTwoFactor 로 마침
+  //   이 브라우저가 기억된 브라우저면(trustStore) 기억표를 같이 보내서 2차 인증을 건너뜀
+  // 반환: 바로 로그인했으면 null, 2차 인증이 필요하면 { ticket, methods, emailTo, username }
   const login = useCallback(
-    async (username, password, remember = false) => saveLogin(await api('/auth/login', { method: 'POST', body: { username, password, remember: Boolean(remember) } })),
+    async (username, password, remember = false) => {
+      const data = await api('/auth/login', { method: 'POST', body: { username, password, remember: Boolean(remember), trustToken: getTrust(username) ?? undefined } });
+      if (data.twoFactor) return { ...data.twoFactor, username };
+      saveLogin(data);
+      return null;
+    },
     [saveLogin],
   );
+
+  // 2차 인증 확인 → 통과하면 로그인. trust: "이 브라우저 기억하기" → 서버가 준 기억표를 이 아이디로 저장
+  // body: { ticket, method, code? | response?, trust }
+  const verifyTwoFactor = useCallback(
+    async (username, body) => {
+      const data = await api('/auth/2fa/verify', { method: 'POST', body });
+      if (data.trustToken) setTrust(username, data.trustToken);
+      saveLogin(data);
+    },
+    [saveLogin],
+  );
+
+  // 기억된 브라우저 "아직 쓰는 중" 알림 (2026-12-18): 7일 동안 안 쓰면 풀리는 규칙이라, 로그인 유지로 계속 들어와 있는 동안에도
+  // 12시간에 한 번쯤 서버에 알려 7일 시계를 다시 0부터 (로그인 유지의 "7일 안 쓰면 로그아웃"과 같은 기준).
+  // 서버가 이미 풀렸다고 하면(7일 · 30일 지남, 해제됨) 기억표를 지움 → 다음 로그인 때 2차 인증
+  const trustUser = user && !user.securityLocked && !user.mustChangePassword ? user.username : null;
+  useEffect(() => {
+    if (!token || !trustUser) return;
+    const touch = () => {
+      const trustToken = getTrust(trustUser);
+      if (!trustToken || !touchDue(trustUser)) return;
+      markTouched(trustUser); // 답을 기다리는 동안 다른 탭이 또 보내지 않게 먼저 표시
+      api('/auth/trust/touch', { method: 'POST', token, headers: { 'X-Trust-Token': trustToken } })
+        .then((r) => {
+          if (r.valid === false) clearTrust(trustUser);
+        })
+        .catch(() => {}); // 네트워크 문제면 다음 기회에 (다음 확인까지 12시간 — 7일 규칙에는 충분)
+    };
+    touch();
+    const timer = setInterval(touch, 60 * 60 * 1000); // 한 시간마다 "알릴 때가 됐나" 확인
+    return () => clearInterval(timer);
+  }, [token, trustUser]);
 
   const signup = useCallback(
     async (form) => saveLogin(await api('/auth/signup', { method: 'POST', body: form })),
@@ -465,7 +507,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ token, user, loading, login, signup, logout, updateUser, logoutNotice }}>
+    <AuthContext.Provider value={{ token, user, loading, login, verifyTwoFactor, signup, logout, updateUser, logoutNotice }}>
       {children}
     </AuthContext.Provider>
   );

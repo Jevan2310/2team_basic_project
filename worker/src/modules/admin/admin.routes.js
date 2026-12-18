@@ -16,6 +16,7 @@ import { reviewFlag, REVIEW_RESULTS, REVIEW_NOTE_MAX } from '../messages/reports
 import { listWords, addWord, removeWord } from '../messages/profanity.js';
 import { listSessions, personSessions } from './admin.sessions.js';
 import { endSession } from '../auth/session.service.js';
+import { listTrust, revokeTrust, revokeAllTrust } from '../auth/trust.service.js';
 import { isSecurityRequired, setSecurityRequired, gatePreview } from '../security/securityGate.js';
 import { rpFromRequest } from '../security/passkey.service.js';
 
@@ -365,10 +366,44 @@ router.put('/google-expiry', async (c) => {
 // ── 사용자 (관리자 이상, 2026-12-17) — 접속 상태 · 로그인 기록 · 강제 로그아웃 (admin.sessions.js) ──
 // GET /api/admin/sessions → { users: [{ id, …, state, lastLoginAt, lastIp, lastDevice, endedAt, endReason }], onlineKnown }
 router.get('/sessions', async (c) => c.json(await listSessions()));
-// GET /api/admin/users/:userId/sessions → { user, onlineKnown, logs: [{ id, at, result, ip, device, endedAt, endReason }] } 최근 30개
+// GET /api/admin/users/:userId/sessions → { user, onlineKnown, logs: [{ id, at, result, ip, device, endedAt, endReason }], trusted: [...] } 최근 30개
+//   trusted: 그 사람의 기억된 브라우저 (2026-12-18, 로그인 2차 인증을 건너뛰는 브라우저 — trust.service listTrust)
+//   표가 아직 없어도(마이그레이션 전) 나머지는 보이게 빈 목록
 router.get('/users/:userId{[0-9]+}/sessions', async (c) => {
-  const data = await personSessions(Number(c.req.param('userId')));
-  return data ? c.json(data) : c.json({ message: '없는 사용자예요.' }, 404);
+  const userId = Number(c.req.param('userId'));
+  const data = await personSessions(userId);
+  if (!data) return c.json({ message: '없는 사용자예요.' }, 404);
+  const trusted = await listTrust(userId).catch((err) => {
+    console.error('[admin] 기억된 브라우저 읽기 실패', err);
+    return [];
+  });
+  return c.json({ ...data, trusted });
+});
+
+// 기억된 브라우저 해제 (2026-12-18): 노트북 분실 · 퇴사 때 관리자가 바로 끊을 수 있게. 다음 로그인 때 그 브라우저에서 다시 2차 인증
+//   관리자 · 최종 관리자 계정은 최종 관리자만 (강제 로그아웃과 같은 규칙)
+async function trustTarget(c) {
+  const userId = Number(c.req.param('userId'));
+  const [[target]] = await pool.query("SELECT role FROM users WHERE id = ? AND role <> 'bot'", [userId]);
+  if (!target) return { denied: c.json({ message: '없는 사용자예요.' }, 404) };
+  if (userId !== c.get('user').id && isAdmin(target) && !isOwner(c.get('user'))) return { denied: c.json({ message: '관리자 계정은 최종 관리자만 해제할 수 있어요.' }, 403) };
+  return { userId };
+}
+// DELETE /api/admin/users/:userId/trusted-browsers/:id → { ok }  하나 해제
+router.delete('/users/:userId{[0-9]+}/trusted-browsers/:id{[0-9]+}', async (c) => {
+  const t = await trustTarget(c);
+  if (t.denied) return t.denied;
+  if (!(await revokeTrust(t.userId, Number(c.req.param('id'))))) return c.json({ message: '이미 해제된 브라우저예요.' }, 404);
+  await audit(c.get('user'), 'trust_revoke', await personLabel(t.userId), '기억된 브라우저 1개');
+  return c.json({ ok: true });
+});
+// DELETE /api/admin/users/:userId/trusted-browsers → { removed }  전부 해제
+router.delete('/users/:userId{[0-9]+}/trusted-browsers', async (c) => {
+  const t = await trustTarget(c);
+  if (t.denied) return t.denied;
+  const removed = await revokeAllTrust(t.userId);
+  if (removed) await audit(c.get('user'), 'trust_revoke', await personLabel(t.userId), `기억된 브라우저 ${removed}개 전부`);
+  return c.json({ removed });
 });
 // POST /api/admin/users/:userId/logout → { ok } — 강제 로그아웃: 열린 화면을 바로 닫고 지금 토큰을 무효로 (다시 로그인은 할 수 있음)
 router.post('/users/:userId{[0-9]+}/logout', async (c) => {
