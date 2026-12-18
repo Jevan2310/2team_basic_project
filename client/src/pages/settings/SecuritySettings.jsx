@@ -40,8 +40,10 @@ export default function SecuritySettings({ token, open }) {
         api('/users/me/password-status', { token }),
         // 기억된 브라우저 개수 (오른쪽 요약용). 실패해도 나머지 보안 화면은 그대로 보이게 null
         api('/auth/trusted-browsers', { token, headers: getTrust(user?.username) ? { 'X-Trust-Token': getTrust(user?.username) } : undefined }).catch(() => null),
+        // 로그인된 기기 개수 (오른쪽 요약용, 2026-12-18). 실패하면 빈칸
+        api('/auth/sessions', { token }).catch(() => null),
       ])
-        .then(([s, pw, trust]) => alive() && setState({ ...s, pw, trusted: trust?.browsers ?? null }))
+        .then(([s, pw, trust, devices]) => alive() && setState({ ...s, pw, trusted: trust?.browsers ?? null, devices: devices?.sessions ?? null }))
         .catch((err) => alive() && setError(err.message)),
     [token, user?.username],
   );
@@ -67,6 +69,7 @@ export default function SecuritySettings({ token, open }) {
     email: state ? (state.email.workVerified ? '인증됨' : '인증 안 됨') : '',
     otp: state ? (state.otp.enabled ? '켜짐' : '꺼짐') : '',
     passkey: state ? (state.passkeys.length ? `${state.passkeys.length}개` : '없음') : '',
+    devices: state?.devices ? `${state.devices.length}곳` : '',
     browsers: state?.trusted ? (state.trusted.length ? `${state.trusted.length}개` : '없음') : '',
   };
   const on = { email: state?.email.workVerified, otp: state?.otp.enabled, passkey: state?.passkeys.length > 0 };

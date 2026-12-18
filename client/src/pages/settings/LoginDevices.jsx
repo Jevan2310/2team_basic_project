@@ -22,7 +22,8 @@ function ago(at) {
   return String(at).slice(0, 10);
 }
 
-export default function LoginDevices({ token }) {
+// onChanged: 보안 목록 오른쪽 요약(○곳)도 바로 맞추게 (SecuritySettings)
+export default function LoginDevices({ token, onChanged }) {
   const [sessions, setSessions] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -59,6 +60,7 @@ export default function LoginDevices({ token }) {
       }
       setConfirm(null);
       await fetchInto();
+      onChanged?.();
     } catch (err) {
       setError(err.message);
       setConfirm(null);
