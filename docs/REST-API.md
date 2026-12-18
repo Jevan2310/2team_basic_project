@@ -36,6 +36,7 @@
 | GET | `/api/bot/pending` | ✅ | — | `{ files: [{ id, name, size, version }] }` 봇이 아직 못 읽은 파일 중 **내가 편집 권한** 있는 것 (최대 5개) → 화면이 글을 뽑아 아래로 | — |
 | PUT | `/api/bot/index/:fileId` | ✅ | `{ version, text \| null, status? }` 브라우저가 뽑은 글 (30만 자까지) | `{ status: 'ok'\|'empty'\|'unsupported'\|'error'\|'skipped', chunks }` | 403 편집 권한 없음, 404, 409 그사이 파일이 바뀜 |
 | GET | `/api/rooms/:roomId/messages?before=&after=&limit=` | ✅ 참여자만 | `before`: 이 id보다 이전 (이전 대화 불러오기) / `after`: 이 id보다 뒤 (다시 연결됐을 때 빈틈 채우기) / 둘 다 없으면 최근. `limit` 1~100 (기본 50). 정수가 아닌 값은 무시 | `{ messages, hasMore }` (오래된 것 → 최근 순) | 403 참여 안 함, 404 |
+| POST | `/api/rooms/:roomId/messages/:messageId/report` | ✅ 참여자만 | `{ reason, detail? }` 채팅 신고 (2026-12-18). reason: `abuse` 욕설 · 비하 / `harass` 괴롭힘 / `privacy` 개인정보 노출 / `spam` 스팸 · 광고 / `other` 기타(detail 필수). detail 최대 200자. 다른 사람이 쓴 글 · 파일 · 폴더 · 업무 카드만 (봇 · 안내 · 지운 글 안 됨). 신고한 때의 글(최대 500자)을 함께 저장, 신고자는 관리자에게만 보임 | 201 `{ ok }` | 400 사유 · 내 글 · 지운 글 / 403 참여 안 함 / 404 / 409 이미 신고함 / 429 하루 20번 넘음 |
 
 ## user 모양
 
@@ -62,6 +63,10 @@
 | GET | `/api/admin/sessions` | — | `{ users: [{ id, username, nickname, department, role, title, avatarUrl, state, lastLoginAt, lastIp, lastDevice, endedAt, endReason }], onlineKnown }` 관리자 페이지 '사용자' 탭 (2026-12-17). state: `online` 접속 중 / `signed_in` 로그인은 남아 있음 / `out` / `unknown` 90일 안에 기록 없음. `onlineKnown: false` = 실시간 서버가 답을 못 함 | 403 |
 | GET | `/api/admin/users/:userId/sessions` | — | `{ user, onlineKnown, logs: [{ id, at, result, ip, device, endedAt, endReason }] }` 최근 성공 · 실패 30개 | 403 / 404 |
 | POST | `/api/admin/users/:userId/logout` | — | `{ ok }` 강제 로그아웃 (열린 화면을 바로 닫고 토큰 무효. 다시 로그인은 가능) + 관리자 작업 기록 | 400 나 자신 / 403 관리자 계정은 최종 관리자만 / 404 / 409 그사이 다시 로그인함 |
+| POST | `/api/admin/ops/chat-flags/:id/review` | `{ result: 'ok' \| 'warn' \| 'critical', note }` | `{ ok }` 대시보드 '채팅에서 확인할 것'의 '확인하기' 창 (2026-12-18, 0026). 정상(문제 없음 · 잘못 걸림) · 주의 · 경고 중 하나 + 사유(1~200자)를 적으면 처리 끝: state 가 확인 중(`new`)에서 그 값으로, 사유 · 처리한 사람 · 때 기록 + 관리자 작업 기록(`chat_flag`, 결과 · 사유 포함). 대시보드(`GET /api/admin/ops` 의 `chatFlags`)에는 확인 중인 것만 최근 6개, `chatFlagsOpen` = 확인 중 전체 수 | 400 결과 · 사유 없음 / 403 / 409 없거나 이미 확인함 |
+| GET | `/api/admin/banned-words` | — | `{ words: [{ word, source: 'default' \| 'custom', on }] }` 금칙어 목록 (2026-12-18). 채팅 글을 보내거나 고칠 때 검사해서, 걸려도 보내기는 막지 않고 `ops_chat_flags`(kind `profanity`, 사유에 걸린 낱말만 · 본문은 저장 안 함)에 기록. 낱말 사이 숫자 · 기호는 무시, 띄어쓰기는 넘지 않음 | 403 |
+| POST | `/api/admin/banned-words` | `{ word }` (띄어쓰기 없이 1~20자) | 201 `{ word }` 더하기. 기본 목록에서 뺐던 낱말이면 다시 켜기. 관리자 작업 기록(`banned_word`). 1분 안에 반영 | 400 / 403 / 409 이미 있음 |
+| DELETE | `/api/admin/banned-words/:word` | — | `{ word }` 빼기 (기본 목록 낱말은 꺼 두기) + 관리자 작업 기록 | 403 / 404 / 409 이미 뺌 |
 | GET | `/api/admin/google-expiry` | — | `{ days, connected }` 구글 연결 유지기간(`null` = 무제한, 처음 상태) · 지금 연결된 사람 수 (DB `0018_google_expiry.sql`) | 403 |
 | GET | `/api/admin/google-expiry/preview?days=` | — | `{ connected, expiring, docs }` 이 기간으로 저장하면 바로 끊기는 사람 수 · 그 사람들이 만든 구글 문서 수 | 400 / 403 |
 | PUT | `/api/admin/google-expiry` | `{ days }` 1~3650 정수 또는 `null` | `{ days, expired }` 저장하고 이미 지난 연결은 바로 끊음. 이후는 예약 실행(2시간마다). 끊긴 사람에게 `google:lost` | 400 / 403 |

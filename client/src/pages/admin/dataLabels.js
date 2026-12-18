@@ -45,7 +45,7 @@ const TABLE_COLUMNS = {
   calendar_events: { user_id: '만든 사람' },
   notices: { author_id: '쓴 사람' },
   file_activity: { user_id: '한 사람' },
-  ops_chat_flags: { created_at: '때', user_id: '쓴 사람', room_id: '방', message_id: '메시지' },
+  ops_chat_flags: { created_at: '때', user_id: '쓴 사람', room_id: '방', message_id: '메시지', reporter_id: '신고한 사람', excerpt: '신고한 글', handled_by: '확인한 사람', handled_at: '확인한 때', review_note: '확인 사유' },
   ops_errors: { created_at: '때', status: '응답 코드', user_id: '요청한 사람' },
   ops_reports: { created_at: '받은 때', user_id: '보낸 사람', user_name: '보낸 사람 이름', title: '제목', body: '내용' },
   ops_job_runs: { created_at: '때', detail: '결과' },
@@ -55,15 +55,17 @@ const TABLE_COLUMNS = {
   report_reminders: { week: '주' },
   positions: { level: '구분' },
   user_consents: { doc: '약관', agreed: '동의' },
+  banned_words: { word: '낱말', off: '구분', created_by: '바꾼 사람', created_at: '바꾼 때' },
   login_logs: { created_at: '로그인한 때', user_agent: '브라우저', ended_at: '끝난 때', end_reason: '끝난 이유' },
 };
 
 // 색: blue(진행 · 정보) · green(정상 · 완료) · amber(주의 · 대기) · red(장애 · 실패 · 반려) · gray(끝남 · 기타)
 const T = (label, tone = 'gray') => ({ label, tone });
-const STATE = {
-  ok: T('정상', 'green'), warn: T('주의', 'amber'), critical: T('장애', 'red'),
-  new: T('확인 전', 'red'), doing: T('처리 중', 'amber'), done: T('처리 완료', 'gray'),
-};
+// 상태 이름표는 표마다 실제로 쓰는 값만 (데이터 탭 걸러 보기 탭이 이 순서 · 이 개수로 나옴, 2026-12-18)
+const JOB_STATE = { ok: T('정상', 'green'), warn: T('주의', 'amber'), critical: T('장애', 'red') }; // 예약 실행 결과
+const ISSUE_STATE = { new: T('확인 전', 'red'), doing: T('처리 중', 'amber'), done: T('처리 완료', 'gray') }; // 오류 신고
+// 채팅 신고 · 금칙어 (0026): 확인 중 → 관리자가 '확인하기'로 정상 · 주의 · 경고 중 하나를 고름. 서버 고장이 아니라서 '장애' 대신 '경고'
+const FLAG_STATE = { new: T('확인 중', 'blue'), ok: T('정상', 'green'), warn: T('주의', 'amber'), critical: T('경고', 'red') };
 const VALUES = {
   'approval_docs.status': { 임시: T('임시'), 진행: T('진행', 'blue'), 승인: T('승인', 'green'), 반려: T('반려', 'red'), 회수: T('회수') },
   'approval_history.action': { 상신: T('상신', 'blue'), 재상신: T('재상신', 'blue'), 승인: T('승인', 'green'), '최종 승인': T('최종 승인', 'green'), 전결: T('전결', 'green'), 반려: T('반려', 'red'), 회수: T('회수') },
@@ -76,9 +78,10 @@ const VALUES = {
   'login_logs.end_reason': { logout: T('로그아웃'), idle: T('오래 동작 없음'), closed: T('브라우저 닫음'), replaced: T('새로 로그인함', 'blue'), forced: T('강제 로그아웃', 'amber') },
   'ops_realtime_events.kind': { close: T('끊김', 'amber'), error: T('오류', 'red') },
   'ops_chat_flags.kind': { profanity: T('금칙어', 'red'), report: T('신고', 'amber') },
-  'ops_chat_flags.state': STATE,
-  'ops_reports.state': STATE,
-  'ops_job_runs.state': STATE,
+  'ops_chat_flags.state': FLAG_STATE,
+  'banned_words.off': { 0: T('더한 낱말', 'amber'), 1: T('기본 목록에서 뺌') },
+  'ops_reports.state': ISSUE_STATE,
+  'ops_job_runs.state': JOB_STATE,
   'ops_job_runs.job': { google_sync: T('구글 문서 맞추기'), report_deadline: T('주간보고 마감 자동 제출'), document_due: T('공문 회신 기한 알림') },
   'rooms.type': { group: T('단체', 'blue'), department: T('부서', 'green'), direct: T('1:1'), bot: T('봇', 'amber') },
   'messages.type': { text: T('글'), system: T('안내'), file: T('파일 공유', 'blue'), folder: T('폴더 공유', 'blue'), card: T('카드', 'blue'), bot: T('봇 답변', 'amber') },
@@ -94,7 +97,7 @@ const VALUES = {
     role: T('권한 변경', 'amber'), position: T('직책 변경'), department: T('부서 변경'), temp_password: T('임시 비밀번호', 'amber'),
     dept_create: T('부서 추가'), dept_rename: T('부서 이름 변경'), dept_order: T('부서 순서'), dept_delete: T('부서 삭제', 'red'),
     pos_create: T('직책 추가'), pos_rename: T('직책 이름 변경'), pos_level: T('직책 구분 변경', 'amber'), pos_order: T('직책 순서'),
-    pos_delete: T('직책 삭제', 'red'), cleanup: T('데이터 정리', 'red'), force_logout: T('강제 로그아웃', 'amber'), user: T('사람 정보 변경'),
+    pos_delete: T('직책 삭제', 'red'), cleanup: T('데이터 정리', 'red'), force_logout: T('강제 로그아웃', 'amber'), chat_flag: T('채팅 신고 처리'), banned_word: T('금칙어 바꿈'), user: T('사람 정보 변경'),
   },
   'file_activity.action': {
     upload: T('올리기', 'blue'), create_folder: T('폴더 만들기'), rename: T('이름 바꾸기'), move: T('옮기기'), edit: T('편집 저장'),

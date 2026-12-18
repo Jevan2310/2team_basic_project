@@ -8,6 +8,7 @@ import { syncOnboardingRoom } from './onboarding.service.js';
 import { leaveBlockedReason } from './rooms.access.js';
 import { publicProfile } from '../auth/auth.service.js';
 import { listMessages, listMessagesAfter, saveMessage } from '../messages/messages.service.js';
+import { reportMessage } from '../messages/reports.service.js';
 import { toId, toIntInRange } from '../../lib/validate.js';
 
 const router = new Hono();
@@ -168,6 +169,20 @@ router.get('/:roomId/messages', loadRoom, async (c) => {
   const after = toId(c.req.query('after'));
   if (after) return c.json(await listMessagesAfter(room.id, { after, limit }));
   return c.json(await listMessages(room.id, { before: toId(c.req.query('before')), limit }));
+});
+
+// POST /api/rooms/:roomId/messages/:messageId/report  { reason: abuse|harass|privacy|spam|other, detail? } → 201 { ok }
+//   채팅 신고 (2026-12-18, reports.service.js): 그 방 참여자만. 내 글 · 봇 글 · 지운 글은 안 됨, 같은 메시지는 한 번만
+router.post('/:roomId/messages/:messageId/report', loadRoom, async (c) => {
+  const room = c.get('room');
+  const me = c.get('user');
+  if (!(await isMember(room.id, me.id))) return c.json({ message: '참여한 방의 메시지만 신고할 수 있어요.' }, 403);
+  const messageId = toId(c.req.param('messageId'));
+  if (!messageId) return c.json({ message: '없는 메시지예요.' }, 404);
+  const { reason, detail } = await body(c);
+  const result = await reportMessage({ roomId: room.id, messageId, reporterId: me.id, reason, detail });
+  if (!result.ok) return c.json({ message: result.message }, result.status);
+  return c.json({ ok: true }, 201);
 });
 
 export default router;

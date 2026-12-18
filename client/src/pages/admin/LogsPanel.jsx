@@ -31,6 +31,8 @@ const ACTIONS = {
   google_expiry: ['구글 유지기간', 'warn'],
   security_required: ['보안 등록 필수', 'warn'], // 관리자 › 정책 스위치 (2026-12-18)
   force_logout: ['강제 로그아웃', 'warn'],
+  chat_flag: ['채팅 신고 처리', 'ok'],
+  banned_word: ['금칙어 바꿈', 'ok'],
   // 로그인
   'login:ok': ['로그인', 'ok'],
   'login:wrong_password': ['비밀번호 틀림', 'bad'],
