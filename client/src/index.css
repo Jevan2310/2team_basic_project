@@ -705,8 +705,8 @@ button.widget-room-title:hover { background: var(--d-fill, #f5f3ef); }
 }
 /* mo5 버튼 누르는 순간 살짝 작아짐 (목록 줄은 제외) */
 /* 누르면 살짝 작아지는 효과. 프로필 카드를 여는 사람 줄·사진·이름은 글자·그림처럼 보이는 버튼이라 빼고 배경색만 바뀜 */
-/* .security-menu-row: 설정 › 보안의 넓은 줄 버튼은 줄 전체가 작아지면 보기 안 좋아서 뺌 → 대신 바탕색만 (2026-12-18 포너) */
-button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.og-person):not(.person-button):not(.msg-avatar-btn):not(.msg-author-btn):not(.pw-toggle):not(.security-menu-row):active, .rail-btn:active { transform: scale(0.96); }
+/* .security-menu-row · .usr-row · .adm-table-row · .adm-empties: 설정 › 보안 줄, 관리자 › 사용자 표 줄, 데이터 탭 표 목록 · "빈 표 보기" 띠처럼 넓은 줄 버튼은 줄 전체가 작아지면 보기 안 좋아서 뺌 → 대신 바탕색만 (2026-12-18 포너) */
+button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.og-person):not(.person-button):not(.msg-avatar-btn):not(.msg-author-btn):not(.pw-toggle):not(.security-menu-row):not(.usr-row):not(.adm-table-row):not(.adm-empties):active, .rail-btn:active { transform: scale(0.96); }
 
 /* ── TAVO 공통 로고 (components/common/Logo.jsx) — 아이콘 크기(--logo-size)에 글자 크기 · 간격을 맞춘다 ── */
 .tavo-logo { display: inline-flex; align-items: center; gap: calc(var(--logo-size) * 0.3); line-height: 1; }
@@ -1116,6 +1116,7 @@ select.adm-level { width: 92px; }
 .adm-table-row small { flex: none; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .adm-table-row:hover { background: var(--d-fill, #f4f5f7); }
 .adm-table-row.on { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.adm-table-row:active, .adm-empties:active { background: color-mix(in srgb, var(--text) 9%, transparent); } /* 누르는 동안 바탕만 조금 진하게 — 공통 "작아지는" 효과 대신 (보안 메뉴 · 사용자 줄과 같은 방식, 다크에서도 맞음) 2026-12-18 포너 */
 .adm-table-row.on small { color: var(--primary); }
 .adm-code { padding: 1px 6px; border-radius: 6px; background: var(--d-fill-2, #f1f3f5); font-size: 12px; color: var(--muted); }
 .adm-close { margin-left: 4px; font-size: 13px; }

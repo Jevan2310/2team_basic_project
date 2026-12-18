@@ -2,6 +2,7 @@
 .usr-row { grid-template-columns: minmax(180px, 1.5fr) 84px 104px minmax(130px, 1fr); }
 button.usr-row { width: 100%; border: none; background: none; font: inherit; font-size: 13.5px; color: var(--text); text-align: left; cursor: pointer; }
 button.usr-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+button.adm-tr.usr-row:active { background: color-mix(in srgb, var(--text) 9%, transparent); } /* 누르는 동안 줄 바탕만 조금 진하게 — 공통 "작아지는" 효과 대신 (보안 메뉴 줄과 같은 방식, 다크에서도 맞음) 2026-12-18. .adm-tr:hover 보다 우선하게 .adm-tr 까지 붙임 */
 .usr-when { color: var(--muted); font-variant-numeric: tabular-nums; }
 .usr-where { display: flex; flex-direction: column; min-width: 0; }
 .usr-where > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
