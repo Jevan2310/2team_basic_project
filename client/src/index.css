@@ -1530,3 +1530,43 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
 
 /* 회원가입: 부서는 고르지 않음 — 신규 입사자 안내 방으로 (2026-12-18) */
 .signup-dept-note { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--d-fill-2, #f1f5f9); font-size: 13px; line-height: 1.5; color: var(--text-2); }
+
+/* ── 회사 코드 · 지금 회사 줄 (멀티 테넌시, 2026-12-18 — components/auth/CompanyStep.jsx) ── */
+.company-step-lead { margin: 0 0 4px; font-size: 14px; color: var(--muted); line-height: 1.5; }
+.company-line {
+  display: flex; align-items: center; gap: 6px; justify-content: center; flex-wrap: wrap;
+  margin: 0 auto 12px; font-size: 14px;
+}
+.company-line .muted { color: var(--muted); font-size: 12px; }
+.company-line-change {
+  border: 0; background: none; padding: 2px 4px; margin-left: 4px; cursor: pointer;
+  font-size: 12px; color: var(--primary); text-decoration: underline;
+}
+/* 회사 찾기 자동 완성 (로그인 화면, 2026-12-18) */
+.company-search { position: relative; }
+.company-options {
+  list-style: none; margin: 4px 0 0; padding: 4px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+}
+.company-options button {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px;
+  background: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 400; text-align: left; cursor: pointer;
+}
+.company-options button.active, .company-options button:hover { background: var(--primary-soft); }
+.company-options .muted { margin-left: auto; font-size: 12px; }
+.email-code-row { display: flex; gap: 8px; }
+.email-code-row input { flex: 1; min-width: 0; letter-spacing: 4px; font-size: 18px; }
+.company-options a { display: flex; gap: 8px; padding: 8px 10px; color: var(--text); text-decoration: none; border-radius: 8px; }
+.company-options a:hover { background: var(--primary-soft); }
+.auth-form a.auth-submit-link { display: block; padding: 13px; border-radius: 8px; background: var(--primary); color: #fff; font-weight: 600; text-align: center; text-decoration: none; }
+/* 로그인 · 가입 칸 첫 줄 "회사" (2026-12-18) — .auth-form button 의 보라 버튼 모양을 덮음 */
+.company-field { display: flex; flex-direction: column; gap: 4px; }
+.company-field-label { font-size: 12px; color: var(--muted); }
+.auth-form .company-field-box {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 11px 12px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text);
+  font-weight: 400; text-align: left; cursor: pointer;
+}
+.auth-form .company-field-box:hover { border-color: var(--primary); }
+.company-field-box .muted { font-size: 12px; }
+.company-field-change { margin-left: auto; font-size: 13px; color: var(--primary); font-weight: 600; }

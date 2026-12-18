@@ -7,6 +7,8 @@ import { EMPTY_CONTACT, contactErrors, trimContact } from '../lib/contact.js';
 import { FieldError, FormError, PasswordInput, PasswordRules, PASSWORD_INPUT_MAX, passwordError, USERNAME_RULE } from '../components/auth/AuthFields.jsx';
 import ConsentFields from '../components/auth/ConsentFields.jsx';
 import { CONSENT_ITEMS, currentConsentVersions } from '../../../shared/legal.js';
+import { CompanyField, CompanyStep } from '../components/auth/CompanyStep.jsx';
+import { useCompany, clearCompany } from '../lib/company.js';
 
 // 칸마다 틀린 곳 안내 (서버 규칙과 같게 — 서버도 다시 검사한다). 맞으면 그 칸은 빠짐
 function signupErrors(form) {
@@ -24,10 +26,14 @@ function signupErrors(form) {
   return { ...e, ...contactErrors(form) };
 }
 
-export default function SignupPage() {
+// newCompany: 새 회사 만들기의 둘째 단계 (pages/NewCompanyPage.jsx, 멀티 테넌시 2026-12-18) → 같은 칸으로 그 회사의 최종 관리자 계정을 만든다
+//   없으면 보통 가입: 지금 회사(lib/company.js)에 가입. 회사가 아직 없으면 로그인 화면(회사 코드 입력)으로
+//   onOwnerReady(owner): newCompany 일 때 칸을 다 맞게 채우면 부름 → 다음 단계(회사 메일 인증 코드, NewCompanyPage)로. initialForm: 그 단계에서 돌아왔을 때 채워 둘 값
+export default function SignupPage({ newCompany = null, onBack, onOwnerReady, initialForm = null }) {
   const { user, signup } = useAuth();
+  const company = useCompany();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ username: '', password: '', passwordCheck: '', nickname: '', ...EMPTY_CONTACT, agreements: {} });
+  const [form, setForm] = useState(() => initialForm ?? { username: '', password: '', passwordCheck: '', nickname: '', ...EMPTY_CONTACT, agreements: {} });
   // touched: 한 번이라도 들어갔다 나온 칸 → 그 칸만 안내를 보여 줌 (처음부터 빨간 글씨가 가득하지 않게). 제출하면 전부
   const [touched, setTouched] = useState({});
   const [submitted, setSubmitted] = useState(false);
@@ -36,6 +42,16 @@ export default function SignupPage() {
 
   // 이미 로그인했으면 처음 화면으로 (로그인 화면과 같게, 예전엔 /drive)
   if (user) return <Navigate to="/" replace />;
+  // 회사가 없으면(처음이거나 [바꾸기]) 이 화면에서 바로 회사 찾기 → 고르면 채우던 칸 그대로 가입 계속
+  if (!newCompany && !company)
+    return (
+      <main className="page auth-page">
+        <h1 className="auth-brand" aria-label="TAVO 회원가입">
+          <Logo size={44} className="auth-logo" />
+        </h1>
+        <CompanyStep />
+      </main>
+    );
 
   const onChange = (e) => setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   const onBlur = (e) => setTouched((prev) => ({ ...prev, [e.target.name]: true }));
@@ -58,7 +74,9 @@ export default function SignupPage() {
     try {
       const { passwordCheck: _, ...body } = form;
       // 동의 여부 + 화면이 보여 준 약관 버전 (서버가 지금 버전과 비교)
-      await signup({ ...body, ...trimContact(body), username: body.username.trim(), consentVersions: currentConsentVersions() });
+      const owner = { ...body, ...trimContact(body), username: body.username.trim(), consentVersions: currentConsentVersions() };
+      if (newCompany) return onOwnerReady(owner, form); // 회사 메일 인증 단계로 (만들기는 그다음)
+      await signup(owner);
       navigate('/', { replace: true });
     } catch (err) {
       setError(err.message);
@@ -74,7 +92,23 @@ export default function SignupPage() {
         <Logo size={44} className="auth-logo" />
       </h1>
       {/* noValidate: 브라우저 기본 말풍선 대신 칸 아래 우리 안내로 (브라우저마다 모양·문구가 달라서) */}
+      {newCompany ? (
+        <p className="company-line">
+          <strong>{newCompany.name}</strong>
+          <span className="muted">{newCompany.slug}</span>
+          <button type="button" className="company-line-change" onClick={() => onBack(form)}>
+            회사 정보 고치기
+          </button>
+        </p>
+      ) : null}
       <form className="auth-form" onSubmit={onSubmit} noValidate>
+        {/* 이 회사에 가입 — 바꾸면 로그인 화면의 회사 찾기로 */}
+        {!newCompany && <CompanyField company={company} onChange={clearCompany} />}
+        {newCompany && (
+          <p className="company-step-lead">
+            이 회사의 <strong>최종 관리자</strong> 계정을 만들어요. 경영지원팀으로 들어가고, 직원은 회사 코드 <strong>{newCompany.slug}</strong> 로 가입해요. <strong>회사 메일</strong>은 다음 단계에서 인증해요 (회사 코드를 잊었을 때 이 메일로 찾아요).
+          </p>
+        )}
         <p className="auth-note">
           <small>‘선택’ 표시가 없는 칸은 꼭 넣어 주세요.</small>
         </p>
@@ -101,12 +135,12 @@ export default function SignupPage() {
           <FieldError id="err-nickname">{shown('nickname')}</FieldError>
         </label>
         {/* 부서는 고르지 않음 — 가입하면 부서 없음 → '신규 입사자 안내' 방으로 (2026-12-18). 실제 부서는 관리자가 조직도에서 */}
-        <p className="signup-dept-note">가입하면 <strong>신규 입사자 안내</strong> 방에서 인사팀의 안내를 받아요. 부서는 관리자가 정해 주면 그 부서 방으로 옮겨져요.</p>
+        {!newCompany && <p className="signup-dept-note">가입하면 <strong>신규 입사자 안내</strong> 방에서 인사팀의 안내를 받아요. 부서는 관리자가 정해 주면 그 부서 방으로 옮겨져요.</p>}
         <ContactFields form={form} onChange={onChange} onBlur={onBlur} errorOf={shown} />
         {/* 약관 동의 (필수 2개, 2026-12-15). 안내는 제출했을 때만 */}
         <ConsentFields agreements={form.agreements} onChange={(agreements) => setForm((prev) => ({ ...prev, agreements }))} error={submitted ? errors.consent : undefined} />
         <FormError>{error}</FormError>
-        <button type="submit" className="auth-submit" disabled={submitting}>{submitting ? '가입 중…' : '가입하기'}</button>
+        <button type="submit" className="auth-submit" disabled={submitting}>{submitting ? '가입 중…' : newCompany ? '다음: 회사 메일 인증' : '가입하기'}</button>
       </form>
       <p className="auth-switch">
         이미 계정이 있으신가요? <Link to="/login" className="auth-switch-link">로그인</Link>

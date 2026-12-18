@@ -69,7 +69,7 @@ const BODY = { messages: [/^content$/i, '(대화 내용)'], file_chunks: [/^cont
 // 보여 줄 표 이름들 (DB 에서 직접 읽음 — 새 표도 자동으로). 내부 표 · 검색용 보조 표는 뺌
 async function tableNames() {
   const [rows] = await pool.query(
-    "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%'",
+    "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' AND substr(name, 1, 8) <> '_tenant_'", // _tenant_*: 회사 DB 관리용 (멀티 테넌시, 2026-12-18)
   );
   const virtual = rows.filter((r) => /^CREATE VIRTUAL/i.test(r.sql ?? '')).map((r) => r.name);
   return rows.map((r) => r.name).filter((n) => !virtual.includes(n) && !virtual.some((v) => n.startsWith(`${v}_`)));

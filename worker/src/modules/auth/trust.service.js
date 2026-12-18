@@ -1,6 +1,6 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { pool, NOW, kstString } from '../../lib/db.js';
-import { config } from '../../env.js';
+import { config, getCompany } from '../../env.js';
 import { randomHex, hmacHex } from '../../lib/crypto.js';
 import { deviceLabel } from '../../lib/userAgent.js';
 import { securityState } from '../security/securityGate.js';
@@ -32,7 +32,8 @@ const VALID = `expires_at > ${NOW} AND last_used_at > datetime('now', '+9 hours'
 const ticketKey = () => new TextEncoder().encode(`${config.jwtSecret}:login-2fa`);
 
 export function signTicket(userId, { remember = false } = {}) {
-  return new SignJWT({ typ: '2fa', ...(remember ? { rem: 1 } : {}) })
+  // cid: 회사 코드 (멀티 테넌시) — 다른 회사에서는 이 표로 2차 인증을 이어 갈 수 없게
+  return new SignJWT({ typ: '2fa', ...(remember ? { rem: 1 } : {}), cid: getCompany()?.slug ?? null })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(String(userId))
     .setIssuedAt()
@@ -46,6 +47,7 @@ export async function readTicket(ticket) {
     const { payload } = await jwtVerify(String(ticket ?? ''), ticketKey(), { algorithms: ['HS256'] });
     const userId = Number(payload.sub);
     if (payload.typ !== '2fa' || !Number.isSafeInteger(userId) || userId <= 0) return null;
+    if ((payload.cid ?? null) !== (getCompany()?.slug ?? null)) return null; // 다른 회사에서 받은 표
     return { userId, remember: payload.rem === 1 };
   } catch {
     return null;

@@ -5,6 +5,8 @@ import Toasts from './notifications/Toasts.jsx';
 import StatusPage from './pages/StatusPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import SignupPage from './pages/SignupPage.jsx';
+import NewCompanyPage from './pages/NewCompanyPage.jsx';
+import FindCompanyPage from './pages/FindCompanyPage.jsx';
 import FindAccountPage from './pages/FindAccountPage.jsx';
 import PasswordPage from './pages/PasswordPage.jsx';
 import LegalPage from './pages/LegalPage.jsx';
@@ -66,6 +68,8 @@ export default function App() {
             <Route path="/status" element={<StatusPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
+            <Route path="/new-company" element={<NewCompanyPage />} />
+            <Route path="/find-company" element={<FindCompanyPage />} />
             {/* 이용약관 · 개인정보 수집·이용 (로그인 없이 볼 수 있음, 2026-12-15) */}
             <Route path="/terms" element={<LegalPage doc="terms" />} />
             <Route path="/privacy" element={<LegalPage doc="privacy" />} />

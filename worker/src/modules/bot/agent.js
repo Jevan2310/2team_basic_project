@@ -1,3 +1,4 @@
+import { tenantKey } from '../../env.js';
 import { chat } from './llm.js';
 import { kstString } from '../../lib/db.js';
 import { listMessages } from '../messages/messages.service.js';
@@ -61,7 +62,7 @@ ${main.text ? `\n[1차 지침서]\n${main.text}` : ''}${team?.text ? `\n\n[2차 
 }
 
 // ── 대화 기억 (몇 턴): 봇 방은 DB 의 지난 메시지, 나만 보는 답은 실시간 객체 메모리 (30분, 새로 고침·객체 재시작이면 사라짐) ──
-const memory = new Map(); // `${userId}:${roomId}` → { turns, at }
+const memory = new Map(); // tenantKey(`${userId}:${roomId}`) → { turns, at } (회사 코드를 붙임, env.js)
 const MEMORY_TTL = 30 * 60 * 1000;
 const MEMORY_TURNS = 8;
 
@@ -76,7 +77,7 @@ async function historyOf({ user, room, persist, replyTo }) {
         content: m.type === 'bot' && m.metadata?.confirm ? `(확인 카드를 보냄: ${m.metadata.confirm.title ?? ''})` : m.content.slice(0, 1500),
       }));
   }
-  const key = `${user.id}:${room.id}`;
+  const key = tenantKey(`${user.id}:${room.id}`);
   const entry = memory.get(key);
   if (!entry || Date.now() - entry.at > MEMORY_TTL) return [];
   return entry.turns;
@@ -86,7 +87,7 @@ export function remember({ user, room, persist }, question, reply) {
   if (persist) return;
   const now = Date.now();
   for (const [k, v] of memory) if (now - v.at > MEMORY_TTL) memory.delete(k);
-  const key = `${user.id}:${room.id}`;
+  const key = tenantKey(`${user.id}:${room.id}`);
   const turns = [...(memory.get(key)?.turns ?? []), { role: 'user', content: question }, { role: 'assistant', content: reply.slice(0, 1500) }];
   memory.set(key, { turns: turns.slice(-MEMORY_TURNS), at: now });
 }

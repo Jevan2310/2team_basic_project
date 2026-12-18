@@ -1,3 +1,4 @@
+import { perCompany } from '../../env.js';
 import { pool } from '../../lib/db.js';
 
 // 금칙어 검사 (2026-12-18) — 채팅 글을 보내거나 고칠 때 검사해서, 걸리면 보내기는 그대로 두고 기록만
@@ -31,15 +32,16 @@ export function findBanned(text, words) {
 }
 
 // 쓰는 목록 — 메시지마다 DB 를 읽지 않게 1분 동안 기억 (관리자가 바꾼 것은 최대 1분 뒤에 반영)
-let cache = { at: 0, words: null };
+const cache = perCompany({ at: 0, words: null }); // 회사마다 금칙어가 따로 (env.js)
 const TTL_MS = 60_000;
 async function activeWords() {
-  if (cache.words && Date.now() - cache.at < TTL_MS) return cache.words;
+  const hit = cache.get();
+  if (hit.words && Date.now() - hit.at < TTL_MS) return hit.words;
   const [rows] = await pool.query('SELECT word, off FROM banned_words');
   const off = new Set(rows.filter((r) => Number(r.off)).map((r) => r.word));
   const added = rows.filter((r) => !Number(r.off)).map((r) => r.word);
   const words = [...new Set([...DEFAULT_WORDS, ...added])].filter((w) => !off.has(w)).map(normalize).filter(Boolean);
-  cache = { at: Date.now(), words };
+  cache.set({ at: Date.now(), words });
   return words;
 }
 
@@ -88,7 +90,7 @@ export async function addWord(raw, adminId) {
     if (Number(cnt.n) >= CUSTOM_MAX) return { status: 400, message: `더한 낱말은 ${CUSTOM_MAX}개까지예요.` };
     await pool.query('INSERT INTO banned_words (word, off, created_by) VALUES (?, 0, ?)', [word, adminId]);
   }
-  cache = { at: 0, words: null };
+  cache.set({ at: 0, words: null });
   return { word };
 }
 
@@ -103,6 +105,6 @@ export async function removeWord(raw, adminId) {
     const [res] = await pool.query('DELETE FROM banned_words WHERE word = ? AND off = 0', [word]);
     if (!res.affectedRows) return { status: 404, message: '없는 낱말이에요.' };
   }
-  cache = { at: 0, words: null };
+  cache.set({ at: 0, words: null });
   return { word };
 }

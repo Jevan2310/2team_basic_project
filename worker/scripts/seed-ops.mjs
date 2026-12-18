@@ -1,13 +1,9 @@
-// 운영 대시보드 시험 데이터 (관리자 페이지 · 대시보드 탭): (worker 폴더) npm run db:migrate 다음에 npm run seed:ops
-// ⚠️ 개발용 (내 컴퓨터의 로컬 DB 에만). 배포 DB 에 넣으려면 일부러 REMOTE=1 을 붙여야 한다
+// 운영 대시보드 시험 데이터 (관리자 페이지 · 대시보드 탭): (worker 폴더) npm run dev 를 켜 둔 채로 npm run seed:ops
+// ⚠️ 개발용 (내 컴퓨터의 로컬 DB 에만). 다른 회사에: COMPANY=acme (기본 techup). 배포 DB 에는 못 넣음 (scripts/devSql.mjs)
 //   운영 기록 표(ops_*, 0017)를 비우고 시험 기록을 다시 넣는다. 시각은 '지금'을 기준으로 (언제 돌려도 최근 기록처럼 보이게)
 //   사람 · 방 · 메시지는 이미 있는 것을 골라 씀 (npm run seed:users 를 먼저). 없으면 비워 둠
-import { execSync } from 'node:child_process';
-import { writeFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { runSql } from './devSql.mjs';
 
-const where = process.env.REMOTE ? '--remote' : '--local';
 const ago = (min) => `datetime('now', '+9 hours', '-${min} minutes')`;
 const uid = (name) => `(SELECT id FROM users WHERE username = '${name}')`;
 const msg = (n) => `(SELECT id FROM messages WHERE deleted_at IS NULL AND type = 'text' ORDER BY id DESC LIMIT 1 OFFSET ${n})`;
@@ -64,12 +60,5 @@ const sql = [
   ...rows,
 ].join('\n');
 
-// SQL 은 임시 파일로 넘긴다 (윈도에서 npx 는 셸로 실행돼 --command 의 따옴표가 깨짐)
-const file = join(tmpdir(), `seed-ops-${process.pid}.sql`);
-writeFileSync(file, sql);
-try {
-  execSync(`npx wrangler d1 execute teamtalk ${where} --file "${file}"`, { stdio: ['ignore', 'ignore', 'inherit'] });
-} finally {
-  rmSync(file, { force: true });
-}
+await runSql(sql);
 console.log(`운영 시험 데이터: ${rows.length}줄 넣음 (오류 · 로그인 실패 · 연결 끊김 · 예약 실행 · 오류 신고 · 채팅 확인)`);

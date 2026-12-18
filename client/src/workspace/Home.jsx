@@ -14,6 +14,7 @@ import { useApprovalList } from './approvalApi.js';
 import { useNotices } from '../notices/noticeStore.js';
 import { isAdmin, isOwner, roleLabel } from '../lib/roles.js';
 import { isLead, titleOf } from '../lib/positions.js';
+import { useCompany } from '../lib/company.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -25,8 +26,7 @@ const GROUP_MAX = 3; // 지금 할 일은 공지 · 결재 · 공문 · 일정 �
 const UNREAD_MAX = 5; // 안 읽은 대화 카드도 5개까지, 넘으면 "더 보기"
 const MY_FLOW_MAX = 5; // 내 기안 진행 상황 카드는 5개까지 (나머지는 결재 > 내 기안에서)
 
-// 인사 줄 (2026-12-11): "TechUP 이상협님 [직책] [관리자]". 회사 칸이 DB에 없어서 이름은 고정 글자
-const COMPANY = 'TechUP';
+// 인사 줄 (2026-12-11): "TechUP 이상협님 [직책] [관리자]". 회사 이름은 지금 회사 (멀티 테넌시 2026-12-18, lib/company.js — 예전엔 고정 글자)
 // 직책 배지 (2026-12-11 직책 목록과 합침): 글자는 직책 이름(title — 대리 · 과장 …, 최종 관리자가 관리), 비어 있으면 사원
 //   색: '임원' 빨강, 팀장급 초록, 나머지 회색
 const positionClass = (u) => (titleOf(u) === '임원' ? 'exec' : isLead(u) ? 'lead' : 'staff');
@@ -51,6 +51,7 @@ function useNow() {
 // 안 읽은 대화 · 공지 · 캘린더 · 결재 · 회의실 예약은 실제
 export default function Home({ rooms }) {
   const { user } = useAuth();
+  const company = useCompany();
   const { counts } = useUnread();
   const { state } = useDemo();
   const now = useNow();
@@ -136,7 +137,7 @@ export default function Home({ rooms }) {
     <div className="tt-page tt-home">
       <header className="tt-hello">
         <h1>
-          <span className="tt-hello-co">{COMPANY}</span> {user.nickname}님
+          <span className="tt-hello-co">{company?.name ?? ''}</span> {user.nickname}님
           <span className={`tt-pos ${positionClass(user)}`}>{titleOf(user) || '사원'}</span>
           {isAdmin(user) && <span className={`tt-pos admin ${isOwner(user) ? 'owner' : ''}`}>{roleLabel(user.role)}</span>}
         </h1>

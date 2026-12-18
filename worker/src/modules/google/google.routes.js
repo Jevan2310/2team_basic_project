@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { SignJWT, jwtVerify } from 'jose';
-import { config } from '../../env.js';
+import { config, getCompany } from '../../env.js';
 import { randomHex } from '../../lib/crypto.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { isConfigured, buildAuthUrl, exchangeCode, revokeToken, googleError, hasScope, CALENDAR_SCOPE, DRIVE_SCOPE } from './google.oauth.js';
@@ -88,7 +88,8 @@ router.get('/ical-feed', requireAuth, async (c) => {
 
 router.get('/auth-url', requireAuth, async (c) => {
   needConfig();
-  const state = await new SignJWT({ n: randomHex(8), b: backPath(c.req.query('back')) })
+  // c: 회사 코드 (멀티 테넌시, 2026-12-18) — 구글이 돌려보낼 때 입구(index.js)가 이걸 보고 회사 객체를 찾음
+  const state = await new SignJWT({ n: randomHex(8), b: backPath(c.req.query('back')), c: getCompany()?.slug })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(String(c.get('user').id))
     .setExpirationTime('10m')
@@ -106,6 +107,7 @@ router.get('/callback', async (c) => {
   let userId;
   try {
     const { payload } = await jwtVerify(String(state ?? ''), await stateKey(), { algorithms: ['HS256'] });
+    if (getCompany() && payload.c !== getCompany().slug) throw new Error('other company state'); // 다른 회사에서 시작한 연결
     userId = Number(payload.sub);
     path = backPath(payload.b);
   } catch {

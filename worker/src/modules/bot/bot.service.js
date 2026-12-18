@@ -1,5 +1,5 @@
 import { pool } from '../../lib/db.js';
-import { config } from '../../env.js';
+import { config, tenantKey, perCompany } from '../../env.js';
 import { getIo } from '../../realtime/io.js';
 import { createLimiter } from '../../lib/rateLimit.js';
 import { randomHex } from '../../lib/crypto.js';
@@ -32,13 +32,13 @@ const limiter = createLimiter({ windowMs: 10 * 60 * 1000, max: 20 });
 const busy = new Set();
 
 // ── 봇 계정 ──
-let botUserCache = null;
+const botUserCache = perCompany(null); // 회사마다 봇 계정이 따로 (env.js)
 export async function botUser() {
-  if (botUserCache) return botUserCache;
+  if (botUserCache.get()) return botUserCache.get();
   const [rows] = await pool.query("SELECT id, nickname FROM users WHERE username = 'bot' AND role = 'bot'");
   if (!rows[0]) throw new Error('봇 계정이 없어요. npm run db:migrate 를 실행해 주세요.');
-  botUserCache = rows[0];
-  return botUserCache;
+  botUserCache.set(rows[0]);
+  return rows[0];
 }
 
 // ── 봇 1:1 방: 사람마다 하나. 처음 열 때 만들고 인사말 ──
@@ -286,7 +286,7 @@ function typing({ room, user, persist }, on) {
 function gate(userId) {
   const wait = limiter.blockedFor(userId);
   if (wait) return `질문이 너무 많아요. ${Math.ceil(wait / 60)}분 뒤에 다시 물어봐 주세요.`;
-  if (busy.has(userId)) return '앞의 질문에 답하는 중이에요. 답이 온 뒤에 물어봐 주세요.';
+  if (busy.has(tenantKey(userId))) return '앞의 질문에 답하는 중이에요. 답이 온 뒤에 물어봐 주세요.';
   return null;
 }
 
@@ -300,7 +300,7 @@ export async function handleAgent(ctx, text) {
   if (blocked) return notice(blocked);
 
   limiter.hit(ctx.user.id);
-  busy.add(ctx.user.id);
+  busy.add(tenantKey(ctx.user.id));
   typing(ctx, true);
   try {
     if (!aiEnabled()) {
@@ -316,7 +316,7 @@ export async function handleAgent(ctx, text) {
     if (!(err instanceof BudgetError)) console.error('[bot]', err);
     await notice(errorText(err)).catch(() => {});
   } finally {
-    busy.delete(ctx.user.id);
+    busy.delete(tenantKey(ctx.user.id));
     typing(ctx, false);
   }
 }

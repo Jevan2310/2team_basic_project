@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AuthContext } from './useAuth.js';
 import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
+import { setCompany, clearCompany } from '../lib/company.js';
 import { getTrust, setTrust, clearTrust, touchDue, markTouched } from './trustStore.js'; // 기억된 브라우저 (로그인 2차 인증 건너뛰기, 2026-12-18)
 
 const TOKEN_KEY = 'chat.token';
@@ -373,6 +374,29 @@ export function AuthProvider({ children }) {
     [saveLogin],
   );
 
+  // 새 회사 만들기 (멀티 테넌시, 2026-12-18): 회사 + 최종 관리자 계정을 한 번에 (회사 메일 인증 코드와 같이) → 이 브라우저의 회사를 바꾸고 바로 로그인
+  const createCompany = useCallback(
+    async (company, owner, emailCode) => {
+      const data = await api('/platform/companies', { method: 'POST', body: { company, owner, emailCode } });
+      setCompany(data.company);
+      return saveLogin(data);
+    },
+    [saveLogin],
+  );
+
+  // 회사 코드가 없거나(예전 화면에서 쓰던 브라우저) 없어진 회사 → 로그아웃하고 로그인 화면의 회사 코드 입력으로 (lib/api.js 가 알림)
+  useEffect(() => {
+    const onMissing = (e) => {
+      if (e.detail?.code === 'COMPANY_NOT_FOUND') clearCompany();
+      writeToken(null);
+      setToken(null);
+      setUser(null);
+      setLoading(false);
+    };
+    window.addEventListener('company:missing', onMissing);
+    return () => window.removeEventListener('company:missing', onMissing);
+  }, []);
+
   // 프로필을 바꿨을 때 (이 탭에서)
   const updateUser = useCallback((next) => setUser((prev) => (prev ? { ...prev, ...next } : prev)), []);
 
@@ -507,7 +531,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ token, user, loading, login, verifyTwoFactor, signup, logout, updateUser, logoutNotice }}>
+    <AuthContext.Provider value={{ token, user, loading, login, verifyTwoFactor, signup, createCompany, logout, updateUser, logoutNotice }}>
       {children}
     </AuthContext.Provider>
   );

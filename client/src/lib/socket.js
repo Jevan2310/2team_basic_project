@@ -1,3 +1,4 @@
+import { currentCompany } from './company.js';
 import { useSyncExternalStore } from 'react';
 
 // 실시간 연결 (순수 WebSocket). 서버: Cloudflare Durable Object (worker/src/realtime/Realtime.js)
@@ -13,9 +14,11 @@ import { useSyncExternalStore } from 'react';
 const PING_MS = 25_000; // 이만큼마다 'ping' → 서버가 'pong'
 const DEAD_MS = 60_000; // 이만큼 아무것도 못 받으면 끊긴 것으로 보고 다시 연결
 
+// 회사 코드를 주소에 붙임 (WebSocket 은 머리글을 못 붙여서, 멀티 테넌시 2026-12-18 — lib/company.js)
 function wsUrl() {
   const { protocol, host } = window.location;
-  return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}/ws`;
+  const company = currentCompany()?.slug;
+  return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}/ws${company ? `?company=${encodeURIComponent(company)}` : ''}`;
 }
 
 class Emitter {

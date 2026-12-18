@@ -146,11 +146,13 @@ client/                 React 화면 (개발: localhost:5173 → Vite 가 /api·
   src/auth/ src/notifications/   로그인 상태, 안 읽은 개수·알림
 worker/                 서버 (Cloudflare Worker, 개발: localhost:8787)
   wrangler.jsonc        Worker 설정: D1·R2·Durable Object 연결, 화면 정적 파일
-  migrations/           D1 테이블·기본 데이터 (번호 순서대로, npm run db:migrate)
-  src/index.js          입구: /api/* 라우터, /ws 실시간, /uploads 사진
+  migrations/           회사 DB 테이블·기본 데이터 (번호 순서대로, 회사 객체가 깰 때 자동으로 들어감 — src/tenant/migrations.js 에 한 줄)
+  src/index.js          입구: 요청을 회사 객체로 보냄 (회사 코드), 회사 만들기
+  src/app.js            회사 하나의 API: /api/* 라우터, /uploads 사진 (회사 객체 안에서 돎)
+  src/tenant/           멀티 테넌시: 회사 DB 어댑터 · 마이그레이션 목록 · 회사 목록(D1) · R2 회사 폴더
   src/modules/<기능>/   기능별 API (auth, users, rooms, messages, drive, calendar, google, bot …)
-  src/realtime/         Durable Object (Realtime.js), 소켓 이벤트 처리 (chat.handlers.js), 알림 보내기 (io.js)
-  src/lib/db.js         D1 도우미 (pool.query 모양, batch)
+  src/realtime/         회사 객체 = Durable Object (Realtime.js: 그 회사 DB + API + 실시간), 소켓 이벤트 처리 (chat.handlers.js), 알림 보내기 (io.js)
+  src/lib/db.js         DB 도우미 (pool.query 모양, batch) — 지금 회사의 DB 로 감
   src/env.js            바인딩·설정 값 (요청마다)
   scripts/seed-users.mjs  시험 계정
 docs/                   API·소켓 이벤트 약속 문서 → [REST API](docs/REST-API.md), [소켓 이벤트](docs/소켓-이벤트.md)
@@ -169,13 +171,15 @@ npm install
 cp .dev.vars.example .dev.vars      # Windows: copy .dev.vars.example .dev.vars
 # .dev.vars 의 JWT_SECRET 을 아무 긴 문자열(16자 이상)로 바꾼다
 # (선택) AI 봇 답을 켜려면 ANTHROPIC_API_KEY (없으면 봇이 찾은 문서만 보여 줌). 이 파일은 GitHub 에 올리지 않음
-npm run db:migrate                  # 로컬 D1 에 테이블·기본 데이터 (처음 한 번, 새 migrations 가 생기면 다시)
+# (npm run db:migrate 는 이제 필요 없음 — 회사 DB 는 서버가 알아서 만듦. 예전 로컬 데이터는 처음 켤 때 회사 techup 으로 옮겨짐)
 npx wrangler login                  # (AI 봇까지 쓰려면, 처음 한 번) 브라우저로 Cloudflare 로그인
 npm run dev                         # http://localhost:8787/api/health  — AI 봇(Gemma)까지 (로그인 필요)
 # 또는
 npm run dev:local                   # 로그인 없이 — AI 봇만 꺼짐 (봇은 찾은 문서만 보여 줌), 나머지는 똑같이
-npm run seed:users                  # (새 터미널, 서버가 켜진 채로) 테스트 계정 4개
+npm run seed:users                  # (새 터미널, 서버가 켜진 채로) 테스트 계정 4개 — 회사 techup (다른 회사: COMPANY=acme npm run seed:users)
 ```
+
+로그인 화면에서 **회사 코드**를 먼저 넣어요. 처음 회사는 `techup` (멀티 테넌시 전 데이터가 여기로 옮겨짐). 새 회사는 로그인 화면의 **새 회사 만들기**.
 
 | 테스트 계정 | 비밀번호 | 이름 · 부서 | 드라이브에서 |
 |---|---|---|---|
@@ -204,7 +208,6 @@ npx wrangler login
 npx wrangler d1 create teamtalk          # 나온 database_id 를 wrangler.jsonc 에 넣기
 npx wrangler r2 bucket create teamtalk-files
 npx wrangler secret put JWT_SECRET       # (선택) ANTHROPIC_API_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
-npm run db:migrate:remote
 npm run deploy                           # 화면 빌드 + Worker 올리기 → https://teamtalk.<계정>.workers.dev
 ```
 
@@ -212,10 +215,10 @@ npm run deploy                           # 화면 빌드 + Worker 올리기 → 
 
 | 어디 | 어떻게 |
 |---|---|
-| 서버 API | `worker/src/modules/<기능>/` 폴더를 만들고 `worker/src/index.js`에 `app.route('/api/<기능>', …)` 한 줄 추가 |
+| 서버 API | `worker/src/modules/<기능>/` 폴더를 만들고 `worker/src/app.js`에 `app.route('/api/<기능>', …)` 한 줄 추가 |
 | 화면 | `client/src/features/<기능>/` 에 컴포넌트, 필요하면 `App.jsx`에 Route 추가 |
 | 새 메시지 종류 | `MessageItem.jsx`의 `RENDERERS` 표에 `type: 컴포넌트` 한 줄 추가 (예: `bot: BotMessage`) |
-| DB | `worker/migrations/` 에 다음 번호 파일(`0003_….sql`)로 추가하고 `npm run db:migrate`. 기존 테이블의 **확장 칸**을 활용 |
+| DB | `worker/migrations/` 에 다음 번호 파일로 추가하고 **`worker/src/tenant/migrations.js` 에 한 줄** (빠뜨리면 `npm test` 가 알려 줌). 서버를 다시 켜거나 배포하면 회사 DB 마다 자동으로 들어감 (`db:migrate` 필요 없음). 기존 테이블의 **확장 칸**을 활용 |
 
 **확장 칸** (처음부터 넣어 둔 칸)
 

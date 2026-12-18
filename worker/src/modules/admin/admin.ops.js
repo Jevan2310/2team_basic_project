@@ -1,6 +1,7 @@
 import { pool } from '../../lib/db.js';
 import { limits } from '../../lib/r2Guard.js';
 import { realtimeStub } from '../../realtime/io.js';
+import { usageToday } from '../bot/budget.js';
 import { aiEnabled, provider } from '../bot/llm.js';
 
 // 관리자 페이지 '대시보드' 탭 (관리자 이상, 2026-12-16) — 운영에 필요한 숫자를 한 번에
@@ -109,8 +110,8 @@ export async function opsSummary() {
     }
   })();
   const [live, aiUse] = await Promise.all([
-    stub ? stub.stats().catch(() => null) : null,
-    stub && provider() === 'gemma' ? stub.aiUsage().catch(() => null) : null,
+    stub ? Promise.resolve().then(() => stub.stats()).catch(() => null) : null, // 회사 객체 안이면 바로, 밖이면 RPC
+    provider() === 'gemma' ? usageToday().catch(() => null) : null, // 계정 전체 (플랫폼 공용 DB, 2026-12-18)
   ]);
 
   // ── 서비스 상태 ──

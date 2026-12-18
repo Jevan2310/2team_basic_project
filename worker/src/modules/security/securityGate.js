@@ -6,26 +6,29 @@
 //   원래 권한(role)은 DB 에서 바꾸지 않는다 → 등록하는 순간 다음 요청부터 원래 권한 그대로 돌아옴
 // 저장: 스위치 = app_settings('security_required' = '1'), 서약 = user_consents(doc 'security_pledge', 버전)
 import { pool, NOW } from '../../lib/db.js';
+import { perCompany } from '../../env.js';
 import { SECURITY_PLEDGE } from '../../../../shared/legal.js';
 
 const KEY = 'security_required';
 const CACHE_MS = 10_000; // 스위치 값은 요청마다 DB 를 읽지 않게 잠깐 기억 (이 Worker 안에서만 — 다른 곳은 최대 10초 늦게 바뀜)
-let cache = null; // { on, at }
+const cache = perCompany(null); // { on, at } — 회사마다 따로 (env.js)
 
 export async function isSecurityRequired() {
-  if (cache && Date.now() - cache.at < CACHE_MS) return cache.on;
+  const hit = cache.get();
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.on;
   const [[row]] = await pool.query('SELECT value FROM app_settings WHERE key = ?', [KEY]);
-  cache = { on: row?.value === '1', at: Date.now() };
-  return cache.on;
+  const on = row?.value === '1';
+  cache.set({ on, at: Date.now() });
+  return on;
 }
 
 export async function setSecurityRequired(on) {
-  cache = null;
+  cache.clear();
   if (!on) return pool.query('DELETE FROM app_settings WHERE key = ?', [KEY]);
   return pool.query(`INSERT INTO app_settings (key, value) VALUES (?, '1') ON CONFLICT (key) DO UPDATE SET value = '1', updated_at = ${NOW}`, [KEY]);
 }
 export const _resetGateCache = () => {
-  cache = null;
+  cache.clear();
 };
 
 // 한 사람의 상태. rpID: 지금 주소 (없으면 패스키는 안 셈)

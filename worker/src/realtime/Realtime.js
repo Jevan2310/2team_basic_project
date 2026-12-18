@@ -7,8 +7,23 @@ import { sessionOverReason } from '../modules/auth/session.service.js';
 import { randomHex } from '../lib/crypto.js';
 import { registerChatHandlers } from './chat.handlers.js';
 import { getIo } from './io.js';
-import { usageToday } from '../modules/bot/budget.js';
+import app from '../app.js';
+import { sqlDb } from '../tenant/sqlDb.js';
+import { prefixedBucket } from '../tenant/r2Prefix.js';
+import { MIGRATIONS } from '../tenant/migrations.js';
+import { importLegacy } from '../tenant/legacyImport.js';
+import { LEGACY } from '../tenant/platform.js';
+import { readTenant, isBootstrap, verifiedEmailOf } from '../tenant/route.js';
+import { runScheduledTasks } from '../tenant/scheduled.js';
 
+// ── 회사 객체 (멀티 테넌시, 2026-12-18) ──
+// 회사 하나 = 이 Durable Object 하나 (이름 company:<회사 코드>, tenant/route.js). 클래스 이름은 배포 설정을 안 바꾸려고 예전 그대로 Realtime.
+// 이 객체 안에 세 가지가 같이 있다
+//   1) 그 회사 DB — 객체 안의 SQLite (D1 대신). 깰 때 migrations/ 중 아직 안 넣은 것을 넣음 (migrate)
+//      첫 회사(TechUP)는 처음 깰 때 예전 D1 데이터를 가져옴 (tenant/legacyImport.js)
+//   2) 그 회사 API — index.js 가 넘긴 /api 요청을 app.js 로 처리. env.DB = 이 DB, env.FILES = R2 의 회사 폴더 (companyEnv)
+//   3) 그 회사 실시간 — 아래 설명 그대로 (예전에는 회사 구분 없이 객체 하나가 모든 접속을 받았음)
+//
 // ── 실시간 서버 (Socket.IO 대신 순수 WebSocket + Durable Object) ──
 // 접속한 모든 탭의 WebSocket 을 이 객체 하나가 받는다. 이벤트 이름·모양은 Socket.IO 때와 같다 (docs/소켓-이벤트.md)
 //
@@ -38,6 +53,77 @@ export class Realtime extends DurableObject {
     // - 프로필이 바뀌면 user:updated 를 이 객체가 뿌리므로 그때 바로 지운다 (broadcast 참고)
     // - 객체가 잠들었다 깨면(Hibernation) 메모리가 비므로 그냥 다시 읽는다
     this.userCache = new Map();
+    this.db = sqlDb(ctx.storage);
+    this.company = null; // { slug, name } — 처음 요청 때 저장해 두고, 잠들었다 깨면 저장소에서 다시 읽음
+    this.envCache = null;
+    ctx.blockConcurrencyWhile(async () => {
+      this.migrate();
+      const saved = this.meta('company');
+      if (saved) this.company = JSON.parse(saved);
+    });
+  }
+
+  // ── 회사 DB ──
+  meta(key) {
+    return this.ctx.storage.sql.exec('SELECT value FROM _tenant_meta WHERE key = ?', key).toArray()[0]?.value ?? null;
+  }
+  setMeta(key, value) {
+    this.ctx.storage.sql.exec('INSERT INTO _tenant_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', key, value);
+  }
+
+  // migrations/ 중 아직 안 넣은 파일을 순서대로 (파일마다 트랜잭션 — 실패하면 그 파일만 되돌리고 오류)
+  migrate() {
+    const sql = this.ctx.storage.sql;
+    sql.exec('CREATE TABLE IF NOT EXISTS _tenant_meta (key TEXT PRIMARY KEY, value TEXT)');
+    sql.exec("CREATE TABLE IF NOT EXISTS _tenant_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now', '+9 hours')))");
+    const done = new Set(sql.exec('SELECT name FROM _tenant_migrations').toArray().map((r) => r.name));
+    for (const [name, text] of MIGRATIONS) {
+      if (done.has(name)) continue;
+      this.ctx.storage.transactionSync(() => {
+        sql.exec(text);
+        sql.exec('INSERT INTO _tenant_migrations (name) VALUES (?)', name);
+      });
+    }
+  }
+
+  // 요청마다 index.js 가 알려 준 회사와 이 객체의 회사가 같은지 확인 (처음이면 저장). 첫 회사는 예전 데이터를 한 번 가져옴
+  async ensureCompany(company) {
+    if (!company?.slug) throw new Error('회사 정보 없이 회사 객체를 불렀어요.');
+    if (this.company && this.company.slug !== company.slug) throw new Error(`다른 회사 객체예요. (${this.company.slug} ≠ ${company.slug})`);
+    if (!this.company || this.company.name !== company.name) {
+      this.company = { slug: company.slug, name: company.name };
+      this.setMeta('company', JSON.stringify(this.company));
+      this.envCache = null;
+    }
+    if (company.slug === LEGACY.slug && !this.meta('legacy_imported') && this.env.DB) {
+      await this.ctx.blockConcurrencyWhile(async () => {
+        if (this.meta('legacy_imported')) return; // 기다리는 사이 다른 요청이 끝냄
+        const result = await importLegacy(this.env.DB, this.ctx.storage);
+        this.setMeta('legacy_imported', JSON.stringify({ at: new Date().toISOString(), ...result }));
+        console.log(`[${company.slug}] 예전 D1 데이터를 가져옴`, JSON.stringify(result));
+      });
+    }
+  }
+
+  // 이 회사 요청에서 쓰는 env: DB 는 이 객체 DB, FILES 는 R2 의 회사 폴더 (첫 회사는 예전 파일 그대로 폴더 없이)
+  //   PLATFORM_DB: 예전 D1 = 회사 목록 · 계정 전체 사용량 (tenant/platform.js)
+  //   DEV_EXEC: 개발용 SQL (app.js 의 /api/_dev/sql, DEV_SQL=1 일 때만)
+  companyEnv() {
+    if (this.envCache) return this.envCache;
+    const { slug } = this.company;
+    this.envCache = {
+      ...this.env,
+      DB: this.db,
+      PLATFORM_DB: this.env.DB,
+      FILES: prefixedBucket(this.env.FILES, slug === LEGACY.slug ? '' : `c/${slug}/`),
+      DEV_EXEC: this.env.DEV_SQL === '1' ? (text) => this.ctx.storage.sql.exec(text).toArray() : undefined,
+    };
+    return this.envCache;
+  }
+
+  // Hono 가 쓰는 executionCtx 자리
+  execCtx() {
+    return { waitUntil: (p) => this.ctx.waitUntil?.(p), passThroughOnException() {} };
   }
 
   // 사람 정보 (짧게 기억해 둔 것이 있으면 그것, 없거나 오래됐으면 DB 에서)
@@ -50,13 +136,19 @@ export class Realtime extends DurableObject {
     return user;
   }
 
-  // 같은 요청 안에서 getEnv()·getIo() 가 이 객체를 쓰게
+  // 같은 요청 안에서 getEnv()·getIo()·getCompany() 가 이 회사 것을 쓰게
   run(fn) {
-    return runWith({ env: this.env, ctx: this.ctx, realtime: this }, fn);
+    if (!this.company) throw new Error('회사가 정해지지 않은 객체예요.');
+    return runWith({ env: this.companyEnv(), ctx: this.execCtx(), realtime: this, company: this.company }, fn);
   }
 
+  // index.js 가 넘긴 요청: WebSocket 이면 실시간 연결, 아니면 이 회사 API (app.js)
   async fetch(request) {
-    if (request.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket only', { status: 426 });
+    await this.ensureCompany(readTenant(request));
+    if (request.headers.get('Upgrade') !== 'websocket') {
+      if (isBootstrap(request)) return this.run(() => this.bootstrapOwner(request));
+      return this.run(() => app.fetch(request, this.companyEnv(), this.execCtx()));
+    }
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     // origin · self: 보안 등록 필수에서 "지금 주소의 패스키" 를 셀 때 (2026-12-18)
@@ -245,9 +337,50 @@ export class Realtime extends DurableObject {
     return [...new Set(ids.filter(Boolean))];
   }
 
-  // 봇 AI 오늘 사용량 (뉴런). 기록이 이 객체의 저장소에 있어서 API(GET /api/bot/status)가 RPC 로 물어봄
-  aiUsage() {
-    return this.run(() => usageToday());
+  // 예약 실행 (index.js scheduled → 회사마다)
+  async runScheduled(company) {
+    await this.ensureCompany(company);
+    return this.run(() => runScheduledTasks(company.slug));
+  }
+
+  // 새 회사의 첫 사람: 가입 API 를 그대로 부르고 역할을 최종 관리자로, 부서는 경영지원팀(있으면)
+  // 이미 사람이 있는 회사면 거절 (회사 만들기 요청을 다시 보내 남의 회사 관리자가 되는 것 방지)
+  async bootstrapOwner(request) {
+    const sql = this.ctx.storage.sql;
+    if (sql.exec("SELECT COUNT(*) AS n FROM users WHERE role <> 'bot'").one().n > 0) {
+      return Response.json({ message: '이미 사람이 있는 회사예요.' }, { status: 409 });
+    }
+    const res = await app.fetch(new Request(request.url, { method: 'POST', headers: request.headers, body: await request.text() }), this.companyEnv(), this.execCtx());
+    if (res.status !== 201) return res;
+    const data = await res.json();
+    sql.exec(
+      "UPDATE users SET role = 'owner', department = COALESCE((SELECT name FROM departments WHERE name = '경영지원팀'), department) WHERE id = ?",
+      data.user.id,
+    );
+    // 입구가 코드로 확인한 회사 메일 → "인증됨" (0022: 인증한 주소가 지금 work_email 과 같을 때만 인증으로 봄)
+    const verified = verifiedEmailOf(request);
+    if (verified) {
+      sql.exec(
+        "UPDATE users SET work_email_verified = ?, work_email_verified_at = datetime('now', '+9 hours') WHERE id = ? AND lower(work_email) = ?",
+        verified,
+        data.user.id,
+        verified,
+      );
+    }
+    this.userCache.delete(data.user.id);
+    return Response.json({ ...data, user: { ...data.user, role: 'owner' } }, { status: 201 });
+  }
+
+  // 새 회사 만들기가 중간에 끊겼을 때 (index.js): 사람이 만들어졌는지
+  async hasPeople(company) {
+    await this.ensureCompany(company);
+    return this.ctx.storage.sql.exec("SELECT COUNT(*) AS n FROM users WHERE role <> 'bot'").one().n > 0;
+  }
+
+  // 회사 코드 찾기 (index.js): 이 회사에 이 메일의 최종 관리자가 있는지
+  async ownerHasEmail(company, email) {
+    await this.ensureCompany(company);
+    return this.ctx.storage.sql.exec("SELECT 1 FROM users WHERE role = 'owner' AND lower(work_email) = ? LIMIT 1", String(email).toLowerCase()).toArray().length > 0;
   }
 
   // 지금 접속 수 (상태 화면·시험용)

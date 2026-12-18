@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose';
-import { config } from '../../env.js';
+import { config, getCompany } from '../../env.js';
 import { randomHex } from '../../lib/crypto.js';
 
 // 봇이 화면에 건네는 "서명된 표" (DB 없이 확인 대기·공유를 처리하려고)
@@ -9,13 +9,15 @@ import { randomHex } from '../../lib/crypto.js';
 const key = () => new TextEncoder().encode(config.jwtSecret);
 
 export function signPayload(payload, audience, expires) {
-  return new SignJWT({ p: payload }).setProtectedHeader({ alg: 'HS256' }).setAudience(audience).setJti(randomHex(8)).setIssuedAt().setExpirationTime(expires).sign(key());
+  // cid: 회사 코드 (멀티 테넌시, 2026-12-18) — 다른 회사에서는 이 표를 쓸 수 없게
+  return new SignJWT({ p: payload, cid: getCompany()?.slug ?? null }).setProtectedHeader({ alg: 'HS256' }).setAudience(audience).setJti(randomHex(8)).setIssuedAt().setExpirationTime(expires).sign(key());
 }
 
 // 위조·만료·다른 용도면 null
 export async function verifyPayload(token, audience) {
   try {
     const { payload } = await jwtVerify(String(token ?? ''), key(), { algorithms: ['HS256'], audience });
+    if ((payload.cid ?? null) !== (getCompany()?.slug ?? null)) return null; // 다른 회사에서 만든 표
     return payload.p && typeof payload.p === 'object' ? { ...payload.p, jti: payload.jti, exp: payload.exp } : null;
   } catch {
     return null;

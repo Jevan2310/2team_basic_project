@@ -23,6 +23,7 @@ import FileViewer from '../editors/FileViewer.jsx';
 import { TRASH_TAB, fileTab, useEditorLayout } from '../editors/useEditorLayout.js';
 import { MOD, SAVE, SPLIT_RIGHT, TAB_JUMP, TAB_NEXT } from '../editors/shortcuts.js';
 import ShortcutsDialog, { Keys } from '../editors/ShortcutsDialog.jsx';
+import { companyKey } from '../lib/company.js';
 
 // 공유 드라이브 (VS Code 처럼): 왼쪽 = 폴더·파일 탐색기, 가운데 = 연 파일 (탭, 나란히 나누기)
 // 주소: /drive (맨 위) · /drive/:folderId (고른 폴더) · ?file=ID (그 파일 열기) · /drive/trash (휴지통 탭 열기)
@@ -50,7 +51,7 @@ export default function DrivePage({ trash = false }) {
   const navigate = useNavigate();
   const uid = user?.id ?? 'anon';
 
-  const [layout, dispatch] = useEditorLayout(`drive.layout.${uid}`);
+  const [layout, dispatch] = useEditorLayout(companyKey(`drive.layout.${uid}`));
   const [tree, setTree] = useState(null); // 내가 볼 수 있는 폴더 [{ id, parentId, name, locked, level }] (null = 아직)
   const [canCreateRoot, setCanCreateRoot] = useState(false);
   const [folderData, setFolderData] = useState(() => new Map()); // 폴더 id → { files, myLevel, v } 또는 { error, v }

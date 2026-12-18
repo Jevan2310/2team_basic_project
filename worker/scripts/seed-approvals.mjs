@@ -1,21 +1,17 @@
 // 전자결재 시험 데이터: (worker 폴더) npm run dev 를 켜 둔 채로, npm run seed:users 다음에 npm run seed:approvals
-// ⚠️ 개발용 (내 컴퓨터의 로컬 DB 에만). 배포 DB 에 넣으려면 일부러 BASE=https://<배포 주소> REMOTE=1 을 붙여야 한다
+// ⚠️ 개발용 (내 컴퓨터의 로컬 DB 에만). 다른 회사에: COMPANY=acme (기본 techup). 배포 DB 에는 못 넣음 (멀티 테넌시 2026-12-18, scripts/devSql.mjs)
 //  1) test4 (최테스트 · 개발팀 사원) 추가 — "내 팀장 자동 채움"을 보이려고 (test4 의 팀장 = test1)
 //  2) 직책: test1 · admin = 팀장, test2 · test3 · test4 = 사원 (가입 화면에서 고르는 기능은 아직 없음)
 //  3) 시연 문서 6건을 실제 결재 API 로 만든다 (서버 검사 · 차례 · 알림을 그대로 거침). 이미 있으면 건너뜀
-import { execSync } from 'node:child_process';
-import { writeFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { runSql, companyHeaders } from './devSql.mjs';
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:8787';
-const where = process.env.REMOTE ? '--remote' : '--local';
 const PASSWORD = 'test1234';
 
 async function call(path, { method = 'GET', token, body } = {}) {
   const res = await fetch(`${BASE}/api${path}`, {
     method,
-    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { ...companyHeaders, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
@@ -36,14 +32,7 @@ const sql = `
 UPDATE users SET position = '팀장' WHERE username IN ('test1', 'admin');
 UPDATE users SET position = '사원' WHERE username IN ('test2', 'test3', 'test4');
 `;
-// SQL 은 임시 파일로 넘긴다 (윈도에서 npx 는 셸로 실행돼 --command 의 따옴표가 깨짐)
-const file = join(tmpdir(), `seed-approvals-${process.pid}.sql`);
-writeFileSync(file, sql);
-try {
-  execSync(`npx wrangler d1 execute teamtalk ${where} --file "${file}"`, { stdio: ['ignore', 'ignore', 'inherit'] });
-} finally {
-  rmSync(file, { force: true });
-}
+await runSql(sql);
 console.log('직책: test1 · admin = 팀장, test2 · test3 · test4 = 사원');
 
 // 3) 시연 문서

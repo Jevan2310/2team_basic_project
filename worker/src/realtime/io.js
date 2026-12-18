@@ -1,4 +1,5 @@
-import { getEnv, getStore, waitUntil } from '../env.js';
+import { getEnv, getStore, getCompany, waitUntil } from '../env.js';
+import { cellName } from '../tenant/route.js';
 
 // Express 판 socket/io.js 의 getIo() 와 같은 모양:
 //   getIo().emit('event', data)                    → 접속한 모두
@@ -6,10 +7,13 @@ import { getEnv, getStore, waitUntil } from '../env.js';
 //   getIo().in('user:3').socketsLeave('room:1')     → 그 사람 탭들을 방 수신에서 뺌
 // Worker(API) 에서 부르면 Durable Object 로 넘기고(응답 뒤에도 끝까지), Durable Object 안에서 부르면 바로 보낸다.
 
-export const REALTIME_NAME = 'global'; // 지금은 Durable Object 하나가 모든 접속을 맡는다
-
+// 멀티 테넌시 (2026-12-18): 회사마다 객체 하나 (tenant/route.js 의 company:<회사 코드>). API 도 그 객체 안에서 돌아서
+// 보통은 getStore().realtime(지금 객체)로 바로 보낸다. 객체 밖에서 부르면 지금 회사의 객체로 RPC
 export function realtimeStub(env = getEnv()) {
-  return env.REALTIME.get(env.REALTIME.idFromName(REALTIME_NAME));
+  const local = getStore()?.realtime;
+  if (local) return local;
+  // 회사가 없는 곳은 테스트뿐 (배포에서는 모든 API 가 회사 객체 안에서 돌아 위의 local 로 감)
+  return env.REALTIME.get(env.REALTIME.idFromName(cellName(getCompany()?.slug ?? 'none')));
 }
 
 function send(targets, event, data) {
