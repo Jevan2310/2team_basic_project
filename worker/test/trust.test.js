@@ -15,7 +15,7 @@ import {
   listTrust,
   revokeTrust,
   revokeAllTrust,
-  TRUST_MAX_PER_USER,
+  TRUST_PER_KIND,
 } from '../src/modules/auth/trust.service.js';
 
 const dir = new URL('../migrations/', import.meta.url);
@@ -42,7 +42,9 @@ beforeEach(() => {
   db = new DatabaseSync(':memory:');
   for (const f of readdirSync(dir).filter((n) => n.endsWith('.sql')).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
   db.prepare("INSERT INTO users (id, username, password_hash, nickname, work_email) VALUES (201, 'u201', 'x', '사람201', 'me@company.com'), (202, 'u202', 'x', '사람202', NULL)").run();
-  setEnv({ JWT_SECRET: 'test-secret-0123456789', DB: { prepare } });
+  // batch: 인증된 기기 바꾸기(rememberBrowser)가 지우기 · 넣기를 한 번에 함 (2026-12-18) — 순서대로 실행 (트랜잭션은 생략)
+  const batch = async (stmts) => stmts.map((st) => st.now());
+  setEnv({ JWT_SECRET: 'test-secret-0123456789', DB: { prepare, batch } });
 });
 
 test('2차 인증 표: 읽히고, 로그인 토큰으로는 못 씀 (반대도)', async () => {
@@ -67,13 +69,13 @@ test('로그인 수단: 등록한 것만 (회사 메일 인증 · OTP · 지금 
 });
 
 test('기억하기 → 그 사람 · 그 기억표로만 통과, DB 에는 해시만', async () => {
-  const token = await rememberBrowser(ID, { userAgent: CHROME, ip: '1.2.3.4' });
+  const token = (await rememberBrowser(ID, { userAgent: CHROME, ip: '1.2.3.4' })).token;
   assert.match(token, /^[0-9a-f]{64}$/);
   assert.ok(!db.prepare('SELECT token_hash FROM trusted_browsers').get().token_hash.includes(token));
-  assert.equal(await claimTrust(ID, token), true);
-  assert.equal(await claimTrust(OTHER, token), false); // 다른 사람이 그 브라우저에서 로그인하면 기억 안 됨
-  assert.equal(await claimTrust(ID, 'f'.repeat(64)), false);
-  assert.equal(await claimTrust(ID, undefined), false);
+  assert.equal(Boolean(await claimTrust(ID, token)), true);
+  assert.equal(Boolean(await claimTrust(OTHER, token)), false); // 다른 사람이 그 브라우저에서 로그인하면 기억 안 됨
+  assert.equal(Boolean(await claimTrust(ID, 'f'.repeat(64))), false);
+  assert.equal(Boolean(await claimTrust(ID, undefined)), false);
   const [b] = await listTrust(ID, token);
   assert.equal(b.device, 'Chrome · Windows');
   assert.equal(b.ip, '1.2.3.4');
@@ -81,49 +83,53 @@ test('기억하기 → 그 사람 · 그 기억표로만 통과, DB 에는 해�
   assert.equal((await listTrust(ID))[0].current, false);
 });
 
-test('7일 동안 안 쓰면 풀림, 쓰면 다시 7일 — 그래도 30일이 지나면 끝', async () => {
-  const token = await rememberBrowser(ID);
-  setTimes('-6 days', '+20 days');
-  assert.equal(await touchTrust(ID, token), true); // 6일째 씀 → 시계 다시 0
-  setTimes('-8 days', '+20 days');
-  assert.equal(await claimTrust(ID, token), false); // 8일 동안 안 씀 → 풀림
-  assert.equal(await touchTrust(ID, token), false); // 풀린 것은 touch 로 살아나지 않음
-  assert.deepEqual(await listTrust(ID), []); // 목록에도 안 나옴
-  const again = await rememberBrowser(ID);
-  setTimes('-1 days', '-1 minutes'); // 어제도 썼지만 30일이 지남
-  assert.equal(await claimTrust(ID, again), false);
+// 2026-12-18 바꿈 (종환님 결정): 인증된 기기는 기간 없이 유지, PC · 모바일 종류마다 하나 (새 기기가 이김)
+test('기간 없음: 오래 안 써도 그 기기면 계속 통과', async () => {
+  const token = (await rememberBrowser(ID, { userAgent: CHROME })).token;
+  db.prepare("UPDATE trusted_browsers SET created_at = datetime('now', '+9 hours', '-90 days'), last_used_at = datetime('now', '+9 hours', '-60 days')").run();
+  assert.equal(Boolean(await claimTrust(ID, token)), true);
+  assert.equal(Boolean(await touchTrust(ID, token)), true);
+  // 예전 규칙으로 만든 기억(30일 기한)은 기한이 지나면 끝
+  db.prepare("UPDATE trusted_browsers SET expires_at = datetime('now', '+9 hours', '-1 minutes')").run();
+  assert.equal(Boolean(await claimTrust(ID, token)), false);
 });
 
-test(`한 사람 최대 ${TRUST_MAX_PER_USER}개 — 넘으면 가장 오래 안 쓴 것부터 지움`, async () => {
-  const tokens = [];
-  for (let i = 0; i < TRUST_MAX_PER_USER; i++) {
-    tokens.push(await rememberBrowser(ID));
-    // 앞에 만든 것일수록 오래전에 쓴 것으로
-    db.prepare("UPDATE trusted_browsers SET last_used_at = datetime('now', '+9 hours', ?) WHERE id = (SELECT MAX(id) FROM trusted_browsers)").run(`-${TRUST_MAX_PER_USER - i} hours`);
-  }
-  await rememberBrowser(OTHER); // 다른 사람 것은 개수에 안 셈
-  const newest = await rememberBrowser(ID);
-  assert.equal((await listTrust(ID)).length, TRUST_MAX_PER_USER);
-  assert.equal(await claimTrust(ID, tokens[0]), false); // 가장 오래 안 쓴 것이 빠짐
-  assert.equal(await claimTrust(ID, tokens[1]), true);
-  assert.equal(await claimTrust(ID, newest), true);
+test(`PC · 모바일 종류마다 ${TRUST_PER_KIND}개 — 같은 종류 새 기기를 인증하면 예전 것은 풀림, 다른 종류는 그대로`, async () => {
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1';
+  const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0 Safari/537.36';
+  const pc1 = (await rememberBrowser(ID, { userAgent: CHROME })).token;
+  const phone = (await rememberBrowser(ID, { userAgent: IPHONE })).token;
+  (await rememberBrowser(OTHER, { userAgent: MAC })).token; // 다른 사람 것은 상관없음
+  assert.deepEqual((await listTrust(ID)).map((t) => t.kind).sort(), ['mobile', 'pc']);
+  const pc2 = (await rememberBrowser(ID, { userAgent: MAC })).token; // 새 PC
+  assert.equal(Boolean(await claimTrust(ID, pc1)), false); // 예전 PC 는 풀림
+  assert.equal(Boolean(await claimTrust(ID, pc2)), true);
+  assert.equal(Boolean(await claimTrust(ID, phone)), true); // 모바일은 그대로
+  assert.equal((await listTrust(ID)).length, 2);
   assert.equal((await listTrust(OTHER)).length, 1);
 });
 
 test('해제: 하나 (내 것만) · 전부', async () => {
-  const a = await rememberBrowser(ID);
-  const b = await rememberBrowser(ID);
-  const theirs = await rememberBrowser(OTHER);
+  const a = (await rememberBrowser(ID, { userAgent: CHROME })).token;
+  const b = (await rememberBrowser(ID, { userAgent: 'Mozilla/5.0 (Linux; Android 14) Mobile Safari/537.36' })).token; // 다른 종류(모바일)라 둘 다 남음
+  const theirs = (await rememberBrowser(OTHER)).token;
   const [first] = await listTrust(ID, a);
   const otherId = (await listTrust(OTHER))[0].id;
   assert.equal(await revokeTrust(ID, otherId), false); // 남의 것은 못 지움
-  assert.equal(await claimTrust(OTHER, theirs), true);
+  assert.equal(Boolean(await claimTrust(OTHER, theirs)), true);
   const aId = (await listTrust(ID, a)).find((x) => x.current).id;
   assert.ok(first);
   assert.equal(await revokeTrust(ID, aId), true);
-  assert.equal(await claimTrust(ID, a), false);
-  assert.equal(await claimTrust(ID, b), true);
+  assert.equal(Boolean(await claimTrust(ID, a)), false);
+  assert.equal(Boolean(await claimTrust(ID, b)), true);
   assert.equal(await revokeAllTrust(ID), 1);
-  assert.equal(await claimTrust(ID, b), false);
-  assert.equal(await claimTrust(OTHER, theirs), true);
+  assert.equal(Boolean(await claimTrust(ID, b)), false);
+  assert.equal(Boolean(await claimTrust(OTHER, theirs)), true);
+});
+
+test('인증된 기기는 같은 종류에서만: PC 기억표를 모바일 브라우저로 보내면 2차 인증을 건너뛰지 못함', async () => {
+  const token = (await rememberBrowser(ID, { userAgent: CHROME })).token;
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1';
+  assert.equal(Boolean(await claimTrust(ID, token, { userAgent: CHROME })), true);
+  assert.equal(Boolean(await claimTrust(ID, token, { userAgent: IPHONE })), false);
 });

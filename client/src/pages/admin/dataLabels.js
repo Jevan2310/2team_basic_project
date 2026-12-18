@@ -75,7 +75,7 @@ const VALUES = {
   'weekly_reports.status': { draft: T('작성 중', 'amber'), submitted: T('제출', 'green') },
   'bot_index.status': { ok: T('읽음', 'green'), empty: T('글 없음'), unsupported: T('읽을 수 없는 형식', 'amber'), error: T('오류', 'red') },
   'ops_login_failures.reason': { wrong_password: T('비밀번호 틀림', 'red'), no_user: T('없는 아이디', 'amber'), blocked: T('잠김', 'red') },
-  'login_logs.end_reason': { logout: T('로그아웃'), idle: T('오래 동작 없음'), closed: T('브라우저 닫음'), replaced: T('새로 로그인함', 'blue'), forced: T('강제 로그아웃', 'amber') },
+  'login_logs.end_reason': { logout: T('로그아웃'), idle: T('오래 동작 없음'), closed: T('브라우저 닫음'), replaced: T('새로 로그인함', 'blue'), forced: T('강제 로그아웃', 'amber'), revoked: T('다른 기기에서 끝냄', 'blue') },
   'ops_realtime_events.kind': { close: T('끊김', 'amber'), error: T('오류', 'red') },
   'ops_chat_flags.kind': { profanity: T('금칙어', 'red'), report: T('신고', 'amber') },
   'ops_chat_flags.state': FLAG_STATE,
@@ -98,7 +98,7 @@ const VALUES = {
     role: T('권한 변경', 'amber'), position: T('직책 변경'), department: T('부서 변경'), temp_password: T('임시 비밀번호', 'amber'),
     dept_create: T('부서 추가'), dept_rename: T('부서 이름 변경'), dept_order: T('부서 순서'), dept_delete: T('부서 삭제', 'red'),
     pos_create: T('직책 추가'), pos_rename: T('직책 이름 변경'), pos_level: T('직책 구분 변경', 'amber'), pos_order: T('직책 순서'),
-    pos_delete: T('직책 삭제', 'red'), cleanup: T('데이터 정리', 'red'), force_logout: T('강제 로그아웃', 'amber'), trust_revoke: T('기억된 브라우저 해제', 'amber'), chat_flag: T('채팅 신고 처리'), ops_report: T('오류 신고 처리'), banned_word: T('금칙어 바꿈'), user: T('사람 정보 변경'),
+    pos_delete: T('직책 삭제', 'red'), cleanup: T('데이터 정리', 'red'), force_logout: T('강제 로그아웃', 'amber'), trust_revoke: T('인증된 기기 해제', 'amber'), chat_flag: T('채팅 신고 처리'), ops_report: T('오류 신고 처리'), banned_word: T('금칙어 바꿈'), user: T('사람 정보 변경'),
   },
   'file_activity.action': {
     upload: T('올리기', 'blue'), create_folder: T('폴더 만들기'), rename: T('이름 바꾸기'), move: T('옮기기'), edit: T('편집 저장'),

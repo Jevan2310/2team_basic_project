@@ -19,14 +19,13 @@ const SECTIONS = [
   {
     key: 'security',
     title: '보안',
-    desc: '비밀번호 · 이메일 · OTP · 패스키',
+    desc: '비밀번호 · 본인 인증 · 기기 관리',
     icon: 'lock',
-    color: '#3478f6',
     Page: SecuritySettings, // 세 줄, 누르면 아래로 펼침 (open = 펼친 줄)
-    subs: ['password', 'email', 'otp', 'passkey', 'browsers'], // browsers: 기억된 브라우저 (2026-12-18, 로그인 2차 인증)
+    subs: ['password', 'email', 'otp', 'passkey', 'devices'], // devices: 기기 관리 (PC 1대 · 모바일 1대, 2026-12-18)
   },
-  { key: 'display', title: '화면', desc: '밝게 · 어둡게', icon: 'eye', color: '#6b5bd6', Page: ThemeSettings },
-  { key: 'report', title: '문제 신고', desc: '안 되는 곳 알리기 · 내 신고', icon: 'flag', color: '#e8590c', Page: ReportSettings }, // 2026-12-18, 관리자 답변이 오면 '새 답변'
+  { key: 'display', title: '화면', desc: '밝게 · 어둡게', icon: 'eye', Page: ThemeSettings },
+  { key: 'report', title: '문제 신고', desc: '안 되는 곳 알리기 · 내 신고', icon: 'flag', Page: ReportSettings }, // 2026-12-18, 관리자 답변이 오면 '새 답변' (아이콘은 다른 항목처럼 회색)
 ];
 
 export default function SettingsPage() {
@@ -45,6 +44,7 @@ export default function SettingsPage() {
     };
   }, [token, user.securityLocked]);
   if (section === 'email') return <Navigate to="/settings/security/email" replace />; // 잠깐 있던 이메일 항목 주소
+  if (section === 'security' && subKey === 'browsers') return <Navigate to="/settings/security/devices" replace />; // 기억된 브라우저 → 기기 관리로 합침 (2026-12-18)
   const current = SECTIONS.find((s) => s.key === (section ?? 'profile'));
   if (!current) return <Navigate to="/settings" replace />;
   if (subKey && !current.subs?.includes(subKey)) return <Navigate to={`/settings/${current.key}`} replace />;
@@ -76,7 +76,8 @@ export default function SettingsPage() {
           {SECTIONS.filter((s) => s.icon && (!user.securityLocked || s.key === 'security')).map((s) => (
             <li key={s.key}>
               <NavLink to={`/settings/${s.key}`} className={navClass(s.key)}>
-                <span className="settings-icon" style={{ background: s.color }} aria-hidden="true">
+                {/* 아이콘은 회색 한 가지 (2026-12-18 종환님: 색이 너무 많음) */}
+                <span className="settings-icon" aria-hidden="true">
                   <Icon name={s.icon} size={17} />
                 </span>
                 <span className="settings-item-text">

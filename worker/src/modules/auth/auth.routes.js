@@ -1,9 +1,7 @@
 import { Hono } from 'hono';
 import { createUser, checkLogin, signToken, verifyToken, findUserById } from './auth.service.js';
 import {
-  TRUST_IDLE_DAYS,
-  TRUST_MAX_DAYS,
-  TRUST_MAX_PER_USER,
+  TRUST_PER_KIND,
   signTicket,
   readTicket,
   loginMethods,
@@ -18,7 +16,8 @@ import {
 import { verifyOtp } from '../security/otp.service.js';
 import { EmailError, sendEmailCode, checkEmailCode, maskEmail } from '../security/email.service.js';
 import { PasskeyError, rpFromRequest, authenticationOptions, verifyAuthentication } from '../security/passkey.service.js';
-import { startSession, endSession, recordLoginFailure } from './session.service.js';
+import { startSession, endSession, endAllSessions, listOpenSessions, openSessionSid, linkSessionTrust, recordLoginFailure } from './session.service.js';
+import { liveSessionIds } from '../../realtime/io.js';
 import { waitUntil } from '../../env.js';
 import { getIo } from '../../realtime/io.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
@@ -98,21 +97,19 @@ router.post('/signup', async (c) => {
 });
 
 // 로그인 성공 처리 (회원가입 직후 자동 로그인도 같음) → 토큰
-// 중복 로그인 막기 (0015, 2026-12-11): 세션 값을 새로 만들어 저장하고 토큰에 넣는다 → 다른 곳의 예전 토큰은 그 순간부터 401.
-// 그리고 그 사람의 소켓들에 account:session-replaced { sid } 를 보내서, 다른 곳에 열려 있는 화면이 다음 요청을 기다리지 않고 바로 로그아웃되게.
-//   (실시간 서버는 이 이벤트를 받으면 sid 가 다른 소켓을 끊는다 — Realtime.broadcast. 방금 로그인한 쪽은 sid 가 같아서 무시)
-async function issueLogin(c, user, { remember = false } = {}) {
-  const sid = await startSession(user.id, { ip: clientIp(c), userAgent: c.req.header('User-Agent'), remember }); // 로그인 기록도 같이 남김 (0020)
-  getIo().to(`user:${user.id}`).emit('account:session-replaced', { sid });
+// 로그인 하나를 새로 열고(login_logs 한 줄) 그 세션 값을 토큰에 넣는다 (0029, 2026-12-18).
+//   한 계정 PC 1대 · 모바일 1대: 같은 종류의 예전 로그인은 startSession 이 'replaced' 로 끝냄 (account:session-ended). 다른 종류는 그대로
+async function issueLogin(c, user, { remember = false, trustedId = null } = {}) {
+  const sid = await startSession(user.id, { ip: clientIp(c), userAgent: c.req.header('User-Agent'), remember, trustedId });
   return signToken(user, sid, { remember });
 }
 
 // 로그인 끝내기 (비밀번호만 · 기억된 브라우저 · 2차 인증 통과 — 세 길이 모두 여기로)
 // 비밀번호 찾기 요청을 해 둔 사람이 로그인에 성공했으면 그 요청은 취소 (관리자 목록에서 빠짐).
 // 취소에 실패해도 로그인은 그대로 되게 (요청이 목록에 남을 뿐)
-async function finishLogin(c, user, { remember }) {
+async function finishLogin(c, user, { remember, trustedId = null }) {
   await cancelResetRequestOnLogin(user.id).catch((err) => console.error('비밀번호 찾기 요청 취소 실패', err));
-  return { token: await issueLogin(c, user, { remember }), user };
+  return { token: await issueLogin(c, user, { remember, trustedId }), user };
 }
 
 // 지금 주소(패스키용). 허락 안 된 주소면 null → 패스키는 수단에서 빠짐
@@ -150,11 +147,13 @@ router.post('/login', async (c) => {
   // 2차 인증 (2026-12-18): 본인 확인 수단을 하나라도 등록한 사람은 → 기억된 브라우저가 아니면 한 번 더 확인
   // 등록한 게 없으면 예전처럼 바로 로그인 (보안 등록 필수가 켜져 있으면 들어가서 설정 › 보안으로 잠김)
   const methods = await loginMethods(user.id, rpOrNull(c)?.rpID ?? null);
-  if (methods.length && !(await claimTrust(user.id, trustToken))) {
+  // 기억된 브라우저면 그 번호 (수단이 없어도 확인해서 기기 관리에서 같은 기기로 묶음)
+  const trustedId = await claimTrust(user.id, trustToken, { userAgent: c.req.header('User-Agent') ?? '' });
+  if (methods.length && !trustedId) {
     const emailTo = methods.includes('email') ? maskEmail(user.workEmail ?? '') : null; // "na**@company.com 으로 보내요" 안내용
     return c.json({ twoFactor: { ticket: await signTicket(user.id, { remember: keep }), methods, emailTo } });
   }
-  return c.json(await finishLogin(c, user, { remember: keep }));
+  return c.json(await finishLogin(c, user, { remember: keep, trustedId }));
 });
 
 // ── 로그인 2차 인증 (2026-12-18, 부팀장 기기 인증) ──
@@ -210,8 +209,8 @@ router.post('/2fa/passkey', async (c) => {
   }
 });
 
-// POST /api/auth/2fa/verify  { ticket, method: 'email'|'otp'|'passkey', code?, response?, trust? }
-//   → { token, user, trustToken? }   trust: "이 브라우저 기억하기" 체크 → 기억표를 같이 줌 (화면이 저장)
+// POST /api/auth/2fa/verify  { ticket, method: 'email'|'otp'|'passkey', code?, response? }
+//   → { token, user, trustToken }   통과하면 이 기기가 인증된 기기 (기억표를 항상 같이 줌, 화면이 저장 — 2026-12-18)
 router.post('/2fa/verify', async (c) => {
   const b = (await body(c)) ?? {};
   const t = await needTicket(c, b.ticket);
@@ -235,31 +234,31 @@ router.post('/2fa/verify', async (c) => {
 
   const user = await findUserById(t.userId);
   if (!user) return c.json({ message: '처음부터 다시 로그인해 주세요.', code: 'TICKET_EXPIRED' }, 401);
-  const done = await finishLogin(c, user, { remember: t.remember });
-  // 기억하기: 실패해도(표가 아직 없는 등) 로그인은 그대로 — 다음에 다시 물어볼 뿐
-  let trust = null;
-  if (b.trust === true) {
-    trust = await rememberBrowser(user.id, { userAgent: c.req.header('User-Agent') ?? '', ip: clientIp(c) }).catch((err) => {
-      console.error('[trust] 브라우저 기억 실패', err);
-      return null;
-    });
-  }
-  return c.json({ ...done, ...(trust ? { trustToken: trust } : {}) });
+  // 인증된 기기로 기억 (2026-12-18: 체크 없이 항상 — 기기가 바뀌면 다시 물어봄, 같은 종류 예전 기기는 풀림).
+  // 실패해도(표가 아직 없는 등) 로그인은 그대로 — 다음에 다시 물어볼 뿐. 로그인보다 먼저 만들어 그 번호를 로그인 기록에 남김 (기기 관리)
+  const trust = await rememberBrowser(user.id, { userAgent: c.req.header('User-Agent') ?? '', ip: clientIp(c) }).catch((err) => {
+    console.error('[trust] 브라우저 기억 실패', err);
+    return null;
+  });
+  const done = await finishLogin(c, user, { remember: t.remember, trustedId: trust?.id ?? null });
+  return c.json({ ...done, ...(trust ? { trustToken: trust.token } : {}) });
 });
 
 // ── 기억된 브라우저 (본인) ──
 // 화면은 기억표를 헤더 X-Trust-Token 으로 보냄 → 목록에서 "지금 쓰는 브라우저" 를 표시하고, touch 에 씀
 
-// POST /api/auth/trust/touch → { valid }  화면을 쓰는 동안 하루 한 번쯤 "아직 쓰는 중" (7일 시계를 다시 0부터)
-//   valid: false 면 이미 풀린 기억 → 화면이 기억표를 지움
+// POST /api/auth/trust/touch → { valid }  화면을 쓰는 동안 하루 한 번쯤 "아직 쓰는 중" (마지막 사용 · 이 로그인과 같은 기기로 묶기)
+//   valid: false 면 이미 풀린 인증(새 기기 · 비밀번호 변경 · 관리자 해제) → 화면이 기억표를 지움
 router.post('/trust/touch', requireAuth, async (c) => {
-  const valid = await touchTrust(c.get('user').id, c.req.header('X-Trust-Token') ?? '');
-  return c.json({ valid });
+  const me = c.get('user');
+  const trustedId = await touchTrust(me.id, c.req.header('X-Trust-Token') ?? '');
+  if (trustedId && c.get('sid')) await linkSessionTrust(me.id, c.get('sid'), trustedId); // 이 로그인과 기억을 같은 기기로
+  return c.json({ valid: Boolean(trustedId) });
 });
 
-// GET /api/auth/trusted-browsers → { browsers: [{ id, device, ip, createdAt, lastUsedAt, expiresAt, current }], idleDays, maxDays, max }
+// GET /api/auth/trusted-browsers → { browsers: [{ id, kind, device, ip, createdAt, lastUsedAt, expiresAt, current }], perKind }  (kind: pc · mobile)
 router.get('/trusted-browsers', requireAuth, async (c) =>
-  c.json({ browsers: await listTrust(c.get('user').id, c.req.header('X-Trust-Token') ?? null), idleDays: TRUST_IDLE_DAYS, maxDays: TRUST_MAX_DAYS, max: TRUST_MAX_PER_USER }),
+  c.json({ browsers: await listTrust(c.get('user').id, c.req.header('X-Trust-Token') ?? null), perKind: TRUST_PER_KIND }),
 );
 
 // DELETE /api/auth/trusted-browsers/:id → { ok }  하나 해제 (다음 로그인 때 그 브라우저에서 다시 2차 인증)
@@ -284,6 +283,29 @@ router.post('/logout', async (c) => {
   }
   await endSession(claims.userId, claims.sid, ['idle', 'closed'].includes(reason) ? reason : 'logout');
   return c.json({ ok: true });
+});
+
+// ── 설정 › 보안 › 로그인된 기기 (2026-12-18, 중복 로그인 허용) ──
+// GET    /api/auth/sessions        → { sessions: [{ id, device, ip, createdAt, lastSeenAt, keep, current, online }] }
+// DELETE /api/auth/sessions/:id    → { ok } 그 기기 · 브라우저 로그아웃 (지금 이 브라우저는 로그아웃 버튼으로)
+// DELETE /api/auth/sessions        → { ended } 이 브라우저만 남기고 모두 로그아웃
+// 끊긴 화면에는 바로 "다른 기기에서 이 로그인을 끝냈어요" (account:session-ended reason revoked). 기억된 브라우저(2차 인증 건너뛰기)는 따로 (아래 trusted-browsers)
+router.get('/sessions', requireAuth, async (c) => {
+  const me = c.get('user');
+  const live = await liveSessionIds(me.id).catch(() => []);
+  return c.json({ sessions: await listOpenSessions(me.id, { currentSid: c.get('sid'), liveSids: new Set(live) }) });
+});
+router.delete('/sessions/:id{[0-9]+}', requireAuth, async (c) => {
+  const me = c.get('user');
+  const sid = await openSessionSid(me.id, Number(c.req.param('id')));
+  if (!sid) return c.json({ message: '이미 끝난 로그인이에요.' }, 404);
+  if (sid === c.get('sid')) return c.json({ message: '지금 이 브라우저는 로그아웃 버튼으로 로그아웃해 주세요.' }, 400);
+  await endSession(me.id, sid, 'revoked');
+  return c.json({ ok: true });
+});
+router.delete('/sessions', requireAuth, async (c) => {
+  const me = c.get('user');
+  return c.json({ ended: await endAllSessions(me.id, 'revoked', { except: c.get('sid') }) });
 });
 
 // 아이디 찾기·비밀번호 찾기 공통: 횟수 제한 (맞든 틀리든 한 번으로 셈)

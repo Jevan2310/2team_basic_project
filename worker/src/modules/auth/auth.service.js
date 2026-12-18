@@ -28,24 +28,47 @@ export async function findUserById(id) {
 }
 
 // ── 중복 로그인 막기 (0015, 2026-12-11) ──
-// 로그인 확인용: 사용자 + 지금 세션 값(session_id)을 한 번에 읽는다 (requireAuth·실시간 연결이 요청마다 부름 → DB 왕복은 예전처럼 한 번).
+// 로그인 확인용: 사용자 + 이 토큰의 로그인(세션) 상태를 한 번에 읽는다 (requireAuth·실시간 연결이 요청마다 부름 → DB 왕복은 예전처럼 한 번).
+// 중복 로그인 허용 (0029, 2026-12-18): 로그인 하나 = login_logs 의 한 줄. 그 줄이 열려 있으면(ended_at 없음) 유효
+//   sessionOpen: 1 열림 · 0 끝남 · null 기록 없음(0020 전 로그인) / sessionSeen: 그 로그인의 마지막 활동 (requireAuth 가 갱신)
 // session_id 는 user 객체에 넣지 않는다 — user 는 화면·다른 코드로 그대로 퍼져 나가니까 따로 돌려줌
-export async function findAuthUser(id) {
-  const [rows] = await pool.query(`SELECT ${PUBLIC_COLUMNS}, session_id AS sessionId FROM users WHERE id = ?`, [id]);
+export async function findAuthUser(id, sid = null) {
+  const [rows] = await pool.query(
+    `SELECT ${PUBLIC_COLUMNS}, session_id AS sessionId,
+            (SELECT ended_at IS NULL FROM login_logs WHERE user_id = users.id AND session_id = ? ORDER BY id DESC LIMIT 1) AS sessionOpen,
+            (SELECT last_seen_at FROM login_logs WHERE user_id = users.id AND session_id = ? ORDER BY id DESC LIMIT 1) AS sessionSeen
+       FROM users WHERE id = ?`,
+    [sid ?? '', sid ?? '', id],
+  );
   if (!rows[0]) return null;
-  const { sessionId, ...user } = rows[0];
-  return { user: { ...user, mustChangePassword: Boolean(user.mustChangePassword) }, sessionId: sessionId ?? null };
+  const { sessionId, sessionOpen, sessionSeen, ...user } = rows[0];
+  return {
+    user: { ...user, mustChangePassword: Boolean(user.mustChangePassword) },
+    sessionId: sessionId ?? null,
+    sessionOpen: sessionOpen == null ? null : Number(sessionOpen),
+    sessionSeen: sessionSeen ?? null,
+  };
 }
 
-// 토큰의 sid 가 지금 세션과 맞는지. DB 값이 비어 있으면(기능 생긴 뒤 아직 로그인 안 함) 예전 토큰도 통과
-export const sessionMatches = (dbSessionId, tokenSid) => dbSessionId == null || dbSessionId === tokenSid;
+// 토큰의 sid 로 된 로그인이 아직 살아 있는지
+//   - 기록이 있으면 그 줄이 열려 있어야 함 (로그아웃 · 다른 기기에서 끝냄 · 관리자 강제 로그아웃이면 닫힘)
+//   - 기록이 없으면(0020 전 로그인) 예전 규칙: users.session_id 와 같아야 함. sid 가 없는 아주 예전 토큰은 session_id 가 비어 있을 때만
+export function sessionValid(found, tokenSid) {
+  if (!tokenSid) return found.sessionId == null;
+  if (found.sessionOpen != null) return found.sessionOpen === 1;
+  return found.sessionId === tokenSid;
+}
 
 // 세션을 시작 · 끝내는 일과 로그인 기록은 session.service.js (2026-12-17)
 
-// 지금 세션 값 (봇이 그 사람 대신 내부 API 를 부를 때 같은 세션으로 토큰을 만들려고)
+// 살아 있는 로그인 하나의 세션 값 (봇이 그 사람 대신 내부 API 를 부를 때 그 세션으로 토큰을 만들려고)
+// 중복 로그인 허용 뒤로는 가장 최근에 열린 로그인. 없으면 예전 칸(users.session_id)
 export async function currentSessionId(userId) {
+  const [[open]] = await pool.query('SELECT session_id AS sid FROM login_logs WHERE user_id = ? AND ended_at IS NULL ORDER BY id DESC LIMIT 1', [userId]);
+  if (open) return open.sid;
   const [rows] = await pool.query('SELECT session_id AS sessionId FROM users WHERE id = ?', [userId]);
-  return rows[0]?.sessionId ?? null;
+  const sid = rows[0]?.sessionId ?? null;
+  return sid && sid.startsWith('x') ? null : sid; // x… = 끝낸 자리 (session.service deadSid) — 그 값으로 표를 만들지 않음
 }
 
 export async function createUser({ username, password, nickname, department, contact = {} }) {
@@ -71,7 +94,7 @@ export async function checkLogin(username, password) {
 const key = () => new TextEncoder().encode(config.jwtSecret);
 
 // 토큰 = "이 사람은 id N번, 세션 sid" 라는 서명된 표. 7일 동안 유효
-// sid: 로그인할 때 만든 세션 값 (startSession). 요청마다 DB 의 session_id 와 비교해서 다르면 401 (중복 로그인)
+// sid: 로그인할 때 만든 세션 값 (startSession). 요청마다 그 로그인이 살아 있는지 확인해서 끝났으면 401 (sessionValid)
 // remember: 로그인 화면의 "로그인 유지" (2026-12-17) → 30일 유효 + rem: 1 표시.
 //   30일은 "최대" 기간이다: 계속 써도 30일이 지나면 다시 로그인. "7일 동안 안 쓰면 로그아웃"은 화면(AuthContext)이 rem 을 보고 잰다
 //   체크 안 함: 예전처럼 7일 (실제로는 브라우저를 닫으면 화면이 먼저 로그아웃시킴)

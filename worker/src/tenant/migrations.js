@@ -30,6 +30,7 @@ import m0025 from '../../migrations/0025_banned_words.sql';
 import m0026 from '../../migrations/0026_chat_flag_review.sql';
 import m0027 from '../../migrations/0027_trusted_browsers.sql';
 import m0028 from '../../migrations/0028_ops_report_reply.sql';
+import m0029 from '../../migrations/0029_login_devices.sql';
 
 export const MIGRATIONS = [
   ['0001_schema.sql', m0001],
@@ -60,4 +61,5 @@ export const MIGRATIONS = [
   ['0026_chat_flag_review.sql', m0026],
   ['0027_trusted_browsers.sql', m0027],
   ['0028_ops_report_reply.sql', m0028],
+  ['0029_login_devices.sql', m0029],
 ];

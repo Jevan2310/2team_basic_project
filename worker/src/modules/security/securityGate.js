@@ -87,5 +87,8 @@ export function allowedWhileLocked(method, path) {
   if (path.startsWith('/api/security')) return true; // 서약 · 상태 · OTP · 이메일 · 패스키
   if (path === '/api/users/me/password/verify' || path === '/api/users/me/password' || path === '/api/users/me/password-status') return true;
   if (path === '/api/users/me' && method === 'PATCH') return true; // 구글 메일 등 (회사 메일은 보안에서만)
+  // 설정 › 보안의 로그인된 기기 · 기억된 브라우저 (2026-12-18) — 잠긴 동안에도 모르는 기기를 끊을 수 있게
+  if (path === '/api/auth/sessions' || path.startsWith('/api/auth/sessions/')) return true;
+  if (path === '/api/auth/trusted-browsers' || path.startsWith('/api/auth/trusted-browsers/') || path === '/api/auth/trust/touch') return true;
   return false;
 }

@@ -1,8 +1,8 @@
 import { SignJWT, jwtVerify } from 'jose';
-import { pool, NOW, kstString } from '../../lib/db.js';
+import { pool, batch, NOW } from '../../lib/db.js';
 import { config, getCompany } from '../../env.js';
 import { randomHex, hmacHex } from '../../lib/crypto.js';
-import { deviceLabel } from '../../lib/userAgent.js';
+import { deviceLabel, deviceKind } from '../../lib/userAgent.js';
 import { securityState } from '../security/securityGate.js';
 
 // ── 로그인 2차 인증 · 기억된 브라우저 (2026-12-18, 부팀장 기기 인증) — 0027_trusted_browsers.sql ──
@@ -13,17 +13,19 @@ import { securityState } from '../security/securityGate.js';
 //      - 있는데 이 브라우저가 "기억된 브라우저"면: 바로 로그인 (claimTrust)
 //      - 그 밖에는: 진짜 토큰 대신 5분짜리 "2차 인증 표"(ticket)를 준다
 //   ② 화면이 수단을 골라 확인 (이메일 코드 · OTP · 패스키 — 확인 함수는 security/ 의 'device' 용도를 그대로 씀)
-//   ③ 통과하면 진짜 토큰. "이 브라우저 기억하기"를 체크했으면 기억표(rememberBrowser)도 같이 줌
+//   ③ 통과하면 진짜 토큰 + 기억표(rememberBrowser) — 그 기기는 "인증된 기기"가 됨
 //
-// 기억 기간 = 로그인 유지와 같은 규칙: 7일 동안 안 쓰면 풀림 · 계속 써도 30일이 지나면 다시 확인
+// 인증된 기기 (2026-12-18 바꿈, 종환님 결정 — 한 계정 PC 1대 · 모바일 1대):
+//   - 2차 인증을 통과하면 항상 기억 ("이 브라우저 기억하기" 체크는 없앰). 종류(PC · 모바일)마다 하나 → 새 기기가 인증하면 예전 것은 풀림
+//   - 기간 없음: 같은 기기면 계속 안 물어봄. 풀리는 때는 같은 종류 새 기기 인증 · 비밀번호 변경 · 임시 비밀번호 · 관리자 해제
+//   (예전 #59: 7일 안 쓰면 · 30일이 지나면 풀림, 한 사람 5개)
 
-export const TRUST_IDLE_DAYS = 7; // 이만큼 안 쓰면 풀림
-export const TRUST_MAX_DAYS = 30; // 계속 써도 이만큼 지나면 다시 확인
-export const TRUST_MAX_PER_USER = 5; // 한 사람이 기억해 둘 수 있는 브라우저 수
+export const TRUST_PER_KIND = 1; // 종류(PC · 모바일)마다 인증된 기기 수
+const NO_EXPIRY = '9999-12-31 23:59:59'; // expires_at 칸이 NOT NULL 이라 아주 먼 날짜
 const TICKET_MINUTES = 5;
 
-// SQL 조건: 아직 쓸 수 있는 기억 (30일 안 · 7일 안에 씀). 상수만 넣으므로 글자로 붙여도 안전
-const VALID = `expires_at > ${NOW} AND last_used_at > datetime('now', '+9 hours', '-${TRUST_IDLE_DAYS} days')`;
+// SQL 조건: 아직 쓸 수 있는 기억 (예전에 만든 것은 30일 기한이 남아 있을 수 있어서 기한만 봄)
+const VALID = `expires_at > ${NOW}`;
 
 // ── 2차 인증 표 (ticket) ──
 // "비밀번호는 맞았다"는 짧은 증거. 로그인 토큰과 섞이지 않게 서명 열쇠를 따로 쓴다(jwtSecret 뒤에 글자를 붙임)
@@ -67,43 +69,45 @@ export async function loginMethods(userId, rpID = null) {
 const hashOf = (token) => hmacHex(config.jwtSecret, `trusted-browser:${token}`);
 const looksLikeToken = (t) => typeof t === 'string' && /^[0-9a-f]{64}$/.test(t);
 
-// 로그인 때: 이 브라우저가 이 사람의 기억된 브라우저인지. 맞으면 마지막 사용 시각을 지금으로 → true
+// 로그인 때: 이 브라우저가 이 사람의 기억된 브라우저인지. 맞으면 마지막 사용 시각을 지금으로 → 그 기억의 번호 (아니면 null)
+// 번호는 로그인 기록(login_logs.trusted_id)에 남겨 기기 관리에서 같은 기기를 한 줄로 묶음 (2026-12-18)
 // 표가 아직 없으면(배포가 마이그레이션보다 먼저 나간 경우) 기억이 없는 것으로 봄 → 2차 인증을 물어봄 (로그인이 500 으로 막히지 않게)
-export async function claimTrust(userId, token) {
-  if (!looksLikeToken(token)) return false;
+// userAgent: 지금 요청의 브라우저 — 인증한 기기와 종류(PC · 모바일)가 다르면 인정하지 않음 (PC 기억표를 모바일인 척 보내 2차 인증을 건너뛰지 못하게)
+export async function claimTrust(userId, token, { userAgent = null } = {}) {
+  if (!looksLikeToken(token)) return null;
   try {
-    const [res] = await pool.query(`UPDATE trusted_browsers SET last_used_at = ${NOW} WHERE user_id = ? AND token_hash = ? AND ${VALID}`, [userId, await hashOf(token)]);
-    return res.affectedRows > 0;
+    const [[found]] = await pool.query(`SELECT id, user_agent AS ua FROM trusted_browsers WHERE user_id = ? AND token_hash = ? AND ${VALID}`, [userId, await hashOf(token)]);
+    if (!found) return null;
+    if (userAgent !== null && deviceKind(String(userAgent).slice(0, 300)) !== deviceKind(found.ua)) return null;
+    await pool.query(`UPDATE trusted_browsers SET last_used_at = ${NOW} WHERE id = ?`, [found.id]);
+    const rows = [{ id: found.id }];
+    return rows[0]?.id ?? null;
   } catch (err) {
     console.error('[trust] 기억된 브라우저 확인 실패', err);
-    return false;
+    return null;
   }
 }
 
 // 화면을 쓰는 동안 (하루 한 번쯤): "이 브라우저 아직 쓰고 있어요" → 7일 시계를 다시 0부터.
-// 이미 풀린(7일 지남 · 30일 지남 · 해제됨) 기억은 살리지 않는다 → false (화면이 기억표를 지움)
+// 이미 풀린(7일 지남 · 30일 지남 · 해제됨) 기억은 살리지 않는다 → null (화면이 기억표를 지움)
 export const touchTrust = claimTrust;
 
-// 2차 인증을 통과하고 "이 브라우저 기억하기"를 체크했을 때 → 기억표 (한 번만 돌려줌)
-// 한 사람 5개가 넘으면 가장 오래 안 쓴 것부터 지움. 풀린 기억도 이참에 정리
+// 2차 인증을 통과했을 때 → { token: 기억표 (한 번만 돌려줌), id }. 이 기기가 그 종류(PC · 모바일)의 인증된 기기가 됨
+// 같은 종류의 예전 인증은 지움 (새 기기가 이김). 다른 종류는 그대로
+// 지우기 · 넣기는 batch 하나로 (해시 계산처럼 기다리는 일을 먼저 끝내서, 동시에 두 기기가 인증해도 같은 종류가 둘 남지 않게)
 export async function rememberBrowser(userId, { userAgent = '', ip = '' } = {}) {
   const token = randomHex(32);
-  const expiresAt = kstString(new Date(Date.now() + TRUST_MAX_DAYS * 24 * 60 * 60 * 1000));
-  await pool.query(`DELETE FROM trusted_browsers WHERE user_id = ? AND NOT (${VALID})`, [userId]);
-  await pool.query('INSERT INTO trusted_browsers (user_id, token_hash, user_agent, ip, expires_at) VALUES (?, ?, ?, ?, ?)', [
-    userId,
-    await hashOf(token),
-    String(userAgent).slice(0, 300),
-    String(ip).slice(0, 64),
-    expiresAt,
+  const hash = await hashOf(token);
+  const ua = String(userAgent).slice(0, 300); // 저장하는 글자와 같은 것으로 종류를 정함 (나중에 목록 · 비교가 같은 결과)
+  const kind = deviceKind(ua);
+  const [old] = await pool.query('SELECT id, user_agent FROM trusted_browsers WHERE user_id = ?', [userId]);
+  const replaced = old.filter((r) => deviceKind(r.user_agent) === kind).map((r) => r.id);
+  const results = await batch([
+    ...(replaced.length ? [['DELETE FROM trusted_browsers WHERE user_id = ? AND id IN (?)', [userId, replaced]]] : []),
+    [`DELETE FROM trusted_browsers WHERE user_id = ? AND NOT (${VALID})`, [userId]],
+    ['INSERT INTO trusted_browsers (user_id, token_hash, user_agent, ip, expires_at) VALUES (?, ?, ?, ?, ?) RETURNING id', [userId, hash, ua, String(ip).slice(0, 64), NO_EXPIRY]],
   ]);
-  // 최근에 쓴 5개만 남김 (방금 넣은 것은 last_used_at 이 지금이라 항상 남음)
-  await pool.query(
-    `DELETE FROM trusted_browsers WHERE user_id = ? AND id NOT IN (
-       SELECT id FROM trusted_browsers WHERE user_id = ? ORDER BY last_used_at DESC, id DESC LIMIT ${TRUST_MAX_PER_USER})`,
-    [userId, userId],
-  );
-  return token;
+  return { token, id: results.at(-1).results[0].id };
 }
 
 // ── 목록 · 해제 ── (설정 › 보안 › 기억된 브라우저, 관리자 '사용자' 탭)
@@ -116,6 +120,7 @@ export async function listTrust(userId, currentToken = null) {
   );
   return rows.map((r) => ({
     id: r.id,
+    kind: deviceKind(r.user_agent),
     device: deviceLabel(r.user_agent),
     ip: r.ip,
     createdAt: r.created_at,

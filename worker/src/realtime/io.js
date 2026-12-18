@@ -51,6 +51,12 @@ export async function activeUserIds() {
   return local ? local.activeUserIds() : realtimeStub().activeUserIds();
 }
 
+// 그 사람의 화면이 붙어 있는 로그인(세션 값) 목록 (설정 › 보안 › 로그인된 기기)
+export async function liveSessionIds(userId) {
+  const local = getStore()?.realtime;
+  return local ? local.liveSessionIds(userId) : realtimeStub().liveSessionIds(userId);
+}
+
 // 지금 접속해 있는 사람 id 목록 (Socket.IO 의 fetchSockets 대신)
 export async function onlineUserIds() {
   const local = getStore()?.realtime;

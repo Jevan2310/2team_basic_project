@@ -3,7 +3,7 @@
 - 주소 앞부분: `/api` (화면에서는 `api('/auth/login', …)`처럼 `/api` 뒤만 쓴다)
 - 로그인이 필요한 API는 헤더 `Authorization: Bearer <토큰>`
 - 오류 응답은 모두 `{ "message": "사람이 읽는 설명" }`
-- **한 사람은 한 곳에서만 로그인** (2026-12-11, 0015): 로그인·회원가입 때 `users.session_id` 를 새로 만들고 토큰에도 `sid` 로 넣는다. 로그인이 필요한 모든 API 는 둘이 다르면 `401 { code: 'SESSION_REPLACED' }` (다른 곳에서 새로 로그인함 → 화면은 "다른 곳에서 로그인해서 로그아웃되었어요." 안내와 함께 로그아웃). `session_id` 가 비어 있는 사람(기능 생긴 뒤 아직 로그인 안 함)은 예전 토큰도 통과
+- **한 계정 PC 1대 · 모바일 1대** (2026-12-18, 0029 — 예전 0015 "한 곳에서만"을 바꿈): 로그인 하나 = `login_logs` 한 줄, 토큰의 `sid` 줄이 열려 있으면 유효. 휴대폰 · 태블릿 = 모바일, 나머지 = PC (User-Agent). 같은 종류로 새로 로그인하면 예전 것은 `401 { code: 'SESSION_REPLACED' }` ("다른 기기에서 같은 계정으로 로그인해서 로그아웃되었어요."). 그 밖에 `SESSION_REVOKED`(기기 관리의 원격 로그아웃 · 다른 기기에서 비밀번호 변경) · `SESSION_FORCED`(관리자 강제 · 임시 비밀번호) · `SESSION_ENDED`(로그아웃 등). 비밀번호를 바꾸면 지금 로그인만 남고 다른 기기는 끝남
 - **세션이 끝난 이유** (2026-12-17, 0020): 위 401 의 `code` 는 `SESSION_REPLACED` 말고도 `SESSION_FORCED` (관리자가 로그아웃시킴) · `SESSION_ENDED` (본인이 로그아웃 — 다른 탭 등). 로그인할 때마다 `login_logs` 에 시각 · IP · 브라우저를 남기고, 끝나면 이유를 채운다. 실패는 `ops_login_failures`. 둘 다 90일 보관
 
 | 메서드 | 주소 | 로그인 | 보내는 값 | 받는 값 | 오류 |
@@ -13,10 +13,12 @@
 | POST | `/api/auth/login` | — | `{ username, password, remember?, trustToken? }` | `{ token, user }` 또는 `{ twoFactor: { ticket, methods, emailTo } }` — 본인 확인 수단(인증된 회사 메일 · OTP · 이 주소 패스키)을 등록한 사람은 기억된 브라우저(`trustToken`)가 아니면 2차 인증 표(5분)만 줌 (2026-12-18). `remember: true`(로그인 유지, 2026-12-17)면 토큰 30일 + `rem: 1`, 아니면 7일 (2차 인증을 거쳐도 그대로). 새 세션 → 다른 곳의 예전 토큰은 무효 + 그 사람 소켓에 `account:session-replaced` | 401 아이디·비밀번호 틀림 |
 | POST | `/api/auth/2fa/email` | — (표) | `{ ticket }` | `{ sentTo, demo, demoCode? }` 인증된 회사 메일로 6자리 (10분 · 5번 틀리면 끝 · 다시 보내기 1분 뒤). 시연 모드면 `demoCode` | 401 `TICKET_EXPIRED` / 409 인증된 메일 없음 / 429 |
 | POST | `/api/auth/2fa/passkey` | — (표) | `{ ticket }` | 브라우저에 넘길 패스키 확인 옵션 (도전 값 5분) | 400 허락 안 된 주소 / 401 / 409 이 주소 패스키 없음 |
-| POST | `/api/auth/2fa/verify` | — (표) | `{ ticket, method: 'email' \| 'otp' \| 'passkey', code?, response?, trust? }` | `{ token, user, trustToken? }` 통과하면 로그인. `trust: true`("이 브라우저 기억하기")면 기억표 — 7일 안 쓰면 풀림 · 최대 30일 · 한 사람 5개 | 400 틀림 · 등록 안 한 수단 / 401 `TICKET_EXPIRED` / 429 |
-| POST | `/api/auth/trust/touch` | 필요 | 헤더 `X-Trust-Token` | `{ valid }` 화면을 쓰는 동안 12시간에 한 번쯤 "아직 쓰는 중" (7일 시계 다시 0부터). `false`면 이미 풀림 → 화면이 기억표를 지움 | — |
-| GET | `/api/auth/trusted-browsers` | 필요 | (헤더 `X-Trust-Token` 있으면 `current` 표시) | `{ browsers: [{ id, device, ip, createdAt, lastUsedAt, expiresAt, current }], idleDays, maxDays, max }` 기억된 브라우저 (설정 › 보안) | — |
+| POST | `/api/auth/2fa/verify` | — (표) | `{ ticket, method: 'email' \| 'otp' \| 'passkey', code?, response? }` | `{ token, user, trustToken }` 통과하면 로그인 + 이 기기가 **인증된 기기** (기억표 항상, 2026-12-18). 기간 없음 · 종류(PC · 모바일)마다 하나 — 같은 종류 새 기기가 인증하면 예전 것은 풀림. 비밀번호 변경 · 임시 비밀번호면 모두 풀림 | 400 틀림 · 등록 안 한 수단 / 401 `TICKET_EXPIRED` / 429 |
+| POST | `/api/auth/trust/touch` | 필요 | 헤더 `X-Trust-Token` | `{ valid }` 화면을 쓰는 동안 12시간에 한 번쯤 "아직 쓰는 중" (마지막 사용 · 이 로그인과 같은 기기로 묶기). `false`면 이미 풀림 → 화면이 기억표를 지움 | — |
+| GET | `/api/auth/trusted-browsers` | 필요 | (헤더 `X-Trust-Token` 있으면 `current` 표시) | `{ browsers: [{ id, kind, device, ip, createdAt, lastUsedAt, expiresAt, current }], perKind }` 인증된 기기 (설정 › 보안 › 기기 관리). 2차 인증을 통과하면 항상 기억, 종류마다 하나 · 기간 없음 (2026-12-18) | — |
 | DELETE | `/api/auth/trusted-browsers/:id` · `/api/auth/trusted-browsers` | 필요 | — | `{ ok }` 하나 해제 · `{ removed }` 전부 해제. 비밀번호를 바꾸거나 임시 비밀번호를 받아도 전부 해제됨 | 404 이미 해제됨 |
+| GET | `/api/auth/sessions` | 필요 | — | `{ sessions: [{ id, kind, device, ip, createdAt, lastSeenAt, keep, current, online, trustId }] }` (kind: pc · mobile — 한 계정 PC 1대 · 모바일 1대, 같은 종류로 새로 로그인하면 예전 것은 401 `SESSION_REPLACED`) 기기 관리의 로그인 목록 (설정 › 보안, 2026-12-18 중복 로그인 허용). `trustId`: 이 로그인이 쓴 기억된 브라우저 번호 (같은 기기로 묶음). 끝났거나 기간(7일 · 로그인 유지 30일)이 지난 로그인은 빠짐 | — |
+| DELETE | `/api/auth/sessions/:id` · `/api/auth/sessions` | 필요 | — | `{ ok }` 그 기기 로그아웃 · `{ ended }` 이 브라우저만 남기고 모두. 끊긴 화면은 바로 `account:session-ended { reason: 'revoked' }`, 그 토큰은 401 `SESSION_REVOKED` | 400 이 브라우저 (로그아웃 버튼으로) / 404 이미 끝남 |
 | POST | `/api/auth/logout` | 토큰만 | `{ reason?: 'logout' \| 'idle' \| 'closed' }` | `{ ok: true }` 서버에서도 세션을 끝냄 (같은 세션의 다른 탭에 `account:session-ended`). 이미 끝난 · 틀린 토큰이어도 ok (2026-12-17) | — |
 | GET | `/api/auth/me` | ✅ | — | `{ user }` | 401 토큰 없음·만료 · `SESSION_REPLACED` (화면은 401 일 때만 로그아웃, 500·네트워크 오류면 3초 뒤 다시 시도) |
 | POST | `/api/auth/find-id` | — | `{ nickname, workEmail }` | `{ username: "te**1" }` 아이디 일부를 가려서 (앞 2글자 + 끝 1글자) | 400 빈 칸, 404 맞는 계정 없음, 429 같은 곳에서 15분에 10번 넘게 (비밀번호 찾기와 같이 셈) |

@@ -104,7 +104,7 @@ router.put('/me/password', async (c) => {
   // 임시 비밀번호로 들어와 새로 정하는 사람도 여기를 지나므로 같은 규칙이 적용된다
   const ruleError = passwordError(b.newPassword, { username: c.get('user').username });
   if (ruleError) return c.json({ message: ruleError }, 400);
-  const error = await changePassword(c.get('user').id, b);
+  const error = await changePassword(c.get('user').id, b, { keepSid: c.get('sid') }); // 지금 로그인만 남기고 다른 기기는 로그아웃
   if (error === WRONG_CURRENT_PASSWORD) wrongCurrentPw.hit(key);
   if (error) return c.json({ message: error }, 400);
   wrongCurrentPw.reset(key);

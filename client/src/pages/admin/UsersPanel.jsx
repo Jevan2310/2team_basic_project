@@ -28,7 +28,7 @@ const RESULTS = {
   blocked: ['시도 초과로 잠김', 'red'],
   no_user: ['없는 아이디', 'amber'], // 그때는 없던 아이디로 시도한 기록 (나중에 그 아이디로 가입)
 };
-const END_REASONS = { logout: '로그아웃', idle: '오래 쓰지 않아 로그아웃', closed: '브라우저를 닫아 로그아웃', replaced: '새로 로그인해서 끝남', forced: '관리자가 로그아웃시킴' };
+const END_REASONS = { logout: '로그아웃', idle: '오래 쓰지 않아 로그아웃', closed: '브라우저를 닫아 로그아웃', replaced: '새로 로그인해서 끝남', forced: '관리자가 로그아웃시킴', revoked: '본인이 다른 기기에서 끝냄' };
 const REFRESH_MS = 30_000; // 접속 상태는 계속 바뀌니까 화면을 보고 있는 동안 30초마다 다시 받음
 
 const when = (at) => (at ? `${at.slice(5, 7)}/${at.slice(8, 10)} ${at.slice(11, 16)}` : '');
@@ -198,9 +198,9 @@ function PersonDialog({ userId, onClose, onChanged }) {
           </div>
           <p className="muted usr-hint">{STATES[u.state].hint}</p>
 
-          {/* 기억된 브라우저 (2026-12-18): 로그인 2차 인증을 건너뛰는 브라우저. 7일 안 쓰면 · 30일이 지나면 저절로 풀림 */}
+          {/* 인증된 기기 (2026-12-18): 2차 인증을 한 번 통과한 기기 — PC 1대 · 모바일 1대, 기간 없음 (새 기기가 인증하면 바뀜). 해제하면 그 기기는 다음 로그인 때 다시 확인 */}
           <div className="usr-logs-head">
-            <h3>기억된 브라우저</h3>
+            <h3>인증된 기기</h3>
             {data.trusted?.length > 1 && (
               <button type="button" className="adm-link usr-trust-all" onClick={() => revokeTrust(null)} disabled={trustBusy || Boolean(trustDenied)} title={trustDenied || undefined}>
                 모두 해제
@@ -208,15 +208,18 @@ function PersonDialog({ userId, onClose, onChanged }) {
             )}
           </div>
           {!data.trusted?.length ? (
-            <p className="muted usr-hint">없어요. 이 사람은 로그인할 때마다 본인 확인을 해요. (본인 확인 수단을 등록한 경우)</p>
+            <p className="muted usr-hint">없어요. 본인 확인 수단을 등록했다면 새 기기에서 로그인할 때 확인해요.</p>
           ) : (
             <ul className="usr-logs usr-trust">
               {data.trusted.map((b) => (
                 <li key={b.id}>
                   <time title={b.createdAt}>{when(b.lastUsedAt)}</time>
                   <span className="usr-log-text">
-                    <span>{[b.device || '알 수 없는 기기', ipText(b.ip)].filter(Boolean).join(' · ')}</span>
-                    <small className="muted">{String(b.createdAt).slice(0, 10)} 기억 · {String(b.expiresAt).slice(0, 10)}까지</small>
+                    <span>{[b.kind === 'mobile' ? '모바일' : b.kind === 'pc' ? 'PC' : null, b.device || '알 수 없는 기기', ipText(b.ip)].filter(Boolean).join(' · ')}</span>
+                    {/* 기간 없음(2026-12-18 뒤 인증)은 날짜를 안 보임. 예전 규칙으로 인증한 것만 "○까지" */}
+                    <small className="muted">
+                      {String(b.createdAt).slice(0, 10)} 인증{String(b.expiresAt).startsWith('9999') ? '' : ` · ${String(b.expiresAt).slice(0, 10)}까지`}
+                    </small>
                   </span>
                   <button type="button" className="adm-btn" onClick={() => revokeTrust(b)} disabled={trustBusy || Boolean(trustDenied)} title={trustDenied || undefined}>
                     해제
