@@ -71,9 +71,11 @@ export default function FindCompanyPage() {
           <button type="submit" className="auth-submit" disabled={busy}>{busy ? '보내는 중…' : '회사 코드 받기'}</button>
         </form>
       )}
-      <p className="auth-switch">
-        <Link to="/login" className="auth-switch-link">로그인으로 돌아가기</Link>
-      </p>
+      {!done && (
+        <p className="auth-switch">
+          <Link to="/login" className="auth-switch-link">로그인으로 돌아가기</Link>
+        </p>
+      )}
     </main>
   );
 }

@@ -1525,4 +1525,4 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
 .email-code-row input { flex: 1; min-width: 0; letter-spacing: 4px; font-size: 18px; }
 .company-options a { display: flex; gap: 8px; padding: 8px 10px; color: var(--text); text-decoration: none; border-radius: 8px; }
 .company-options a:hover { background: var(--primary-soft); }
-.auth-submit-link { display: block; padding: 13px; border-radius: 8px; background: var(--primary); color: #fff; font-weight: 600; text-align: center; text-decoration: none; }
+.auth-form a.auth-submit-link { display: block; padding: 13px; border-radius: 8px; background: var(--primary); color: #fff; font-weight: 600; text-align: center; text-decoration: none; }
