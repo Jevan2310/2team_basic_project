@@ -91,6 +91,8 @@ export async function verifyToken(token) {
   const { payload } = await jwtVerify(String(token ?? ''), key(), { algorithms: ['HS256'] });
   const userId = Number(payload.sub);
   if (!Number.isSafeInteger(userId) || userId <= 0) throw new Error('bad token');
+  // 로그인 토큰에는 typ 이 없다. 다른 용도의 표(2차 인증 표 typ '2fa' 등, trust.service)는 열쇠도 다르지만 혹시 몰라 한 번 더 거름
+  if (payload.typ !== undefined) throw new Error('not a login token');
   return { userId, sid: typeof payload.sid === 'string' ? payload.sid : null };
 }
 

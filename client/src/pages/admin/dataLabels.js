@@ -97,7 +97,7 @@ const VALUES = {
     role: T('권한 변경', 'amber'), position: T('직책 변경'), department: T('부서 변경'), temp_password: T('임시 비밀번호', 'amber'),
     dept_create: T('부서 추가'), dept_rename: T('부서 이름 변경'), dept_order: T('부서 순서'), dept_delete: T('부서 삭제', 'red'),
     pos_create: T('직책 추가'), pos_rename: T('직책 이름 변경'), pos_level: T('직책 구분 변경', 'amber'), pos_order: T('직책 순서'),
-    pos_delete: T('직책 삭제', 'red'), cleanup: T('데이터 정리', 'red'), force_logout: T('강제 로그아웃', 'amber'), chat_flag: T('채팅 신고 처리'), banned_word: T('금칙어 바꿈'), user: T('사람 정보 변경'),
+    pos_delete: T('직책 삭제', 'red'), cleanup: T('데이터 정리', 'red'), force_logout: T('강제 로그아웃', 'amber'), trust_revoke: T('기억된 브라우저 해제', 'amber'), chat_flag: T('채팅 신고 처리'), banned_word: T('금칙어 바꿈'), user: T('사람 정보 변경'),
   },
   'file_activity.action': {
     upload: T('올리기', 'blue'), create_folder: T('폴더 만들기'), rename: T('이름 바꾸기'), move: T('옮기기'), edit: T('편집 저장'),

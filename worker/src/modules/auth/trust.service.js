@@ -1,0 +1,142 @@
+import { SignJWT, jwtVerify } from 'jose';
+import { pool, NOW, kstString } from '../../lib/db.js';
+import { config } from '../../env.js';
+import { randomHex, hmacHex } from '../../lib/crypto.js';
+import { deviceLabel } from '../../lib/userAgent.js';
+import { securityState } from '../security/securityGate.js';
+
+// ── 로그인 2차 인증 · 기억된 브라우저 (2026-12-18, 부팀장 기기 인증) — 0027_trusted_browsers.sql ──
+//
+// 로그인 순서
+//   ① 아이디 · 비밀번호가 맞으면, 이 사람이 등록한 본인 확인 수단(loginMethods)을 본다
+//      - 없으면: 예전처럼 바로 로그인 (첫 로그인 → 보안 등록 필수가 켜져 있으면 설정 › 보안으로 잠김, securityGate)
+//      - 있는데 이 브라우저가 "기억된 브라우저"면: 바로 로그인 (claimTrust)
+//      - 그 밖에는: 진짜 토큰 대신 5분짜리 "2차 인증 표"(ticket)를 준다
+//   ② 화면이 수단을 골라 확인 (이메일 코드 · OTP · 패스키 — 확인 함수는 security/ 의 'device' 용도를 그대로 씀)
+//   ③ 통과하면 진짜 토큰. "이 브라우저 기억하기"를 체크했으면 기억표(rememberBrowser)도 같이 줌
+//
+// 기억 기간 = 로그인 유지와 같은 규칙: 7일 동안 안 쓰면 풀림 · 계속 써도 30일이 지나면 다시 확인
+
+export const TRUST_IDLE_DAYS = 7; // 이만큼 안 쓰면 풀림
+export const TRUST_MAX_DAYS = 30; // 계속 써도 이만큼 지나면 다시 확인
+export const TRUST_MAX_PER_USER = 5; // 한 사람이 기억해 둘 수 있는 브라우저 수
+const TICKET_MINUTES = 5;
+
+// SQL 조건: 아직 쓸 수 있는 기억 (30일 안 · 7일 안에 씀). 상수만 넣으므로 글자로 붙여도 안전
+const VALID = `expires_at > ${NOW} AND last_used_at > datetime('now', '+9 hours', '-${TRUST_IDLE_DAYS} days')`;
+
+// ── 2차 인증 표 (ticket) ──
+// "비밀번호는 맞았다"는 짧은 증거. 로그인 토큰과 섞이지 않게 서명 열쇠를 따로 쓴다(jwtSecret 뒤에 글자를 붙임)
+//   → 이 표를 Authorization 에 넣어도 verifyToken 에서 서명이 안 맞아 거절됨. typ 도 따로 확인
+// rem: 로그인 화면의 "로그인 유지" 체크 — ②를 통과한 뒤 진짜 토큰을 만들 때 그대로 적용
+const ticketKey = () => new TextEncoder().encode(`${config.jwtSecret}:login-2fa`);
+
+export function signTicket(userId, { remember = false } = {}) {
+  return new SignJWT({ typ: '2fa', ...(remember ? { rem: 1 } : {}) })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(String(userId))
+    .setIssuedAt()
+    .setExpirationTime(`${TICKET_MINUTES}m`)
+    .sign(ticketKey());
+}
+
+// 표가 맞으면 { userId, remember }, 위조 · 만료면 null
+export async function readTicket(ticket) {
+  try {
+    const { payload } = await jwtVerify(String(ticket ?? ''), ticketKey(), { algorithms: ['HS256'] });
+    const userId = Number(payload.sub);
+    if (payload.typ !== '2fa' || !Number.isSafeInteger(userId) || userId <= 0) return null;
+    return { userId, remember: payload.rem === 1 };
+  } catch {
+    return null;
+  }
+}
+
+// ── 이 사람이 로그인 때 쓸 수 있는 수단 ── ['email', 'otp', 'passkey'] 중 등록한 것만
+// 보안 등록 필수(securityGate)와 같은 기준: 인증된 회사 메일 · 켜진 OTP · 지금 주소(rpID)에서 만든 패스키
+// (패스키는 주소에 묶여 있어서 로컬에서 만든 것은 배포 사이트에서 못 씀 → rpID 가 없으면 패스키는 뺌)
+export async function loginMethods(userId, rpID = null) {
+  const state = await securityState(userId, rpID);
+  if (!state) return [];
+  return ['email', 'otp', 'passkey'].filter((m) => state.factors[m]);
+}
+
+// ── 기억표 ── 브라우저에 주는 무작위 값. DB 에는 HMAC 해시만
+const hashOf = (token) => hmacHex(config.jwtSecret, `trusted-browser:${token}`);
+const looksLikeToken = (t) => typeof t === 'string' && /^[0-9a-f]{64}$/.test(t);
+
+// 로그인 때: 이 브라우저가 이 사람의 기억된 브라우저인지. 맞으면 마지막 사용 시각을 지금으로 → true
+// 표가 아직 없으면(배포가 마이그레이션보다 먼저 나간 경우) 기억이 없는 것으로 봄 → 2차 인증을 물어봄 (로그인이 500 으로 막히지 않게)
+export async function claimTrust(userId, token) {
+  if (!looksLikeToken(token)) return false;
+  try {
+    const [res] = await pool.query(`UPDATE trusted_browsers SET last_used_at = ${NOW} WHERE user_id = ? AND token_hash = ? AND ${VALID}`, [userId, await hashOf(token)]);
+    return res.affectedRows > 0;
+  } catch (err) {
+    console.error('[trust] 기억된 브라우저 확인 실패', err);
+    return false;
+  }
+}
+
+// 화면을 쓰는 동안 (하루 한 번쯤): "이 브라우저 아직 쓰고 있어요" → 7일 시계를 다시 0부터.
+// 이미 풀린(7일 지남 · 30일 지남 · 해제됨) 기억은 살리지 않는다 → false (화면이 기억표를 지움)
+export const touchTrust = claimTrust;
+
+// 2차 인증을 통과하고 "이 브라우저 기억하기"를 체크했을 때 → 기억표 (한 번만 돌려줌)
+// 한 사람 5개가 넘으면 가장 오래 안 쓴 것부터 지움. 풀린 기억도 이참에 정리
+export async function rememberBrowser(userId, { userAgent = '', ip = '' } = {}) {
+  const token = randomHex(32);
+  const expiresAt = kstString(new Date(Date.now() + TRUST_MAX_DAYS * 24 * 60 * 60 * 1000));
+  await pool.query(`DELETE FROM trusted_browsers WHERE user_id = ? AND NOT (${VALID})`, [userId]);
+  await pool.query('INSERT INTO trusted_browsers (user_id, token_hash, user_agent, ip, expires_at) VALUES (?, ?, ?, ?, ?)', [
+    userId,
+    await hashOf(token),
+    String(userAgent).slice(0, 300),
+    String(ip).slice(0, 64),
+    expiresAt,
+  ]);
+  // 최근에 쓴 5개만 남김 (방금 넣은 것은 last_used_at 이 지금이라 항상 남음)
+  await pool.query(
+    `DELETE FROM trusted_browsers WHERE user_id = ? AND id NOT IN (
+       SELECT id FROM trusted_browsers WHERE user_id = ? ORDER BY last_used_at DESC, id DESC LIMIT ${TRUST_MAX_PER_USER})`,
+    [userId, userId],
+  );
+  return token;
+}
+
+// ── 목록 · 해제 ── (설정 › 보안 › 기억된 브라우저, 관리자 '사용자' 탭)
+// currentToken: 지금 이 화면의 기억표 (있으면 그 줄에 current: true — "지금 쓰는 브라우저" 표시)
+export async function listTrust(userId, currentToken = null) {
+  const currentHash = looksLikeToken(currentToken) ? await hashOf(currentToken) : null;
+  const [rows] = await pool.query(
+    `SELECT id, token_hash, user_agent, ip, created_at, last_used_at, expires_at FROM trusted_browsers WHERE user_id = ? AND ${VALID} ORDER BY last_used_at DESC, id DESC`,
+    [userId],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    device: deviceLabel(r.user_agent),
+    ip: r.ip,
+    createdAt: r.created_at,
+    lastUsedAt: r.last_used_at,
+    expiresAt: r.expires_at,
+    current: currentHash !== null && r.token_hash === currentHash,
+  }));
+}
+
+// 하나 해제 (내 것만). 반환: 지웠으면 true
+export async function revokeTrust(userId, id) {
+  const [res] = await pool.query('DELETE FROM trusted_browsers WHERE id = ? AND user_id = ?', [id, userId]);
+  return res.affectedRows > 0;
+}
+
+// 전부 해제 → 지운 개수. 비밀번호를 바꿨을 때 · 임시 비밀번호를 받았을 때도 부름 (recovery.service)
+// 표가 아직 없을 때(배포가 마이그레이션보다 먼저 나간 경우)도 비밀번호 바꾸기는 되게 오류는 삼킴
+export async function revokeAllTrust(userId) {
+  try {
+    const [res] = await pool.query('DELETE FROM trusted_browsers WHERE user_id = ?', [userId]);
+    return res.affectedRows;
+  } catch (err) {
+    console.error('[trust] 기억된 브라우저 지우기 실패', err);
+    return 0;
+  }
+}

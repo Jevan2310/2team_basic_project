@@ -20,7 +20,7 @@ const SECTIONS = [
     icon: 'lock',
     color: '#3478f6',
     Page: SecuritySettings, // 세 줄, 누르면 아래로 펼침 (open = 펼친 줄)
-    subs: ['password', 'email', 'otp', 'passkey'],
+    subs: ['password', 'email', 'otp', 'passkey', 'browsers'], // browsers: 기억된 브라우저 (2026-12-18, 로그인 2차 인증)
   },
   { key: 'display', title: '화면', desc: '밝게 · 어둡게', icon: 'eye', color: '#6b5bd6', Page: ThemeSettings },
 ];
