@@ -1441,6 +1441,7 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
 .settings-item:hover { background: var(--d-fill-2, #f1f5f9); }
 .settings-item.active { background: color-mix(in srgb, var(--primary) 13%, transparent); }
 .settings-item.active strong { color: var(--primary); }
+.settings-item.active .settings-icon { background: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--primary); } /* 선택된 줄: 아이콘 칸도 같은 보라 계열 (2026-12-18 종환님) */
 .settings-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .settings-item-text strong { font-size: 14.5px; font-weight: 600; }
 .settings-item-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--muted); }
@@ -1463,6 +1464,7 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
   .settings-item.active:not(:hover) { background: none; }
   .settings-item.active strong { color: var(--text); }
   .settings-item.active .settings-chevron { color: var(--muted); }
+  .settings-item.active:not(:hover) .settings-icon { background: var(--d-fill-2, #eef1f5); color: var(--text-2); } /* 좁은 화면은 선택 바탕이 없어서 아이콘도 회색 그대로 */
   .settings-back { display: inline-block; align-self: flex-start; color: var(--primary); font-size: 15px; text-decoration: none; }
 }
 
