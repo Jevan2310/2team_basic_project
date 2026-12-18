@@ -29,6 +29,7 @@ const ACTIONS = {
   pos_delete: ['직책 삭제', 'bad'],
   cleanup: ['데이터 정리', 'bad'],
   google_expiry: ['구글 유지기간', 'warn'],
+  security_required: ['보안 등록 필수', 'warn'], // 관리자 › 정책 스위치 (2026-12-18)
   force_logout: ['강제 로그아웃', 'warn'],
   // 로그인
   'login:ok': ['로그인', 'ok'],
