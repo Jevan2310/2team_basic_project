@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { runWith } from './env.js';
 import { findCompany, listCompanies, searchCompanies, claimCompany, removeCompany, companyInputError } from './tenant/platform.js';
-import { PlatformMailError, cleanEmail, sendNewCompanyCode, checkNewCompanyCode, consumeNewCompanyCode, sendCompanyCodes } from './tenant/platformMail.js';
+import { PlatformMailError, cleanEmail, sendNewCompanyCode, claimNewCompanyCode, restoreNewCompanyCode, reserveFind, mailCompanyCodes, demoMail } from './tenant/platformMail.js';
 import { createLimiter, tooMany, clientIp } from './lib/rateLimit.js';
 import { cellStub, tenantRequest } from './tenant/route.js';
 export { Realtime } from './realtime/Realtime.js';
@@ -30,7 +30,7 @@ const mailError = (c, err) => {
 };
 // 메일 보내기 · 회사 만들기 횟수 제한 (IP 마다, 입구 isolate 메모리 — 시연 규모)
 const mailPerIp = createLimiter({ windowMs: 60 * 60 * 1000, max: 10 });
-const createPerIp = createLimiter({ windowMs: 60 * 60 * 1000, max: 5 });
+const createPerIp = createLimiter({ windowMs: 60 * 60 * 1000, max: 10 }); // 맞든 틀리든 시도마다 셈 (코드 맞혀 보기 막기)
 
 platform.get('/api/platform/companies', async (c) => c.json({ companies: await searchCompanies(c.req.query('q')) }));
 
@@ -50,17 +50,23 @@ platform.post('/api/platform/companies', async (c) => {
   const wait = createPerIp.blockedFor(ip);
   if (wait) return tooMany(c, wait, '회사 만들기');
 
-  // 최종 관리자 회사 메일 인증 (회사 코드 찾기 메일을 받을 수 있게). 코드는 회사를 다 만든 뒤에 지움
-  let verifiedEmail;
+  createPerIp.hit(ip);
+
+  // 최종 관리자 회사 메일 인증 (회사 코드 찾기 메일을 받을 수 있게). 맞으면 코드를 바로 잡아 둠(한 코드로 회사 하나), 실패하면 되돌림
+  let claim;
   try {
-    verifiedEmail = await checkNewCompanyCode(b.owner.workEmail, b.emailCode);
+    claim = await claimNewCompanyCode(b.owner.workEmail, b.emailCode);
   } catch (err) {
     return mailError(c, err);
   }
-  createPerIp.hit(ip);
+  const verifiedEmail = claim.email;
+  const giveBack = () => restoreNewCompanyCode(claim).catch((e) => console.error('[new company] 코드 되돌리기 실패', e));
 
   const claimed = await claimCompany(slug, name);
-  if (claimed.error) return bad(c, 409, claimed.error);
+  if (claimed.error) {
+    await giveBack();
+    return bad(c, 409, claimed.error);
+  }
   // 최종 관리자 = 그 회사의 가입 API 를 그대로 (입력 규칙 · 약관 동의 · 비밀번호 정책 같음) + 역할만 owner 로 (Realtime.bootstrapOwner)
   const headers = new Headers(c.req.raw.headers); // IP · 브라우저 정보는 그대로 (가입 기록 · 횟수 제한)
   headers.delete('Content-Length');
@@ -71,12 +77,19 @@ platform.post('/api/platform/companies', async (c) => {
     const data = await res.json().catch(() => ({}));
     if (res.status !== 201) {
       await removeCompany(slug); // 자리만 잡힌 회사가 남지 않게 (회사 DB 는 사람 없이 남지만, 같은 코드로 다시 만들면 그대로 씀)
+      await giveBack();
       return c.json(data, res.status);
     }
-    await consumeNewCompanyCode(verifiedEmail).catch((err) => console.error('[new company] 코드 지우기 실패', err)); // 회사는 이미 만들어짐 → 실패로 돌려주지 않음
     return c.json({ company: claimed.company, ...data }, 201);
   } catch (err) {
-    await removeCompany(slug).catch(() => {});
+    // 응답을 못 받았어도 최종 관리자는 만들어졌을 수 있음 → 사람이 있으면 회사를 남김 (지우면 그 코드를 다시 못 씀: "이미 사람이 있는 회사")
+    const made = await cellStub(c.env, slug)
+      .hasPeople(claimed.company)
+      .catch(() => false);
+    if (!made) {
+      await removeCompany(slug).catch(() => {});
+      await giveBack();
+    }
     throw err;
   }
 });
@@ -103,19 +116,30 @@ platform.post('/api/platform/find-company', async (c) => {
   const email = cleanEmail(((await c.req.json().catch(() => null)) ?? {}).email);
   if (!email) return bad(c, 400, '메일 주소 모양을 확인해 주세요. (예: name@company.com)');
   mailPerIp.hit(ip);
-  const mine = [];
-  for (const company of await listCompanies()) {
-    const yes = await cellStub(c.env, company.slug)
-      .ownerHasEmail({ slug: company.slug, name: company.name }, email)
-      .catch((err) => (console.error(`[${company.slug}] 회사 코드 찾기 실패`, err), false));
-    if (yes) mine.push({ slug: company.slug, name: company.name });
-  }
   try {
-    const result = await sendCompanyCodes(email, mine);
-    return c.json({ ok: true, message: '최종 관리자 메일이 맞으면 회사 코드를 보냈어요. 메일함을 확인해 주세요.', ...result });
+    await reserveFind(email); // 같은 메일 1분 간격 (있든 없든 똑같이)
   } catch (err) {
     return mailError(c, err);
   }
+  const findMine = async () => {
+    const mine = [];
+    for (const company of await listCompanies()) {
+      const yes = await cellStub(c.env, company.slug)
+        .ownerHasEmail({ slug: company.slug, name: company.name }, email)
+        .catch((err) => (console.error(`[${company.slug}] 회사 코드 찾기 실패`, err), false));
+      if (yes) mine.push({ slug: company.slug, name: company.name });
+    }
+    return mine;
+  };
+  const message = '최종 관리자 메일이 맞으면 회사 코드를 보냈어요. 메일함을 확인해 주세요.';
+  // 메일 설정이 없는 로컬(시연 모드)만 화면에 목록. 배포에서는 응답을 먼저 주고 찾기 · 메일은 뒤에서 → 걸리는 시간이 같음
+  if (demoMail()) return c.json({ ok: true, message, demo: true, companies: await findMine() });
+  c.executionCtx.waitUntil(
+    findMine()
+      .then((mine) => mailCompanyCodes(email, mine))
+      .catch((err) => console.error('[find company] 메일 실패', err)),
+  );
+  return c.json({ ok: true, message });
 });
 
 // 회사 없이 서버만 살아 있는지 (회사를 고른 요청은 회사 객체의 /api/health 로 — DB 까지 확인)
@@ -137,7 +161,8 @@ function cookie(c, name) {
   return found ? decodeURIComponent(found.slice(name.length + 1)) : null;
 }
 
-const companySlug = (c) => c.req.header('X-Company') || c.req.query('company') || cookie(c, 'tt_company') || stateCompany(c);
+// 구글 콜백은 서명된 state 의 회사를 먼저 (연결하는 사이 다른 탭에서 회사를 바꿨어도 시작한 회사로)
+const companySlug = (c) => stateCompany(c) || c.req.header('X-Company') || c.req.query('company') || cookie(c, 'tt_company');
 
 async function toCompany(c) {
   const slug = companySlug(c);

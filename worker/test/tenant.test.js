@@ -55,3 +55,19 @@ test('내려받기 주소 · 봇 표: 만든 회사에서만 통과', async () =
   assert.equal((await inCompany('acme', () => verifyPayload(t, 'bot-action'))).a, 1);
   assert.equal(await inCompany('techup', () => verifyPayload(t, 'bot-action')), null);
 });
+
+test('모듈 기억 · 횟수 제한은 회사마다 따로 (같은 사람 번호라도)', async () => {
+  const { perCompany, tenantKey } = await import('../src/env.js');
+  const { createLimiter } = await import('../src/lib/rateLimit.js');
+  const env = { JWT_SECRET: 'test-secret-0123456789' };
+  const inCompany = (slug, fn) => runWith({ env, company: { slug, name: slug } }, fn);
+  const one = perCompany(0);
+  inCompany('acme', () => one.set(5));
+  assert.equal(inCompany('acme', () => one.get()), 5);
+  assert.equal(inCompany('techup', () => one.get()), 0);
+  assert.notEqual(inCompany('acme', () => tenantKey(2)), inCompany('techup', () => tenantKey(2)));
+  const limit = createLimiter({ windowMs: 60_000, max: 1 });
+  inCompany('acme', () => limit.hit('user:2'));
+  assert.ok(inCompany('acme', () => limit.blockedFor('user:2')) > 0);
+  assert.equal(inCompany('techup', () => limit.blockedFor('user:2')), 0);
+});

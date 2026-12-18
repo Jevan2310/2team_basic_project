@@ -1,5 +1,5 @@
 import { pool, batch, NOW } from '../../lib/db.js';
-import { config } from '../../env.js';
+import { config, tenantKey } from '../../env.js';
 import { lockText, unlockText } from '../../lib/crypto.js';
 import { getIo } from '../../realtime/io.js';
 import { refreshAccessToken, reconnectError, googleError } from './google.oauth.js';
@@ -11,7 +11,7 @@ const LABEL = 'teamtalk-google-token';
 export const lock = (text) => lockText(text, config.google.tokenKey, LABEL);
 export const unlock = (value) => unlockText(value, config.google.tokenKey, LABEL); // 열쇠가 바뀌었거나 망가졌으면 null
 
-// userId → { token, expiresAt } (Worker 가 새로 뜨면 비워지고, 필요할 때 refresh token 으로 다시 받는다)
+// tenantKey(userId) → { token, expiresAt } (회사마다 사람 번호가 겹쳐서 회사 코드를 붙임, env.js) (Worker 가 새로 뜨면 비워지고, 필요할 때 refresh token 으로 다시 받는다)
 const accessCache = new Map();
 
 export async function saveAccount(userId, { email, refreshToken, scope, accessToken, expiresIn }) {
@@ -22,7 +22,7 @@ export async function saveAccount(userId, { email, refreshToken, scope, accessTo
     [userId, email, await lock(refreshToken), scope.slice(0, 500)],
   );
   await clearLostLink(userId); // 다시 연결했으니 "끊겼어요" 알림은 필요 없음
-  if (accessToken) accessCache.set(userId, { token: accessToken, expiresAt: Date.now() + expiresIn * 1000 });
+  if (accessToken) accessCache.set(tenantKey(userId), { token: accessToken, expiresAt: Date.now() + expiresIn * 1000 });
 }
 
 // 화면에 보여 줄 연결 상태 (표 값은 내보내지 않음)
@@ -33,7 +33,7 @@ export async function getAccount(userId) {
 
 // 연결 끊기: DB 에서 지우고, 구글에 취소 요청을 보낼 수 있게 풀린 refresh token 을 돌려준다
 export async function removeAccount(userId) {
-  accessCache.delete(userId);
+  accessCache.delete(tenantKey(userId));
   const [gone] = await pool.query('DELETE FROM google_accounts WHERE user_id = ? RETURNING refresh_token', [userId]);
   return gone[0] ? unlock(gone[0].refresh_token) : null;
 }
@@ -50,7 +50,7 @@ export async function dropAccounts(where, params, reason) {
     ],
     [`DELETE FROM google_accounts WHERE ${where} RETURNING user_id, google_email, refresh_token`, params],
   ]);
-  for (const row of res.results) accessCache.delete(row.user_id);
+  for (const row of res.results) accessCache.delete(tenantKey(row.user_id));
   getIo().to(res.results.map((r) => `user:${r.user_id}`)).emit('google:lost', { reason });
   return res.results;
 }
@@ -61,11 +61,11 @@ export async function getLostLink(userId) {
 }
 export const clearLostLink = (userId) => pool.query('DELETE FROM google_lost_links WHERE user_id = ?', [userId]);
 
-export const forgetAccessToken = (userId) => accessCache.delete(userId);
+export const forgetAccessToken = (userId) => accessCache.delete(tenantKey(userId));
 
 // 지금 쓸 수 있는 access token. 1분 안에 만료될 것이면 미리 새로 받는다
 export async function accessTokenFor(userId) {
-  const cached = accessCache.get(userId);
+  const cached = accessCache.get(tenantKey(userId));
   if (cached && cached.expiresAt - 60_000 > Date.now()) return cached.token;
 
   const [[row]] = await pool.query('SELECT refresh_token FROM google_accounts WHERE user_id = ?', [userId]);
@@ -79,7 +79,7 @@ export async function accessTokenFor(userId) {
   }
   try {
     const fresh = await refreshAccessToken(refreshToken);
-    accessCache.set(userId, { token: fresh.accessToken, expiresAt: Date.now() + fresh.expiresIn * 1000 });
+    accessCache.set(tenantKey(userId), { token: fresh.accessToken, expiresAt: Date.now() + fresh.expiresIn * 1000 });
     if (fresh.refreshToken) await pool.query('UPDATE google_accounts SET refresh_token = ? WHERE user_id = ?', [await lock(fresh.refreshToken), userId]);
     return fresh.accessToken;
   } catch (err) {

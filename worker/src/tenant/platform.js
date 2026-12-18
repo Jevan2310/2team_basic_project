@@ -98,12 +98,18 @@ export async function searchCompanies(text) {
 }
 
 // 새 회사 자리 잡기 (회사 코드가 겹치면 null). 최종 관리자 만들기에 실패하면 removeCompany 로 되돌림
+// 개수 확인과 넣기를 SQL 한 줄로 → 동시에 여러 개를 만들어도 최대 수를 넘지 않음
 export async function claimCompany(slug, name) {
-  const [{ n }] = await q('SELECT COUNT(*) AS n FROM companies');
-  if (n >= maxCompanies()) return { error: `회사는 ${maxCompanies()}개까지 만들 수 있어요. (시연용 무료 한도)` };
-  const rows = await q('INSERT INTO companies (slug, name) VALUES (?, ?) ON CONFLICT (slug) DO NOTHING RETURNING slug', slug, name);
+  const rows = await q(
+    'INSERT INTO companies (slug, name) SELECT ?, ? WHERE (SELECT COUNT(*) FROM companies) < ? ON CONFLICT (slug) DO NOTHING RETURNING slug',
+    slug,
+    name,
+    maxCompanies(),
+  );
   cache.delete(slug);
-  return rows.length ? { company: { slug, name } } : { error: '이미 쓰는 회사 코드예요.' };
+  if (rows.length) return { company: { slug, name } };
+  const [dup] = await q('SELECT 1 AS x FROM companies WHERE slug = ?', slug);
+  return { error: dup ? '이미 쓰는 회사 코드예요.' : `회사는 ${maxCompanies()}개까지 만들 수 있어요. (시연용 무료 한도)` };
 }
 
 export async function removeCompany(slug) {
@@ -138,12 +144,14 @@ export async function aiNeuronsToday() {
   return Number(row?.ai_neurons ?? 0);
 }
 
-export async function setAiNeuronsToday(value) {
-  await q(
-    'INSERT INTO platform_usage (day, ai_neurons) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET ai_neurons = excluded.ai_neurons',
-    today(),
-    value,
-  );
+// 더하기는 SQL 안에서 (회사 객체 여러 개가 동시에 써도 빠지지 않게)
+export async function addAiNeuronsToday(delta) {
+  await q('INSERT INTO platform_usage (day, ai_neurons) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET ai_neurons = ai_neurons + excluded.ai_neurons', today(), delta);
+}
+
+// 적어도 이만큼 (한도를 다 쓴 것으로 표시할 때)
+export async function raiseAiNeuronsToday(value) {
+  await q('INSERT INTO platform_usage (day, ai_neurons) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET ai_neurons = MAX(ai_neurons, excluded.ai_neurons)', today(), value);
 }
 
 export function _resetPlatformCache() {

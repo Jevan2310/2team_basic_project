@@ -1,3 +1,4 @@
+import { perCompany } from '../../env.js';
 import { pool } from '../../lib/db.js';
 import { getIo } from '../../realtime/io.js';
 import { addDays, nowKst } from '../meetings/meetings.rules.js';
@@ -193,10 +194,10 @@ export async function history(user, userId) {
 // 직접 제출과 같은 규칙: 한 일 · 다음 주 할 일이 둘 다 있어야 (하나라도 비었으면 임시 저장 그대로)
 // 예약 실행(index.js scheduled, 2시간마다)과 주간보고 화면을 열 때 부름 — 여러 번 불러도 한 번만 바뀜
 // 화면에서 부를 때는 이 Worker 에서 10분에 한 번만 (주간보고 · 홈을 열 때마다 쓰기 쿼리가 돌지 않게). 예약 실행은 늘
-let lastAuto = 0;
+const lastAuto = perCompany(0); // 회사마다 (env.js)
 export async function autoSubmitDueThrottled() {
-  if (Date.now() - lastAuto < 10 * 60_000) return 0;
-  lastAuto = Date.now();
+  if (Date.now() - lastAuto.get() < 10 * 60_000) return 0;
+  lastAuto.set(Date.now());
   return autoSubmitDue();
 }
 

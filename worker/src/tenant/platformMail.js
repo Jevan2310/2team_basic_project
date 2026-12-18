@@ -77,45 +77,65 @@ export async function sendNewCompanyCode(rawEmail) {
   return { demo: result.demo, ...(result.demo ? { demoCode: code } : {}) };
 }
 
-// 새 회사 만들기: 코드 확인 (틀리면 횟수 +1, PlatformMailError). 맞아도 아직 지우지 않음 →
-// 회사 만들기가 다른 이유(아이디 규칙 등)로 실패해도 같은 코드로 다시 할 수 있게. 다 만든 뒤 consumeNewCompanyCode
-export async function checkNewCompanyCode(rawEmail, rawCode) {
+// 새 회사 만들기: 코드 확인 + 쓰기로 잡기 → 맞으면 { email, row } (row: 실패하면 restoreNewCompanyCode 로 되돌릴 값)
+//   - 틀린 횟수는 확인 "전에" 한 번에 올린다 (UPDATE … attempts < 5 RETURNING) → 동시에 여러 번 보내도 5번 넘게 못 맞혀 봄
+//   - 맞으면 바로 지워서(DELETE … RETURNING) 한 코드로 회사 하나만. 회사 만들기가 실패하면 되돌려 같은 코드로 다시 할 수 있게
+export async function claimNewCompanyCode(rawEmail, rawCode) {
   const email = cleanEmail(rawEmail);
   const code = String(rawCode ?? '').replace(/\s/g, '');
-  const [row] = email
-    ? await q("SELECT code_hash AS hash, attempts, expires_at AS expiresAt FROM platform_email_codes WHERE email = ? AND purpose = 'new_company'", email)
-    : [];
-  if (!row?.hash) throw new PlatformMailError(400, '회사 메일로 인증 코드를 먼저 받아 주세요.', { code: 'EMAIL_CODE_REQUIRED' });
+  if (!email) throw new PlatformMailError(400, '회사 메일로 인증 코드를 먼저 받아 주세요.', { code: 'EMAIL_CODE_REQUIRED' });
+  const [row] = await q(
+    `UPDATE platform_email_codes SET attempts = attempts + 1
+      WHERE email = ? AND purpose = 'new_company' AND code_hash IS NOT NULL AND attempts < ?
+      RETURNING code_hash AS hash, attempts, expires_at AS expiresAt, created_at AS createdAt`,
+    email,
+    MAX_ATTEMPTS,
+  );
+  if (!row) {
+    const [any] = await q("SELECT attempts FROM platform_email_codes WHERE email = ? AND purpose = 'new_company' AND code_hash IS NOT NULL", email);
+    if (any) throw new PlatformMailError(429, '너무 많이 틀렸어요. 코드를 다시 받아 주세요.', { code: 'EMAIL_CODE_REQUIRED' });
+    throw new PlatformMailError(400, '회사 메일로 인증 코드를 먼저 받아 주세요.', { code: 'EMAIL_CODE_REQUIRED' });
+  }
   if (Number(row.expiresAt) < Date.now()) throw new PlatformMailError(400, '코드 시간이 지났어요. 다시 받아 주세요.', { code: 'EMAIL_CODE_REQUIRED' });
-  if (row.attempts >= MAX_ATTEMPTS) throw new PlatformMailError(429, '너무 많이 틀렸어요. 코드를 다시 받아 주세요.', { code: 'EMAIL_CODE_REQUIRED' });
   const ok = /^\d{6}$/.test(code) && sameBytes(enc.encode(await codeHash(email, 'new_company', code)), enc.encode(row.hash));
   if (!ok) {
-    await q("UPDATE platform_email_codes SET attempts = attempts + 1 WHERE email = ? AND purpose = 'new_company'", email);
-    const left = MAX_ATTEMPTS - row.attempts - 1;
+    const left = MAX_ATTEMPTS - row.attempts;
     throw new PlatformMailError(400, left > 0 ? `코드가 맞지 않아요. (${left}번 남음)` : '너무 많이 틀렸어요. 코드를 다시 받아 주세요.', { code: 'EMAIL_CODE_WRONG' });
   }
-  return email;
+  const taken = await q("DELETE FROM platform_email_codes WHERE email = ? AND purpose = 'new_company' AND code_hash = ? RETURNING email", email, row.hash);
+  if (!taken.length) throw new PlatformMailError(409, '이 코드는 방금 다른 요청에서 쓰였어요. 코드를 다시 받아 주세요.', { code: 'EMAIL_CODE_REQUIRED' });
+  return { email, row };
 }
 
-export async function consumeNewCompanyCode(email) {
-  await q("DELETE FROM platform_email_codes WHERE email = ? AND purpose = 'new_company'", email);
+// 회사 만들기가 실패했을 때 코드를 되돌림 (그사이 새 코드를 받았으면 그대로 둠)
+export async function restoreNewCompanyCode({ email, row }) {
+  await q(
+    `INSERT INTO platform_email_codes (email, purpose, code_hash, attempts, expires_at, created_at) VALUES (?, 'new_company', ?, ?, ?, ?)
+     ON CONFLICT (email, purpose) DO NOTHING`,
+    email,
+    row.hash,
+    row.attempts,
+    row.expiresAt,
+    row.createdAt,
+  );
 }
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
 // 회사 코드 찾기: 그 메일이 최종 관리자인 회사들(companies)을 메일로 보냄. 없으면 아무것도 안 보냄
-// 화면에는 있든 없든 같은 답을 주므로(index.js) 남의 메일로 어느 회사를 쓰는지 알아낼 수 없다. 같은 메일은 1분에 한 번
-// → { demo, companies? } (메일 설정이 없는 로컬만 화면에 목록)
-export async function sendCompanyCodes(email, companies) {
-  await reserve(email, 'find', null);
-  if (!companies.length) return mailConfigured() ? { demo: false } : { demo: true, companies: [] };
+// 화면에는 있든 없든 같은 답을 바로 준다(index.js) — 메일은 응답 뒤에(waitUntil) 보내서, 걸리는 시간 · 메일 실패로도 알아낼 수 없게
+// 같은 메일은 1분에 한 번 (reserveFind — 있든 없든 똑같이 셈)
+export const reserveFind = (email) => reserve(email, 'find', null);
+export const demoMail = () => !mailConfigured();
+
+export async function mailCompanyCodes(email, companies) {
+  if (!companies.length) return;
   const lines = companies.map((c) => `- ${c.name} : ${c.slug}`).join('\n');
   const items = companies.map((c) => `<li><b>${escapeHtml(c.name)}</b> — 회사 코드 <code style="font-size:16px">${escapeHtml(c.slug)}</code></li>`).join('');
-  const result = await mail(
+  await mail(
     email,
     '[TAVO] 회사 코드 안내',
     `이 메일로 관리하는 TAVO 회사입니다.\n\n${lines}\n\n로그인 화면에서 회사 코드를 넣어 주세요.\n직접 요청하지 않았다면 이 메일은 무시해 주세요.`,
     `<div style="font-family:sans-serif;line-height:1.6"><p>이 메일로 관리하는 TAVO 회사입니다.</p><ul>${items}</ul><p>로그인 화면에서 회사 코드를 넣어 주세요.<br>직접 요청하지 않았다면 이 메일은 무시해 주세요.</p></div>`,
   );
-  return { demo: result.demo, ...(result.demo ? { companies } : {}) };
 }

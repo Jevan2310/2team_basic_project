@@ -21,6 +21,23 @@ export function setEnv(env) {
 // 지금 요청의 회사 { slug, name } (회사 객체 밖 · 테스트에서는 null)
 export const getCompany = () => als.getStore()?.company ?? null;
 
+// ── 모듈 전체에서 쓰는 기억 장소는 회사마다 따로 (멀티 테넌시 점검, 2026-12-18) ──
+// 회사 객체 여러 개가 한 isolate 를 같이 쓸 수 있고, 회사마다 DB 가 달라 사람 · 방 번호가 겹친다 (새 회사는 봇 1번, 최종 관리자 2번).
+// 그래서 const cache = new Map() 처럼 파일 맨 위에 두는 기억은 열쇠에 회사 코드를 꼭 붙인다 → 안 붙이면 A사 값을 B사가 씀
+//   map.get(tenantKey(userId))           사람 · 방 번호 열쇠
+//   const x = perCompany(초기값); x.get() / x.set(v) / x.clear()   "하나짜리 기억" (설정 값 · 봇 계정 등)
+// 횟수 제한(lib/rateLimit.js createLimiter)은 안에서 자동으로 붙임
+export const tenantKey = (key) => `${getCompany()?.slug ?? '-'}|${key}`;
+
+export function perCompany(initial = null) {
+  const map = new Map();
+  return {
+    get: () => (map.has(tenantKey('')) ? map.get(tenantKey('')) : initial),
+    set: (value) => map.set(tenantKey(''), value),
+    clear: () => map.clear(),
+  };
+}
+
 export function getEnv() {
   const env = als.getStore()?.env ?? fallback;
   if (!env) throw new Error('env 가 아직 없어요 (runWith/setEnv 를 먼저 불러야 함)');

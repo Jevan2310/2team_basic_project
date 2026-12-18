@@ -371,6 +371,12 @@ export class Realtime extends DurableObject {
     return Response.json({ ...data, user: { ...data.user, role: 'owner' } }, { status: 201 });
   }
 
+  // 새 회사 만들기가 중간에 끊겼을 때 (index.js): 사람이 만들어졌는지
+  async hasPeople(company) {
+    await this.ensureCompany(company);
+    return this.ctx.storage.sql.exec("SELECT COUNT(*) AS n FROM users WHERE role <> 'bot'").one().n > 0;
+  }
+
   // 회사 코드 찾기 (index.js): 이 회사에 이 메일의 최종 관리자가 있는지
   async ownerHasEmail(company, email) {
     await this.ensureCompany(company);
