@@ -12,6 +12,8 @@ import { dataOverview, tableRows, tableRow, cleanupList, runCleanup } from './ad
 import { getLinkDays, setLinkDays, parseLinkDays, expiryPreview, expireDue, MAX_LINK_DAYS } from '../google/google.expiry.js';
 import { listLogs, LOG_KINDS } from './admin.logs.js';
 import { opsSummary } from './admin.ops.js';
+import { reviewFlag, REVIEW_RESULTS, REVIEW_NOTE_MAX } from '../messages/reports.service.js';
+import { listWords, addWord, removeWord } from '../messages/profanity.js';
 import { listSessions, personSessions } from './admin.sessions.js';
 import { endSession } from '../auth/session.service.js';
 
@@ -368,6 +370,37 @@ router.get('/logs/:kind', async (c) => {
 // ── 대시보드 (관리자 이상) — 운영 요약. 자세히 보기(데이터 탭 연결)는 화면에서 최종 관리자에게만 ──
 // GET /api/admin/ops → { at, alerts, services, kpis, week, … } (admin.ops.js)
 router.get('/ops', async (c) => c.json({ ...(await opsSummary()), owner: isOwner(c.get('user')) }));
+// POST /api/admin/ops/chat-flags/:id/review { result: ok | warn | critical, note } → { ok } — 채팅 신고 · 금칙어 '확인하기' 창 (2026-12-18, 0026)
+//   정상(문제 없음 · 오탐) · 주의 · 경고 중 하나를 고르고 사유(1~200자)를 적으면 처리 끝 → 대시보드 목록에서 빠짐. 이미 확인한 것이면 409
+router.post('/ops/chat-flags/:id{[0-9]+}/review', async (c) => {
+  const { result, note } = await c.req.json().catch(() => ({}));
+  if (!REVIEW_RESULTS[result]) return c.json({ message: '정상 · 주의 · 경고 중에서 골라 주세요.' }, 400);
+  const text = String(note ?? '').trim();
+  if (!text) return c.json({ message: '확인한 사유를 적어 주세요.' }, 400);
+  if (text.length > REVIEW_NOTE_MAX) return c.json({ message: `사유는 ${REVIEW_NOTE_MAX}자까지예요.` }, 400);
+  const flag = await reviewFlag(Number(c.req.param('id')), c.get('user').id, result, text);
+  if (!flag) return c.json({ message: '없거나 이미 확인한 기록이에요.' }, 409);
+  await audit(c.get('user'), 'chat_flag', `${flag.room ?? '지운 방'} · ${flag.who ?? '알 수 없음'}`, `${flag.kind === 'report' ? '신고' : '금칙어'} — ${flag.reason} → ${REVIEW_RESULTS[result]}: ${text}`);
+  return c.json({ ok: true });
+});
+// 금칙어 목록 (2026-12-18, profanity.js) — 걸려도 보내기는 막지 않고 위 '채팅에서 확인할 것'에 기록만. 바꾸면 최대 1분 뒤 반영
+// GET /api/admin/banned-words → { words: [{ word, source: 'default' | 'custom', on }] }
+router.get('/banned-words', async (c) => c.json(await listWords()));
+// POST /api/admin/banned-words { word } → 201 { word } (기본 목록에서 뺐던 낱말이면 다시 켜기)
+router.post('/banned-words', async (c) => {
+  const { word } = await c.req.json().catch(() => ({}));
+  const r = await addWord(word, c.get('user').id);
+  if (!r.word) return c.json({ message: r.message }, r.status);
+  await audit(c.get('user'), 'banned_word', r.word, '금칙어 더함');
+  return c.json({ word: r.word }, 201);
+});
+// DELETE /api/admin/banned-words/:word → { word } (기본 목록 낱말이면 꺼 두기)
+router.delete('/banned-words/:word', async (c) => {
+  const r = await removeWord(c.req.param('word'), c.get('user').id);
+  if (!r.word) return c.json({ message: r.message }, r.status);
+  await audit(c.get('user'), 'banned_word', r.word, '금칙어 뺌');
+  return c.json({ word: r.word });
+});
 
 // ── 데이터 (최종 관리자만) — 현황 · 보기(읽기 전용, 비밀 칸 가림) · 정해 둔 정리 ──
 const ownerOnly = (c) => (isOwner(c.get('user')) ? null : c.json({ message: '데이터 관리는 최종 관리자만 볼 수 있어요.' }, 403));

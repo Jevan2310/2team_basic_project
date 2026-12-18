@@ -13,6 +13,7 @@ import { toId } from '../lib/validate.js';
 import { findFile, getContents } from '../modules/drive/drive.service.js';
 import { isQuestionFor, handleQuestion, handleAgent, confirmAction, shareReply, forwardBotMessage } from '../modules/bot/bot.service.js';
 import { waitUntil } from '../env.js';
+import { flagProfanity } from '../modules/messages/profanity.js';
 import { restoreDirectPartner, withPartner } from '../modules/rooms/direct.service.js';
 
 // Socket.IO 때 핸들러를 그대로 옮김. socket·io 는 Realtime.js 가 같은 모양으로 만들어 넘긴다
@@ -158,6 +159,7 @@ export function registerChatHandlers(io, socket) {
       if (!message) return reply(ack, { ok: false, message: '참여한 방이 아니에요.' });
       io.to(roomKey(id)).emit('message:new', message);
       reply(ack, { ok: true, message });
+      waitUntil(flagProfanity(message)); // 금칙어는 보내기를 막지 않고 관리자 확인용으로 기록만 (2026-12-18)
 
       // 보낸 사람은 자기 메시지를 읽은 것 (내 다른 탭의 안 읽은 숫자도 0으로)
       await markMineRead(id, message.id);
@@ -334,7 +336,9 @@ export function registerChatHandlers(io, socket) {
       const { message, error } = await loadChangeable(messageId, { mineOnly: true, edit: true });
       if (error) return reply(ack, { ok: false, message: error });
       if (text === message.content) return reply(ack, { ok: true, message }); // 바뀐 게 없으면 그대로
-      broadcastUpdated(await editMessage(message.id, text), ack);
+      const edited = await editMessage(message.id, text);
+      broadcastUpdated(edited, ack);
+      waitUntil(flagProfanity(edited)); // 고친 글도 금칙어 검사 (기록만)
     } catch (err) {
       console.error(err);
       reply(ack, { ok: false, message: '수정하지 못했어요.' });

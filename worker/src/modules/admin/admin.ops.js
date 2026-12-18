@@ -7,7 +7,7 @@ import { aiEnabled, provider } from '../bot/llm.js';
 //   GET /api/admin/ops → { at, alerts, services, kpis, week, topRooms, chatFlags, approvalsStuck, bot, jobs, security, reports, errors, storage }
 //   데이터 탭(admin.data.js)과 같은 DB 를 읽어 요약만. 자세히 보기는 화면에서 데이터 탭 · 로그 탭 · 각 기능 화면으로 연결
 //   운영 기록 표(ops_*, 0017)는 아직 기록 코드가 없어 시험 데이터(npm run seed:ops)로만 채워짐
-//   채팅 본문은 보내지 않음 (걸린 사유 · 방 · 쓴 사람만)
+//   채팅 본문은 보내지 않음 (걸린 사유 · 방 · 쓴 사람만). 예외: 사용자가 신고한 메시지는 신고한 때의 글(excerpt, 0024)과 신고한 사람을 보냄
 
 const NOW = "datetime('now', '+9 hours')";
 const TODAY = "date('now', '+9 hours')";
@@ -87,9 +87,11 @@ export async function opsSummary() {
   );
   const [flags] = await pool.query(
     `SELECT f.id, f.created_at AS at, f.kind, f.reason, f.state, f.room_id AS roomId, f.message_id AS messageId,
-            r.name AS room, COALESCE(u.nickname, '알 수 없음') AS who
+            r.name AS room, COALESCE(u.nickname, '알 수 없음') AS who, f.excerpt, rp.nickname AS reporter
        FROM ops_chat_flags f LEFT JOIN rooms r ON r.id = f.room_id LEFT JOIN users u ON u.id = f.user_id
-      ORDER BY (f.state = 'new') DESC, f.created_at DESC LIMIT 6`,
+       LEFT JOIN users rp ON rp.id = f.reporter_id
+      WHERE f.state = 'new'
+      ORDER BY f.created_at DESC LIMIT 6`, // 확인 중인 것만 (확인한 것은 데이터 탭, 0026)
   );
   const [reports] = await pool.query(
     `SELECT id, created_at AS at, user_name AS who, page, title, state FROM ops_reports ORDER BY (state = 'done'), created_at DESC LIMIT 8`,
@@ -144,7 +146,7 @@ export async function opsSummary() {
   if (n(counts.errToday) > 0) alerts.push({ key: 'err', level: n(counts.errToday) >= 10 ? 'critical' : 'warn', area: '오류', title: '서버 오류(500)가 생겼어요', detail: `오늘 ${n(counts.errToday)}번${errPaths[0] ? ` · 가장 많은 곳 ${errPaths[0].path}` : ''}`, at: hm(errPaths[0]?.at), link: 'data:ops_errors?days=0' });
   if (stuck.length) alerts.push({ key: 'appr', level: stuck[0].days >= 7 ? 'critical' : 'warn', area: '결재', title: '3일 넘게 멈춘 결재가 있어요', detail: `${stuck.length}건 · 가장 오래된 건 ${stuck[0].days}일째`, link: 'approval' });
   if (botFailed.length) alerts.push({ key: 'bot', level: 'warn', area: '봇', title: '봇이 읽지 못한 파일이 있어요', detail: `${botFailed.length}개 · 봇 답변에 쓰이지 않아요`, link: 'data:bot_index?f=status:error|unsupported||logs:drive' });
-  if (n(counts.flagsNew)) alerts.push({ key: 'flags', level: 'warn', area: '채팅', title: '확인 전인 채팅 신고 · 금칙어가 있어요', detail: `${n(counts.flagsNew)}건`, link: 'data:ops_chat_flags?f=state:new' });
+  if (n(counts.flagsNew)) alerts.push({ key: 'flags', level: 'warn', area: '채팅', title: '확인할 채팅 신고 · 금칙어가 있어요', detail: `${n(counts.flagsNew)}건`, link: 'data:ops_chat_flags?f=state:new' });
   if (n(counts.reportsOpen)) alerts.push({ key: 'reports', level: 'warn', area: '신고', title: '처리 안 된 오류 신고가 있어요', detail: `${n(counts.reportsOpen)}건 (오늘 ${n(counts.reportsToday)}건)`, link: 'data:ops_reports' });
   if (n(counts.resetsOpen)) alerts.push({ key: 'resets', level: 'warn', area: '계정', title: '비밀번호 찾기 요청이 있어요', detail: `${n(counts.resetsOpen)}건 · 임시 비밀번호를 만들어 주세요`, link: 'accounts' });
   if (storageState !== 'ok') alerts.push({ key: 'storage', level: storageState, area: '저장소', title: '저장소 한도에 가까워요', detail: `용량 ${storagePct}% · 오늘 쓰기 ${writesPct}%`, link: 'data' });
@@ -188,6 +190,7 @@ export async function opsSummary() {
     week,
     topRooms: topRooms.map((r) => ({ id: r.id, name: r.name, kind: TYPE_LABEL[r.type] ?? r.type, count: n(r.n) })),
     chatFlags: flags.map((f) => ({ ...f, at: shortAt(f.at), kind: f.kind === 'profanity' ? '금칙어' : '신고' })),
+    chatFlagsOpen: n(counts.flagsNew), // 확인 중인 전체 수 (목록은 최근 6개만)
     approvalsStuck: stuck.map((s) => ({ id: s.id, docNo: s.doc_no, title: s.title, drafter: s.drafter_name, waitingOn: s.waiting_name ? `${s.waiting_name} (${s.step}차)` : `${s.step}차`, days: n(s.days) })),
     bot: {
       ok: botCount.ok ?? 0,

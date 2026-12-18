@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth.js';
 import { api } from '../../lib/api.js';
+import BannedWordsDialog from './BannedWordsDialog.jsx';
+import FlagReviewDialog from './FlagReviewDialog.jsx';
 import './opsDashboard.css';
 
 // 관리자 페이지 · 대시보드 탭 (/admin/ops, 관리자 이상, 2026-12-16)
@@ -76,6 +78,9 @@ export default function OpsDashboardPanel() {
       })
       .catch((e) => setError(e.message));
   }, [token]);
+  // 채팅 신고 · 금칙어 '확인하기' 창 (2026-12-18): 정상 · 주의 · 경고 + 사유 → 처리 끝, 다시 불러오면 목록에서 빠짐
+  const [reviewing, setReviewing] = useState(null); // 창을 연 줄
+  const [wordsOpen, setWordsOpen] = useState(false); // 금칙어 관리 창
   useEffect(() => {
     load();
     const id = setInterval(load, REFRESH_MS);
@@ -226,27 +231,51 @@ export default function OpsDashboardPanel() {
           <div className="adm-card-head">
             <h2>채팅에서 확인할 것</h2>
             <span className="muted">금칙어 · 신고된 메시지</span>
+            <button type="button" className="adm-btn ops-head-btn" onClick={() => setWordsOpen(true)}>
+              금칙어 관리
+            </button>
           </div>
-          <p className="adm-hint muted">대화 본문은 여기와 데이터 탭 모두 가려요. 걸린 사유 · 방 · 쓴 사람만 보여요.</p>
+          <p className="adm-hint muted">
+            확인 중인 것만 보여요{d.chatFlagsOpen > d.chatFlags.length ? ` (최근 ${d.chatFlags.length}건 / 모두 ${d.chatFlagsOpen}건)` : ''}. 대화 본문은 가리고, 사용자가 신고한 메시지만 신고한 때의 글을 보여 줘요.
+            {owner && (
+              <>
+                {' '}
+                <Link to={linkTo('data:ops_chat_flags', owner)} className="ops-hint-link">
+                  확인한 기록 보기
+                </Link>
+              </>
+            )}
+          </p>
           {d.chatFlags.length === 0 ? (
             <p className="muted adm-pad">확인할 메시지가 없어요.</p>
           ) : (
             <ul className="ops-list">
               {d.chatFlags.map((c) => (
-                <Row key={c.id} to={linkTo(`data:ops_chat_flags?f=state:${c.state}`, owner)}>
-                  <div className="ops-list-main">
-                    <strong>
-                      {c.kind} <span className="muted">· {c.room ?? '지운 방'} · {c.who}</span>
-                    </strong>
-                    <small className="muted">{c.reason}</small>
-                  </div>
-                  <time className="muted">{c.at}</time>
-                  <span className={`ops-issue ${c.state}`}>{ISSUE_STATE[c.state]}</span>
-                </Row>
+                <li key={c.id} className="ops-flag">
+                  <Cell to={linkTo(`data:ops_chat_flags?row=${c.id}`, owner)} className="ops-row-in">
+                    <div className="ops-list-main">
+                      <strong>
+                        {c.kind} <span className="muted">· {c.room ?? '지운 방'} · {c.who}</span>
+                      </strong>
+                      <small className="muted">
+                        {c.reason}
+                        {c.reporter && ` · 신고: ${c.reporter}`}
+                      </small>
+                      {c.excerpt && <q className="ops-flag-text">{c.excerpt}</q>}
+                    </div>
+                    <time className="muted">{c.at}</time>
+                    <span className="ops-issue f-new">확인 중</span>
+                  </Cell>
+                  <button type="button" className="adm-btn" onClick={() => setReviewing(c)}>
+                    확인하기
+                  </button>
+                </li>
               ))}
             </ul>
           )}
-          <Src pad>🧪 ops_chat_flags (금칙어 검사 · 신고 버튼은 다음 단계)</Src>
+          <Src pad>✅ ops_chat_flags — 신고 (메시지 메뉴 '신고') · 금칙어 (보내거나 고칠 때 검사, 목록은 '금칙어 관리')</Src>
+          {wordsOpen && <BannedWordsDialog onClose={() => setWordsOpen(false)} />}
+          {reviewing && <FlagReviewDialog flag={reviewing} onClose={() => setReviewing(null)} onDone={load} />}
         </section>
         <section className="adm-card">
           <div className="adm-card-head">
