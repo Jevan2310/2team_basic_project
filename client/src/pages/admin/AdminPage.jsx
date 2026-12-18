@@ -8,6 +8,7 @@ import UsersPanel from './UsersPanel.jsx';
 import LogsPanel from './LogsPanel.jsx';
 import DataPanel from './DataPanel.jsx';
 import OpsDashboardPanel from './OpsDashboardPanel.jsx';
+import SecurityPolicyCard from './SecurityPolicyCard.jsx';
 
 // 관리자 페이지 (/admin/:tab, 관리자 이상) — 2026-12-11 틀
 //   탭마다 담당이 나눠 채운다 (12/11 팀 회의): 탭 하나 = 파일 하나 (pages/admin/○○Panel.jsx)
@@ -26,7 +27,7 @@ const TABS = [
   { key: 'users', label: '사용자', desc: '누가 접속 중인지, 언제 어디서 로그인했는지 보고, 필요하면 로그아웃시켜요.' },
   { key: 'logs', label: '로그', desc: '누가 언제 무엇을 했는지 기록을 봐요. 관리자 작업은 모두 여기에 남아요.' },
   { key: 'data', label: '데이터', desc: '데이터베이스 · 저장소 현황을 보고, 표 내용을 확인하고, 오래된 기록을 정리해요.', ownerOnly: true },
-  { key: 'policy', label: '정책', desc: '약관과 비밀번호 규칙을 정해요.', ownerOnly: true },
+  { key: 'policy', label: '정책', desc: '보안 등록 필수 · 약관 · 비밀번호 규칙을 정해요.', ownerOnly: true },
 ];
 
 export default function AdminPage() {
@@ -63,7 +64,13 @@ export default function AdminPage() {
         {current.key === 'logs' && <LogsPanel />}
         {current.key === 'data' && <DataPanel />}
         {current.key === 'users' && <UsersPanel />}
-        {current.key === 'policy' && <ComingSoon what="약관 버전 관리 · 비밀번호 규칙 (조합 · 변경 주기)" />}
+        {/* 정책: 보안 등록 필수 스위치 (2026-12-18) + 아직 준비 중인 것 */}
+        {current.key === 'policy' && (
+          <div className="adm-policy">
+            <SecurityPolicyCard />
+            <ComingSoon what="약관 버전 관리 · 비밀번호 규칙 (조합 · 변경 주기)" />
+          </div>
+        )}
       </div>
     </main>
   );

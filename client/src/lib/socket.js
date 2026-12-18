@@ -121,7 +121,8 @@ class RealtimeSocket extends Emitter {
     } else if (msg.t === 'connect_error') {
       // unauthorized 는 다시 연결해도 소용없으니 멈춘다 (화면이 로그아웃 처리)
       // session_replaced(다른 곳에서 새로 로그인) · session_forced(관리자가 로그아웃시킴)도 마찬가지
-      if (msg.message === 'unauthorized' || msg.message.startsWith('session_')) this.active = false;
+      // security_required(보안 등록 필수에 걸림)도 등록하기 전에는 다시 붙어도 소용없음 (2026-12-18)
+      if (msg.message === 'unauthorized' || msg.message.startsWith('session_') || msg.message === 'security_required') this.active = false;
       this.fire('connect_error', new Error(msg.message));
     }
   }

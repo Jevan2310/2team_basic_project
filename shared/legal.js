@@ -22,3 +22,7 @@ export function consentError(agreements, versions) {
 
 // 화면에서 보낼 버전 값 { terms: '…', privacy: '…' }
 export const currentConsentVersions = () => Object.fromEntries(CONSENT_ITEMS.map((i) => [i.id, i.version]));
+
+// 보안 서약 (2026-12-18) — 설정 › 보안을 처음 쓸 때 동의. 기록은 user_consents (doc = 'security_pledge')
+// 내용(client/src/legal/SecurityPledge.jsx)을 바꾸면 version 을 올린다 → 모두 다시 동의해야 보안 등록 필수에서 풀림
+export const SECURITY_PLEDGE = { id: 'security_pledge', label: '보안 서약', version: '2026-12-18' };

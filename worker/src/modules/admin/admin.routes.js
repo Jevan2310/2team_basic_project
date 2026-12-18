@@ -14,6 +14,8 @@ import { listLogs, LOG_KINDS } from './admin.logs.js';
 import { opsSummary } from './admin.ops.js';
 import { listSessions, personSessions } from './admin.sessions.js';
 import { endSession } from '../auth/session.service.js';
+import { isSecurityRequired, setSecurityRequired, gatePreview } from '../security/securityGate.js';
+import { rpFromRequest } from '../security/passkey.service.js';
 
 // 관리자 페이지 API (2026-12-09 계정 관리 · 2026-12-11 권한 3단계 — lib/roles.js)
 // 비밀번호 찾기 요청 · 임시 비밀번호 · 부서 · 직책: 관리자 이상(admin · owner)
@@ -306,6 +308,34 @@ router.delete('/positions/:id{[0-9]+}', async (c) => {
   positionsChanged();
   await audit(c.get('user'), 'pos_delete', pos.name);
   return c.json({ ok: true });
+});
+
+// ── 보안 등록 필수 (관리자 페이지 '정책' 탭, 2026-12-18) ──
+// 켜면 보안 서약 + 본인 확인 수단(인증 메일 · OTP · 이 주소의 패스키) 하나 이상이 없는 사람은 설정 › 보안만 쓸 수 있음 (securityGate.js)
+const rpIdOf = (c) => {
+  try {
+    return rpFromRequest(c).rpID;
+  } catch {
+    return null;
+  }
+};
+// GET /api/admin/security-policy → { required, total, ready, unready, meReady }
+router.get('/security-policy', async (c) => {
+  const p = await gatePreview(rpIdOf(c));
+  return c.json({ required: await isSecurityRequired(), total: p.total, ready: p.ready, unready: p.unready, meReady: p.readyIds.has(c.get('user').id) });
+});
+// PUT /api/admin/security-policy { required } → { required }  (최종 관리자만)
+router.put('/security-policy', async (c) => {
+  if (!isOwner(c.get('user'))) return c.json({ message: '보안 정책은 최종 관리자만 바꿀 수 있어요.' }, 403);
+  const { required } = (await c.req.json().catch(() => ({}))) ?? {};
+  if (typeof required !== 'boolean') return c.json({ message: '켜기 · 끄기 값이 필요해요.' }, 400);
+  const before = await isSecurityRequired();
+  await setSecurityRequired(required);
+  if (before !== required) {
+    const p = await gatePreview(rpIdOf(c));
+    await audit(c.get('user'), 'security_required', '보안 등록 필수', `${before ? '켬' : '끔'} → ${required ? `켬 (막히는 사람 ${p.unready}명)` : '끔'}`);
+  }
+  return c.json({ required });
 });
 
 // ── 구글 연결 유지기간 (관리자 페이지 '계정' 탭, 관리자 이상, 2026-12-17) ──

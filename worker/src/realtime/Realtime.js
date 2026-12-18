@@ -1,6 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { runWith } from '../env.js';
 import { verifyToken, findUserById, findAuthUser, sessionMatches } from '../modules/auth/auth.service.js';
+import { isSecurityLocked } from '../modules/security/securityGate.js';
+import { rpFromOrigin } from '../modules/security/passkey.service.js';
 import { sessionOverReason } from '../modules/auth/session.service.js';
 import { randomHex } from '../lib/crypto.js';
 import { registerChatHandlers } from './chat.handlers.js';
@@ -57,7 +59,8 @@ export class Realtime extends DurableObject {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket only', { status: 426 });
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ sid: randomHex(8), userId: null, rooms: [], at: Date.now() });
+    // origin · self: 보안 등록 필수에서 "지금 주소의 패스키" 를 셀 때 (2026-12-18)
+    server.serializeAttachment({ sid: randomHex(8), userId: null, rooms: [], at: Date.now(), origin: request.headers.get('Origin'), self: new URL(request.url).origin });
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -94,6 +97,14 @@ export class Realtime extends DurableObject {
         return this.fail(ws, reason === 'ended' ? 'unauthorized' : `session_${reason}`);
       }
       const { user } = found;
+      // 보안 등록 필수 (2026-12-18): 서약 + 수단 하나 이상이 없으면 실시간 연결도 거절 → 화면이 보안 설정으로
+      let rpID = null;
+      try {
+        rpID = rpFromOrigin(att.origin, att.self).rpID;
+      } catch {
+        rpID = null;
+      }
+      if (await isSecurityLocked(user, rpID)) return this.fail(ws, 'security_required');
       // tokenSid: 이 소켓이 어느 로그인(세션)으로 붙었는지 → 새 로그인 때 예전 세션 소켓만 골라 끊는다 (broadcast 참고)
       ws.serializeAttachment({ ...att, userId: user.id, tokenSid: claims.sid, rooms: [] });
       send(ws, { t: 'hello', sid: att.sid, message: `${user.nickname}님 소켓 연결 성공` });
@@ -106,7 +117,7 @@ export class Realtime extends DurableObject {
   fail(ws, message) {
     send(ws, { t: 'connect_error', message });
     try {
-      ws.close(message === 'unauthorized' || message.startsWith('session_') ? 4001 : 1011, message);
+      ws.close(message === 'unauthorized' || message.startsWith('session_') || message === 'security_required' ? 4001 : 1011, message);
     } catch {
       // 이미 닫힘
     }
