@@ -8,7 +8,7 @@ import { hashPassword, verifyPassword } from '../../lib/crypto.js';
 // (예외: 사내 전화번호·회사 메일은 프로필 카드 GET /api/users/:userId 에서 같은 회사 사람에게 보여 줌)
 const PUBLIC_COLUMNS = `id, username, nickname, department, role, position, title, avatar_url AS avatarUrl,
   work_email AS workEmail, google_email AS googleEmail, office_phone AS officePhone, mobile_phone AS mobilePhone, created_at AS createdAt,
-  must_change_password AS mustChangePassword`; // 임시 비밀번호로 들어온 사람 → 새 비밀번호부터 (0011, 본인에게만)
+  must_change_password AS mustChangePassword, bot_name AS botName`; // 임시 비밀번호 (0011) · AI 비서 이름 (0031) — 본인에게만 (publicProfile 엔 없음)
 
 // 다른 사람에게 보여도 되는 칸만 (username 은 로그인 아이디라 남에게 보내지 않는다)
 export const publicProfile = (u) => ({

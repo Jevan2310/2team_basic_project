@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { socket } from '../lib/socket.js';
 import { fetchRooms } from '../lib/roomsFetch.js';
 import { useAuth } from '../auth/useAuth.js';
+import { botNameOf } from '../../../shared/botName.js';
 import { UnreadContext } from './useUnread.js';
 import { useChatWidget } from '../chat/useChatWidget.js';
 import { sideViewing } from './sideViewing.js'; // 오른쪽 AI 봇 패널처럼 옆에 열린 방
@@ -17,6 +18,10 @@ function isViewing(activeRoomId, roomId) {
 
 export function UnreadProvider({ children }) {
   const { token, user } = useAuth();
+  const botNameRef = useRef(botNameOf(user)); // 봇 답 알림에 쓸 내 AI 비서 이름 (알림 구독을 이름 바뀔 때마다 다시 하지 않게 ref)
+  useEffect(() => {
+    botNameRef.current = botNameOf(user);
+  }, [user]);
   const myId = user?.id;
   const { activeRoomId } = useChatWidget();
   const activeRef = useRef(activeRoomId);
@@ -67,7 +72,9 @@ export function UnreadProvider({ children }) {
     const onNotify = ({ roomId, roomName, message }) => {
       if (isViewing(activeRef.current, roomId)) return;
       setCounts((prev) => ({ ...prev, [roomId]: (prev[roomId] ?? 0) + 1 }));
-      const toast = { id: message.id, roomId, roomName, author: message.user?.nickname, content: message.content };
+      // 봇 답 알림은 방 이름 · 보낸 이 모두 내가 지어 준 AI 비서 이름으로 (2026-12-21)
+      const bot = message.user?.role === 'bot' ? botNameRef.current : null;
+      const toast = { id: message.id, roomId, roomName: bot ?? roomName, author: bot ?? message.user?.nickname, content: message.content };
       enqueue(toast, TOAST_MS);
     };
     // 파일 알림 (11단계): 내가 볼 수 있는 폴더에 누가 파일을 올림 (서버가 볼 수 있는 사람에게만 보냄)

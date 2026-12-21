@@ -18,6 +18,7 @@ import ApprovalPage from './ApprovalPage.jsx';
 import OrgPage from './OrgPage.jsx';
 import { useRooms } from './useRooms.js';
 import { useAuth } from '../auth/useAuth.js';
+import { botNameOf } from '../../../shared/botName.js';
 import { sideViewing } from '../notifications/sideViewing.js';
 import { useUnread } from '../notifications/useUnread.js';
 import Icon from '../components/common/Icon.jsx';
@@ -33,7 +34,7 @@ const isNarrow = () => window.matchMedia('(max-width: 860px)').matches;
 
 const PAGES = { notice: NoticePage, approval: ApprovalPage, meeting: MeetingPage, calendar: CalendarPage, report: ReportPage, request: DocumentPage, org: OrgPage };
 
-const PANEL_LABELS = { shared: '최근 공유', info: '참여자', drive: '드라이브', bot: 'AI 봇' };
+const PANEL_LABELS = { shared: '최근 공유', info: '참여자', drive: '드라이브', bot: 'AI 봇' }; // bot 은 화면에서 내 AI 비서 이름으로 바꿈 (labels)
 // 대화 헤더 오른쪽 패널 버튼 순서 · 아이콘 (2026-12-14). 내부 이름 info = 참여자 (2026-12-09 "정보" → "참여자")
 const PANEL_W_KEY = 'tt.panelWidth';
 const PANEL_BUTTONS = [
@@ -49,6 +50,7 @@ export default function MainPage() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { user } = useAuth();
+  const labels = { ...PANEL_LABELS, bot: botNameOf(user) }; // 내가 지어 준 AI 비서 이름 (2026-12-21)
   const roomsApi = useRooms();
   const { setInlineRoomId } = useChatWidget();
   // 대화 오른쪽 패널: 'shared'(최근 공유) | 'info'(참여자) | 'drive' | null(닫힘).
@@ -199,7 +201,7 @@ export default function MainPage() {
         <aside
           key={k}
           className={`tt-panel ${k === 'bot' ? 'tt-panel-bot' : ''} ${cls}`}
-          aria-label={PANEL_LABELS[k]}
+          aria-label={labels[k]}
           aria-hidden={isLeaving || undefined}
           inert={isLeaving || undefined}
           style={panelW ? { '--panel-w': `${panelW}px` } : undefined}
@@ -216,7 +218,7 @@ export default function MainPage() {
           {/* 탭 줄 대신 지금 보고 있는 패널 이름만 (2026-12-14) — 고르기는 대화 헤더의 버튼으로 */}
           <header>
             <h2 className="tt-panel-title">
-              {PANEL_LABELS[k]}
+              {labels[k]}
               {k === 'bot' && <small className="tt-panel-sub">나만 보는 대화</small>}
             </h2>
             <button type="button" className="tt-icon-btn" onClick={closePanel} aria-label="패널 닫기"><Icon name="close" size={20} /></button>
@@ -238,7 +240,7 @@ export default function MainPage() {
       <div className="tt-room-tools">
         {!isBot &&
           PANEL_BUTTONS.map(({ key, icon }) => (
-            <button key={key} type="button" className={panel === key ? 'active' : ''} onClick={() => toggle(key)} aria-pressed={panel === key} title={PANEL_LABELS[key]} aria-label={PANEL_LABELS[key]}>
+            <button key={key} type="button" className={panel === key ? 'active' : ''} onClick={() => toggle(key)} aria-pressed={panel === key} title={labels[key]} aria-label={labels[key]}>
               <Icon name={icon} className="tt-drawn" />
             </button>
           ))}
@@ -277,7 +279,7 @@ export default function MainPage() {
             🤖 AI 봇 (2026-12-16: 봇은 여기서만 — "@봇" · 입력칸 🤖 는 뺌) / 📁 드라이브 */}
         {!isBot && !panel && (
           <div className="tt-bubbles">
-            <button type="button" className="tt-bubble tt-bubble-bot" onClick={openBotPanel} title="AI 봇에게 묻기 — 나만 보는 대화" aria-label="AI 봇에게 묻기">
+            <button type="button" className="tt-bubble tt-bubble-bot" onClick={openBotPanel} title={`${labels.bot}에게 묻기 — 나만 보는 대화`} aria-label={`${labels.bot}에게 묻기`}>
               <Icon name="cpu-bot" size={28} />
             </button>
             <button type="button" className="tt-bubble" onClick={() => switchTo('drive')} title="드라이브 열기 — 파일·폴더를 끌어다 공유" aria-label="드라이브 열기">

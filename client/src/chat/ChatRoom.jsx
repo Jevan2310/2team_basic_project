@@ -27,6 +27,7 @@ import Icon from '../components/common/Icon.jsx';
 import ContextMenu from '../components/common/ContextMenu.jsx';
 import Skeleton from '../components/common/Skeleton.jsx';
 import { useUnread } from '../notifications/useUnread.js';
+import { botNameOf } from '../../../shared/botName.js';
 
 // 채팅 팝업 안의 대화 화면. 방이 바뀌면 부모가 key 를 바꿔 화면 상태를 처음부터 새로 만든다.
 // 데이터(불러오기·실시간·읽음·보내기)는 useRoomMessages 가 맡고, 여기서는 그리기와 창·안내만.
@@ -90,6 +91,8 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
 
   // 봇 1:1 방 (12단계): 나가기·참여자 없음. AI 키가 없으면 "찾은 문서만" 안내
   const isBotRoom = room?.type === 'bot';
+  const botName = botNameOf(user); // 내가 지어 준 AI 비서 이름 (2026-12-21, 설정 › 내 정보)
+  const title = room ? (isBotRoom ? botName : roomTitle(room)) : '';
   // 나가기: 단체 채팅, 1:1 대화, 최종 관리자가 들어가 본 다른 부서방 (내 부서방·봇 방은 서버도 거절함 → 버튼을 아예 안 보여 줌)
   const canLeave = room?.type === 'group' || room?.type === 'direct' || (room?.type === 'department' && user.role === 'owner' && room.department !== user.department);
   const isDirect = room?.type === 'direct';
@@ -147,8 +150,9 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
       onResend: resend, // 전송에 실패한 내 글
       onDiscard: discard,
       connected, // 끊긴 동안은 재전송을 눌러도 소용없어서 잠금
+      botName, // 봇 말풍선 이름 · 첫 인사 (2026-12-21)
     };
-  }, [members, user.id, react, remove, edit, setNotice, resend, discard, connected]);
+  }, [members, user.id, react, remove, edit, setNotice, resend, discard, connected, botName]);
 
   // 파일 공유 (11단계): 드라이브 파일을 카드 메시지로
   const [sharing, setSharing] = useState(null); // null 또는 { mode: 'pick' | 'upload', files }
@@ -250,11 +254,16 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
     <div className="chat-room">
       {!hideHeader && (
         <header className={`room-header ${embedded ? 'room-header-main' : ''}`}>
-          {!embedded && <button type="button" className="back-link" onClick={onBack} aria-label="채팅방 목록으로">←</button>}
+          {!embedded && (
+            // 보라 글자 ← 대신 오른쪽 내리기(—)와 같은 회색 아이콘 버튼 (2026-12-21)
+            <button type="button" className="widget-icon-button widget-back" onClick={onBack} aria-label="채팅방 목록으로" title="채팅방 목록">
+              <Icon name="chevron-left" size={22} />
+            </button>
+          )}
           {embedded && headerLead}
           {embedded ? (
             <div className="room-title">
-              <h1>{roomTitle(room)}</h1>
+              <h1>{title}</h1>
               {/* 인원 수는 단체·부서 채팅에서만 (1:1 은 둘이라 뻔하고, 봇 방은 나 혼자) — 누를 수 있는 버튼이 아니라 그냥 글자 */}
               {!isBotRoom && !isDirect && <span className="room-title-count">참여자 {members.length}명</span>}
             </div>
@@ -263,12 +272,12 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
               {/* 위젯 (B안 · 2026-12-08): 방 이름 아래 "3명 · 가나님 입력 중", 나가기 · 삭제는 ⋯ 메뉴로 */}
               {isBotRoom ? (
                 <div className="widget-room-title">
-                  <h1>{roomTitle(room)}</h1>
+                  <h1>{title}</h1>
                   <span className="widget-room-sub">나만 보는 방</span>
                 </div>
               ) : (
                 <button type="button" className="widget-room-title" onClick={() => setShowMembers((v) => !v)} aria-expanded={showMembers} title="참여자 보기">
-                  <h1>{roomTitle(room)}</h1>
+                  <h1>{title}</h1>
                   <span className={`widget-room-sub ${typingNames.length ? 'typing' : ''}`}>
                     {members.length}명{typingNames.length > 0 && ` · ${typingText(typingNames)}`}
                   </span>
@@ -438,9 +447,9 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         onAttach={() => setSharing({ mode: 'pick', files: [] })}
         placeholder={
           isBotRoom
-            ? embedded ? '봇에게 질문하기 (올리기 버튼으로 파일을 붙여 "드라이브에 저장해줘")' : '봇에게 질문하기'
+            ? embedded ? `${botName}에게 질문하기 (올리기 버튼으로 파일을 붙여 "드라이브에 저장해줘")` : `${botName}에게 질문하기`
             : botMode
-              ? '봇에게 묻기 — 답은 나만 보여요'
+              ? `${botName}에게 묻기 — 답은 나만 보여요`
               : embedded ? '메시지 입력 ( /기안명)' : '메시지 입력 ( / 명령)' // 위젯은 칸이 좁아 짧게
         }
         commands={botActive ? [] : SLASH_COMMANDS}

@@ -31,6 +31,7 @@
 | PUT | `/api/users/me/password` | ✅ | `{ currentPassword, newPassword }` (2단계에서도 지금 비밀번호를 다시 확인) | `{ user }` (`mustChangePassword: false`) | 400 지금 비밀번호 틀림 · 6자 미만 · 지금과 같음, 429 |
 | PUT | `/api/users/me/avatar` | ✅ | 본문 = 이미지 파일 그대로, `Content-Type: image/jpeg \| image/png \| image/webp` (2MB 이하) | `{ user }` + 소켓 `user:updated` | 400 사진이 아님, 413 너무 큼 |
 | DELETE | `/api/users/me/avatar` | ✅ | — | `{ user }` (`avatarUrl: null`) + 소켓 `user:updated` | — |
+| PUT | `/api/users/me/bot-name` | ✅ | `{ botName }` (20자까지, 비우면 기본 이름 `TAVO AI`) | `{ user }` (`botName`) — 나에게만 보임, `GET /api/auth/me` 에도 `botName` (2026-12-21) | 400 20자 넘음 |
 | GET | `/api/departments` | — | — | `{ departments: [{ id, name }] }` | — |
 | GET | `/api/rooms` | ✅ | — | `{ rooms: [{ id, name, type, department, createdAt, memberCount, joined, unreadCount }] }` — 내가 볼 수 있는 방만: 단체방(`group`) 전부 + 내 봇 방(`bot`, 맨 위) + 내 1:1 방(`direct`) + 지금 내 부서방(`department`). 부를 때마다 부서방을 지금 부서에 맞춘다 (방이 없으면 만들고 자동 참여, 예전 부서방에서는 빠짐) | — |
 | POST | `/api/rooms` | ✅ | `{ name }` (1~30자) | `201 { room }` + 소켓 `room:created` | 400 이름 규칙 |

@@ -1,4 +1,5 @@
 import { tenantKey } from '../../env.js';
+import { botNameOf } from '../../../../shared/botName.js';
 import { chat } from './llm.js';
 import { kstString } from '../../lib/db.js';
 import { listMessages } from '../messages/messages.service.js';
@@ -20,7 +21,7 @@ const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 async function systemPrompt({ user, room, attachments, persist }) {
   const now = kstString();
   const weekday = WEEKDAYS[new Date(`${now.slice(0, 10)}T00:00:00Z`).getUTCDay()];
-  return `당신은 사내 메신저 TeamTalk 의 업무 도우미 "드라이브 봇"이에요.
+  return `당신은 사내 메신저 TAVO 의 업무 도우미 "${botNameOf(user)}"이에요. (이름은 이 사람이 지어 준 AI 비서 이름)
 지금: ${now.slice(0, 16)} (${weekday}요일, 한국 시간)
 요청한 사람: ${user.nickname} (id ${user.id}${user.department ? `, ${user.department}` : ''})
 지금 방: ${room.name} (id ${room.id}, 종류 ${room.type})${persist ? '' : ' — 이 답은 요청한 사람에게만 보여요'}

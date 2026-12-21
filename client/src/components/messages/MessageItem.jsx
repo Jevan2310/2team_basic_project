@@ -5,6 +5,7 @@ import FileCard from './FileCard.jsx';
 import FolderCard from './FolderCard.jsx';
 import WorkCard from './WorkCard.jsx';
 import BotReplyBody from './BotReplyBody.jsx';
+import { botHello } from '../../../../shared/botName.js';
 
 // 메시지 종류(type)마다 그리는 컴포넌트를 고른다.
 // 새 종류(예: 챗봇 bot, 휴가 vacation)를 추가하려면 컴포넌트를 만들고 아래 표에 한 줄 추가한다.
@@ -147,7 +148,7 @@ function TextMessage({ message, mine, continued, showTime = true, unread, select
                 {message.user.nickname}
               </button>
             ) : (
-              (message.user?.nickname ?? '알 수 없음')
+              ((message.user?.role === 'bot' && ctx.botName) || message.user?.nickname || '알 수 없음') // 봇은 내가 지어 준 이름 (2026-12-21)
             )}
             {message.user?.department && <small> · {message.user.department}</small>}
           </div>
@@ -232,7 +233,9 @@ function CardMessage(props) {
 
 // 봇 답 (12단계 + 챗봇 확장): 답 글 + 출처·파일 카드 + 확인 카드 등 (BotReplyBody). 카드는 보는 사람 권한으로 다시 확인 (못 보면 🔒)
 function BotMessage(props) {
-  const { content, metadata } = props.message;
+  const { content: saved, metadata } = props.message;
+  // 첫 인사는 저장된 글 대신 지금 비서 이름으로 다시 씀 (이름을 바꿔도 맞게, 2026-12-21)
+  const content = metadata?.mode === 'hello' && props.ctx?.botName ? botHello(props.ctx.botName) : saved;
   return <TextMessage {...props} body={<BotReplyBody reply={{ ...(metadata ?? {}), content }} />} />;
 }
 

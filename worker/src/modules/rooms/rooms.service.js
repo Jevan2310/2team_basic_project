@@ -3,6 +3,7 @@ import { CAN_SEE_ROOM } from './rooms.access.js';
 
 // 방 목록 + 참여자 수 + 내가 들어가 있는지 + 안 읽은 개수 (내가 볼 수 있는 방만 → rooms.access.js, 봇 방이 맨 위)
 // 안 읽은 개수 = 내 책갈피(last_read_message_id)보다 뒤에 온, 남이 보낸 일반 메시지 수
+// 마지막 메시지 (2026-12-21, 채팅 팝업 목록의 미리보기 · 시간): 내가 참여한 방만, 시스템 글 · 지운 글 빼고 80자까지
 export async function listRooms(userId) {
   const [rows] = await pool.query(
     `SELECT r.id, COALESCE(r.department, r.name) AS name, r.type, r.department, r.created_at AS createdAt,
@@ -16,15 +17,25 @@ export async function listRooms(userId) {
                  AND msg.type <> 'system'
                  AND msg.deleted_at IS NULL
                  AND (msg.user_id IS NULL OR msg.user_id <> ?)
-            ) END AS unreadCount
+            ) END AS unreadCount,
+            lm.type AS lastType, substr(lm.content, 1, 80) AS lastText, lm.created_at AS lastAt,
+            lm.user_id AS lastUserId, lu.nickname AS lastBy
        FROM rooms r
        JOIN users u ON u.id = ?
        LEFT JOIN room_members me ON me.room_id = r.id AND me.user_id = u.id
+       LEFT JOIN messages lm ON me.user_id IS NOT NULL AND lm.id = (
+         SELECT MAX(x.id) FROM messages x WHERE x.room_id = r.id AND x.type <> 'system' AND x.deleted_at IS NULL
+       )
+       LEFT JOIN users lu ON lu.id = lm.user_id
       WHERE ${CAN_SEE_ROOM}
       ORDER BY r.type = 'bot' DESC, r.id`,
     [userId, userId],
   );
-  return rows.map((r) => ({ ...r, joined: Boolean(r.joined) }));
+  return rows.map(({ lastType, lastText, lastAt, lastUserId, lastBy, ...r }) => ({
+    ...r,
+    joined: Boolean(r.joined),
+    lastMessage: lastAt ? { type: lastType, content: lastText ?? '', createdAt: lastAt, userId: lastUserId, nickname: lastBy } : null,
+  }));
 }
 
 export async function findRoom(roomId) {

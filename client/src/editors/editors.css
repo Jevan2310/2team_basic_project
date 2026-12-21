@@ -121,23 +121,33 @@
 }
 
 /* 새 파일 만들기 창 */
+/* 새 파일 창 (2026-12-21 다시): 색 네모 6개 · 보라 바탕이 겹쳐 어수선해서 → 색 없는 선 아이콘, 연회색 칸, 고른 칸만 흰 바탕 + 얇은 보라 테두리.
+   종류는 기본 / 구글 두 묶음, 확장자는 이름 칸 안쪽 끝, 설명은 그 아래 작은 글씨 */
+.dialog.newfile-dialog { width: min(400px, 100%); padding: 20px 22px 18px; }
+.dialog-form.newfile { gap: 0; }
+.dialog-form .newfile-where { display: flex; align-items: center; gap: 5px; margin: -6px 0 18px; font-size: 13px; color: var(--muted); }
+.newfile-group { margin-bottom: 14px; }
+.newfile-group h3 { margin: 0 0 8px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); }
 .newfile-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.newfile-kinds button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font: inherit; color: var(--text); cursor: pointer; transition: border-color 0.15s ease, background-color 0.15s ease; }
-.newfile-kinds button:hover { background: var(--d-fill, #f7f8fa); }
-.newfile-kinds button.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, var(--d-surface, white)); box-shadow: 0 0 0 1px var(--primary) inset; }
-.newfile-kinds strong { font-size: 14px; }
-.newfile-kinds small { font-size: 12px; color: var(--muted); }
-.newfile-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; font-size: 18px; font-weight: 700; color: #fff; }
-.newfile-icon.md { background: #3e63dd; }
-.newfile-icon.txt { background: #8b8d98; }
-.newfile-icon.xlsx { background: #30a46c; }
-.newfile-icon.gdoc { background: #4285f4; }
-.newfile-icon.gsheet { background: #0f9d58; }
-.newfile-icon.gslides { background: #f4b400; }
-.newfile-connect { margin: 0; font-size: 13px; }
-.newfile-desc { margin: 0; font-size: 13px; }
-.newfile-name { display: flex; align-items: center; gap: 6px; }
-.newfile-name input { flex: 1; }
+.newfile-kinds button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 14px 6px 11px; border: none; border-radius: 12px; background: var(--d-fill-2, #f4f5f7); font: inherit; color: var(--text-2); cursor: pointer; transition: background var(--motion) var(--ease), box-shadow var(--motion) var(--ease), color var(--motion) var(--ease); }
+.newfile-kinds button .icon { margin-bottom: 4px; color: var(--text-3); transition: color var(--motion) var(--ease); }
+.newfile-kinds button:hover { background: var(--d-fill, #eceef1); color: var(--text); }
+.newfile-kinds button.on { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1.5px var(--primary), 0 2px 8px rgb(79 70 229 / 0.12); }
+.newfile-kinds button.on .icon { color: var(--primary); }
+.newfile-kinds button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.newfile-kinds strong { font-size: 13.5px; line-height: 18px; font-weight: 600; }
+.newfile-kinds small { font-size: 11.5px; line-height: 15px; color: var(--text-3); }
+.newfile-connect { margin: 0 0 12px; font-size: 13px; }
+.newfile-label { display: block; margin: 2px 0 6px; font-size: 12px; font-weight: 600; color: var(--text-3); }
+.newfile-name { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); transition: border-color var(--motion) var(--ease), box-shadow var(--motion) var(--ease); }
+.newfile-name:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px rgb(79 70 229 / 0.12); }
+.dialog-form .newfile-name input { flex: 1; min-width: 0; padding: 10px 0 10px 12px; border: none; border-radius: 10px 0 0 10px; background: transparent; color: var(--text); }
+.dialog-form .newfile-name input:focus { outline: none; }
+.newfile-ext { padding: 0 12px 0 4px; font-size: 14px; color: var(--text-3); }
+.newfile-desc { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+.newfile .dialog-buttons { margin-top: 18px; }
+.newfile .dialog-buttons button:not(.primary) { border-color: transparent; background: none; color: var(--text-2); }
+.newfile .dialog-buttons button:not(.primary):hover { background: var(--d-fill-2, #f4f5f7); }
 @media (prefers-reduced-motion: reduce) { .newfile-kinds button { transition: none; } }
 
 /* 구글 문서·시트·슬라이드 탭 (GoogleDocFrame) */

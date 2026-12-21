@@ -5,6 +5,8 @@ import { toSquareJpeg } from '../../lib/image.js';
 import Avatar from '../../components/users/Avatar.jsx';
 import ContactFields from '../../components/users/ContactFields.jsx';
 import GoogleEmailDialog from '../../components/users/GoogleEmailDialog.jsx';
+import BotNameDialog from '../../components/users/BotNameDialog.jsx';
+import { botNameOf } from '../../../../shared/botName.js';
 import { Link } from 'react-router-dom';
 import { contactOf } from '../../lib/contact.js';
 
@@ -26,6 +28,7 @@ export default function ProfileSettings() {
   // 부서는 여기서 못 바꿈 (관리자가 조직도에서, 2026-12-09) → 폼에는 이름·연락처만
   const [form, setForm] = useState({ nickname: user.nickname, ...phoneOf(user) });
   const [googleDialog, setGoogleDialog] = useState(false); // 구글 메일 바꾸기 창
+  const [botDialog, setBotDialog] = useState(false); // AI 비서 이름 창 (2026-12-21)
   // 성공 안내("저장했어요." 등)는 화면 아래 가운데 작은 팝업으로 잠깐 (2026-12-09, 예전엔 맨 아래 작은 글씨라 잘 안 보였음).
   // 실패 안내는 금방 사라지면 놓치기 쉬워서 저장 버튼 바로 위에 남겨 둔다
   // toast: { text, n, left, bottom, leaving }
@@ -182,6 +185,20 @@ export default function ProfileSettings() {
             </button>
           </div>
         </section>
+        {/* AI 비서 (2026-12-21): 사람마다 비서 이름을 지음 — 나에게만 보임. 구글 메일처럼 창에서 따로 저장 */}
+        <section className="profile-group" aria-labelledby="pg-bot">
+          <h2 id="pg-bot" className="profile-group-title">AI 비서</h2>
+          <div className="profile-mail-row">
+            <div>
+              <strong>이름</strong>
+              <span>{botNameOf(user)}{!user.botName && <small className="muted"> (기본)</small>}</span>
+              <small className="muted">봇 방 · 대화 창 · 알림에서 이 이름으로 불러요. 나에게만 보여요.</small>
+            </div>
+            <button type="button" className="secondary" onClick={() => setBotDialog(true)}>
+              이름 짓기
+            </button>
+          </div>
+        </section>
         <section className="profile-group" aria-labelledby="pg-phone">
           <h2 id="pg-phone" className="profile-group-title">연락처</h2>
           <ContactFields form={form} onChange={onChange} part="phone" />
@@ -191,6 +208,7 @@ export default function ProfileSettings() {
       </form>
 
       {/* 보안(비밀번호 · OTP) · 화면 테마는 설정의 다른 항목으로 나눔 (2026-12-18, SettingsPage) */}
+      {botDialog && <BotNameDialog current={user.botName} token={token} onClose={() => setBotDialog(false)} onSaved={(u) => updateUser({ botName: u.botName ?? null })} />}
       {googleDialog && <GoogleEmailDialog current={user.googleEmail} token={token} onClose={() => setGoogleDialog(false)} onSaved={(u) => updateUser(u)} />}
 
       {/* 성공 팝업: 화면에 고정, 프로필 칸 가운데·저장 버튼 위, 2.4초 뒤 아래로 내려가며 사라짐. role="status" → 화면 읽기 프로그램도 읽어 줌 */}

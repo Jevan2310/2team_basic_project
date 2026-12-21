@@ -313,7 +313,7 @@ a { color: var(--primary); text-decoration: none; }
   .topnav { gap: 12px; }
   .msg-body { max-width: 88%; }
   /* iOS 에서 입력칸을 누르면 화면이 확대되는 것 방지 (16px 이상) */
-  .msg-input textarea, .room-create input, .auth-form input, .auth-form select, .msg-edit textarea, .dialog-form input { font-size: 16px; }
+  .msg-input textarea, .room-create input, .cw-create input, .auth-form input, .auth-form select, .msg-edit textarea, .dialog-form input { font-size: 16px; }
 }
 
 /* 프로필 */
@@ -527,18 +527,81 @@ button.widget-room-title:hover { background: var(--d-fill, #f5f3ef); }
 .widget-room-sub.typing { color: var(--primary); }
 .msg-menu button[role='menuitem'].danger svg { color: currentColor; }
 /* 방 목록도 같은 따뜻한 톤 */
-.chat-widget .sidebar { background: var(--d-fill, #faf9f7); }
+.chat-widget .sidebar { background: var(--surface); }
 .chat-widget .room-item:hover { background: #f1eee9; }
 .room-name-icon { display: inline-flex; align-items: center; gap: 6px; }
 .chat-widget .room-create input { background: var(--surface); }
-/* 대화: 바탕 #f5f3ef, 남 말풍선은 흰색 + 옅은 그림자, 내 말풍선은 연보라 (#eef2ff) */
-.chat-widget .msg-list { background: var(--d-fill, #f5f3ef); }
-.chat-widget .msg-bubble { border: none; background: var(--surface); box-shadow: 0 1px 2px rgb(28 25 23 / 0.08), 0 0 0 1px rgb(28 25 23 / 0.04); }
-.chat-widget .msg-mine .msg-bubble { background: var(--primary-soft); color: var(--text); box-shadow: none; }
-.chat-widget .msg-date { background: #ebe8e3; color: var(--d-text-3, #78716c); }
-.chat-widget .bot-typing, .chat-widget .conn-warning { background: var(--d-fill, #f5f3ef); }
+/* 방 목록 (2026-12-21): 메신저 목록처럼 — 방 사진 · 이름 · 마지막 메시지 · 시간 · 안 읽은 수. 종류는 위쪽 칩으로
+   헤더 밑에 붙어 있던 큰 만들기 칸은 헤더 ＋ 를 눌렀을 때만 칩 아래에 작은 알약으로 */
+.chat-widget .widget-header { padding: 14px 10px 12px 18px; border-bottom: none; background: var(--surface); }
+.widget-header-actions { display: flex; gap: 2px; }
+.chat-widget .widget-back { margin-right: -2px; color: var(--text-2); }
+.widget-icon-button.on { background: var(--primary-soft); color: var(--primary); }
+.widget-rooms { padding: 0 0 16px; }
+.cw-tabs { position: sticky; top: 0; z-index: 1; display: flex; gap: 6px; padding: 4px 16px 8px; background: var(--surface); }
+.cw-tab { position: relative; padding: 6px 13px; border: none; border-radius: 999px; background: var(--d-fill-2, #f1f3f5); color: var(--text-2); font: inherit; font-size: 13px; line-height: 18px; font-weight: 600; cursor: pointer; transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
+.cw-tab:hover { color: var(--text); }
+.cw-tab.on { background: var(--text); color: var(--surface); }
+.cw-tab-dot { position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
+/* 위 칩 줄(sticky)이 바로 붙어 있으면 보라 테두리 윗부분을 덮어서 잘려 보임 (2026-12-21) → 4px 띄움. 열 때는 제자리에서 흐리게만 */
+.cw-create { display: flex; gap: 6px; margin: 4px 16px 10px; padding: 4px 4px 4px 14px; border-radius: 999px; background: var(--d-fill-2, #f1f3f5); box-shadow: none; animation: cw-fade 0.15s ease-out; }
+@keyframes cw-fade { from { opacity: 0; } to { opacity: 1; } }
+.cw-create:focus-within { background: var(--surface); box-shadow: 0 0 0 2px var(--primary); }
+.cw-create input { flex: 1; min-width: 0; padding: 5px 0; border: none; background: transparent; color: var(--text); font: inherit; font-size: 14px; }
+.cw-create input:focus { outline: none; }
+.cw-create button { flex-shrink: 0; padding: 6px 14px; border: none; border-radius: 999px; background: var(--primary); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.cw-create button:disabled { opacity: 0.4; cursor: default; }
+.cw-section { padding-top: 6px; }
+.cw-label { margin: 0; padding: 8px 18px 4px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); }
+.cw-list { list-style: none; margin: 0; padding: 0 6px; }
+.cw-pinned { padding-bottom: 4px; }
+.cw-row { display: flex; width: 100%; align-items: center; gap: 12px; padding: 9px 12px; border: none; border-radius: 12px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background var(--motion) var(--ease); }
+.cw-row:hover { background: var(--d-fill-2, #f3f4f6); }
+.cw-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.cw-row .avatar { flex-shrink: 0; }
+.cw-av { flex-shrink: 0; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; font-size: 16px; font-weight: 700; color: #fff; }
+.cw-av-dept { background: var(--primary-soft); color: var(--primary); }
+.cw-av-group.c0 { background: #6366f1; } .cw-av-group.c1 { background: #0ea5e9; } .cw-av-group.c2 { background: #10b981; }
+.cw-av-group.c3 { background: #f59e0b; } .cw-av-group.c4 { background: #ec4899; } .cw-av-group.c5 { background: #8b5cf6; }
+.cw-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cw-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cw-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; line-height: 20px; font-weight: 600; }
+.cw-count, .cw-sub { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--text-3); }
+.cw-time { flex-shrink: 0; font-size: 11.5px; line-height: 16px; color: var(--text-3); }
+.cw-preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--muted); }
+.cw-preview.empty { color: var(--text-3); }
+.cw-row.unread .cw-preview { color: var(--text-2); }
+.cw-row.unread .cw-time { color: var(--primary); font-weight: 600; }
+.cw-badge { flex-shrink: 0; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: var(--primary); color: #fff; font-size: 11.5px; line-height: 20px; font-weight: 700; text-align: center; }
+.cw-more { display: inline-flex; align-items: center; gap: 4px; margin: 2px 0 2px 64px; padding: 4px 0; border: none; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.cw-more:hover { color: var(--text); }
+.cw-more .icon { transition: transform var(--motion) var(--ease); transform: rotate(-90deg); }
+.cw-more .icon.open { transform: none; }
+.cw-empty { padding: 28px 16px; font-size: 13px; color: var(--text-3); text-align: center; }
+/* 대화 (2026-12-21 다시): 누런 바탕(#f5f3ef) + 보라 UI 가 섞여 탁해 보이고, 연보라 내 말풍선이 남 말풍선과 잘 안 갈려서
+   → 흰 바탕 한 가지 · 남 말풍선 연회색 · 내 말풍선 보라 + 흰 글씨 (메신저처럼). 날짜는 상자 대신 양옆 선 */
+.chat-widget .chat-room, .chat-widget .room-header { background: var(--surface); }
+.chat-widget .room-header { border-bottom: 1px solid var(--border); }
+.chat-widget .msg-list { background: var(--surface); }
+.chat-widget .msg-bubble { border: none; background: var(--d-fill-2, #f1f3f5); color: var(--text); box-shadow: none; }
+.chat-widget .msg-mine .msg-bubble { background: var(--primary); color: #fff; }
+.chat-widget .msg-mine .msg-bubble :is(.msg-forwarded, .msg-edited) { color: rgb(255 255 255 / 0.78); }
+.chat-widget .msg-mine .msg-bubble a[href] { color: #fff; }
+.chat-widget .msg-mine .msg-bubble.msg-deleted { background: var(--d-fill-2, #f1f3f5); color: var(--muted); }
+/* 파일 · 폴더 · 업무 카드만 있는 말풍선은 말풍선 색 없이 카드만 (보라 테두리 안에 갇혀 무거워 보여서) */
+.chat-widget .msg-bubble:has(> .file-card, > .work-card) { padding: 0; background: none; }
+.chat-widget .msg-bubble:has(> .file-card, > .work-card) > :is(.msg-forwarded, .msg-edited) { padding: 0 4px; color: var(--muted); }
+/* 다크 모드: 보라(--primary)가 밝아져 흰 글씨가 안 읽혀서 내 말풍선만 진한 보라 */
+html[data-theme="dark"] .chat-widget .msg-mine .msg-bubble:not(:has(> .file-card, > .work-card)):not(.msg-deleted) { background: #4f46e5; }
+.chat-widget .msg-bubble.msg-selected { box-shadow: 0 0 0 2px var(--d-indigo-line, #a5b4fc); }
+.chat-widget .msg-date { display: flex; align-items: center; gap: 10px; align-self: stretch; width: auto; margin: 16px 4px 8px; padding: 0; border-radius: 0; background: none; color: var(--text-3); font-size: 11.5px; }
+.chat-widget .msg-date::before, .chat-widget .msg-date::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.chat-widget .bot-typing { background: var(--surface); }
 /* 입력칸: 바탕 위에 떠 있는 흰 알약, 버튼은 칸 안에. 여러 줄이면 위로 자라고 모서리는 20px */
-.chat-widget .msg-input { border-top: none; padding: 8px 12px 12px; background: var(--d-fill, #f5f3ef); }
+.chat-widget .msg-input { border-top: none; padding: 8px 12px 12px; background: var(--surface); }
+/* 입력칸 (2026-12-21): 흰 바탕 위라 그림자 대신 연회색 칸, 누르면 흰 칸 + 보라 테두리 */
+.chat-widget .msg-input .msg-input-row { border: none; background: var(--d-fill-2, #f1f3f5); box-shadow: none; } /* 아래 :is(.chat-widget, .tt-chat) 규칙보다 세게 */
+.chat-widget .msg-input .msg-input-row:focus-within { background: var(--surface); box-shadow: 0 0 0 2px var(--primary); }
 /* 2026-12-14: 첨부(왼쪽)·전송(오른쪽) 버튼이 둥근 테두리에 너무 붙어 보여서 안쪽 여백 5px → 위아래 8px·좌우 12px, 버튼 사이 2px → 6px, 글자칸 좌우 6px → 10px */
 :is(.chat-widget, .tt-chat) .msg-input-row { align-items: flex-end; gap: 6px; padding: 8px 12px; border-radius: 24px; background: var(--surface); box-shadow: 0 2px 14px rgb(0 0 0 / 0.08), 0 0 0 1px #ebe8e3; transition: box-shadow var(--motion) var(--ease); }
 :is(.chat-widget, .tt-chat) .msg-input-row:focus-within { box-shadow: 0 2px 14px rgb(0 0 0 / 0.08), 0 0 0 2px var(--primary); }
@@ -706,7 +769,7 @@ button.widget-room-title:hover { background: var(--d-fill, #f5f3ef); }
 /* mo5 버튼 누르는 순간 살짝 작아짐 (목록 줄은 제외) */
 /* 누르면 살짝 작아지는 효과. 프로필 카드를 여는 사람 줄·사진·이름은 글자·그림처럼 보이는 버튼이라 빼고 배경색만 바뀜 */
 /* .security-menu-row · .usr-row · .adm-table-row · .adm-empties: 설정 › 보안 줄, 관리자 › 사용자 표 줄, 데이터 탭 표 목록 · "빈 표 보기" 띠처럼 넓은 줄 버튼은 줄 전체가 작아지면 보기 안 좋아서 뺌 → 대신 바탕색만 (2026-12-18 포너) */
-button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.og-person):not(.person-button):not(.msg-avatar-btn):not(.msg-author-btn):not(.pw-toggle):not(.security-menu-row):not(.usr-row):not(.adm-table-row):not(.adm-empties):active, .rail-btn:active { transform: scale(0.96); }
+button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.og-person):not(.person-button):not(.msg-avatar-btn):not(.msg-author-btn):not(.pw-toggle):not(.security-menu-row):not(.usr-row):not(.adm-table-row):not(.adm-empties):not(.cw-row):active, .rail-btn:active { transform: scale(0.96); }
 
 /* ── TAVO 공통 로고 (components/common/Logo.jsx) — 아이콘 크기(--logo-size)에 글자 크기 · 간격을 맞춘다 ── */
 .tavo-logo { display: inline-flex; align-items: center; gap: calc(var(--logo-size) * 0.3); line-height: 1; }
@@ -1642,3 +1705,9 @@ html[data-theme="dark"] img.icon:not([data-icon="cpu-bot"]):not([data-icon="arro
 .or-reply p { margin: 0; font-size: 14px; line-height: 1.6; white-space: pre-wrap; }
 .or-new { margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: var(--primary); color: var(--d-surface, #fff); font-size: 11px; }
 @media (max-width: 640px) { .or-row { grid-template-columns: 1fr; } }
+
+/* AI 비서 이름 창 추천 이름 (2026-12-21) */
+.botname-suggest { display: flex; flex-wrap: wrap; gap: 6px; }
+.botname-suggest button { padding: 5px 12px; border: none; border-radius: 999px; background: var(--d-fill-2, #f1f3f5); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.botname-suggest button:hover { color: var(--text); }
+.botname-suggest button.on { background: var(--primary-soft); color: var(--primary); }
