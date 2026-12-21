@@ -4,6 +4,7 @@ import { CAN_SEE_ROOM } from './rooms.access.js';
 // 방 목록 + 참여자 수 + 내가 들어가 있는지 + 안 읽은 개수 (내가 볼 수 있는 방만 → rooms.access.js, 봇 방이 맨 위)
 // 안 읽은 개수 = 내 책갈피(last_read_message_id)보다 뒤에 온, 남이 보낸 일반 메시지 수
 // 마지막 메시지 (2026-12-21, 채팅 팝업 목록의 미리보기 · 시간): 내가 참여한 방만, 시스템 글 · 지운 글 빼고 80자까지
+// 즐겨찾기 (2026-12-21 홈 개편, room_favorites): 내가 참여 중인 방만 favorite = true, favoritedAt = 추가한 시각 (홈은 이 순서로)
 export async function listRooms(userId) {
   const [rows] = await pool.query(
     `SELECT r.id, COALESCE(r.department, r.name) AS name, r.type, r.department, r.created_at AS createdAt,
@@ -19,7 +20,8 @@ export async function listRooms(userId) {
                  AND (msg.user_id IS NULL OR msg.user_id <> ?)
             ) END AS unreadCount,
             lm.type AS lastType, substr(lm.content, 1, 80) AS lastText, lm.created_at AS lastAt,
-            lm.user_id AS lastUserId, lu.nickname AS lastBy
+            lm.user_id AS lastUserId, lu.nickname AS lastBy,
+            CASE WHEN me.user_id IS NULL THEN NULL ELSE fav.created_at END AS favoritedAt
        FROM rooms r
        JOIN users u ON u.id = ?
        LEFT JOIN room_members me ON me.room_id = r.id AND me.user_id = u.id
@@ -27,6 +29,7 @@ export async function listRooms(userId) {
          SELECT MAX(x.id) FROM messages x WHERE x.room_id = r.id AND x.type <> 'system' AND x.deleted_at IS NULL
        )
        LEFT JOIN users lu ON lu.id = lm.user_id
+       LEFT JOIN room_favorites fav ON fav.room_id = r.id AND fav.user_id = u.id
       WHERE ${CAN_SEE_ROOM}
       ORDER BY r.type = 'bot' DESC, r.id`,
     [userId, userId],
@@ -34,8 +37,18 @@ export async function listRooms(userId) {
   return rows.map(({ lastType, lastText, lastAt, lastUserId, lastBy, ...r }) => ({
     ...r,
     joined: Boolean(r.joined),
+    favorite: Boolean(r.favoritedAt),
     lastMessage: lastAt ? { type: lastType, content: lastText ?? '', createdAt: lastAt, userId: lastUserId, nickname: lastBy } : null,
   }));
+}
+
+// 즐겨찾기 켜기 · 끄기 (2026-12-21 홈 개편). 켜기는 참여 중인 방만 (확인은 routes 에서), 끄기는 언제나
+// 이미 같은 상태면 아무 일 없음 → 결과: 지금 상태 (true/false)
+export async function setFavorite(roomId, userId, on) {
+  if (on) await pool.query('INSERT OR IGNORE INTO room_favorites (user_id, room_id) VALUES (?, ?)', [userId, roomId]);
+  else await pool.query('DELETE FROM room_favorites WHERE user_id = ? AND room_id = ?', [userId, roomId]);
+  const [rows] = await pool.query('SELECT created_at AS favoritedAt FROM room_favorites WHERE user_id = ? AND room_id = ?', [userId, roomId]);
+  return { favorite: rows.length > 0, favoritedAt: rows[0]?.favoritedAt ?? null };
 }
 
 export async function findRoom(roomId) {
