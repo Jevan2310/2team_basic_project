@@ -32,7 +32,9 @@ export default function DataPanel() {
   const [open, setOpen] = useState(() => params.get('table')); // 보고 있는 표 이름 (주소의 ?table= 로 처음부터 열 수 있음)
   // 주소로 열린 표의 처음 조건 (?q= 찾기 글자 · ?days= 기간 · ?f= 'status:진행' 걸러 보기)
   const [first] = useState(() => ({ q: params.get('q') ?? '', days: params.get('days'), mins: params.get('mins'), f: params.get('f') ?? '', row: params.get('row') }));
-  const [listQ, setListQ] = useState(''); // 표 목록 찾기
+  const [listQ, setListQ] = useState(''); // 표 목록 찾기 (표 이름 + 데이터 내용)
+  const [hits, setHits] = useState(null); // 데이터에서 찾음 { q, results } (2026-12-21, 2글자부터)
+  const [openQ, setOpenQ] = useState(''); // '데이터에서 찾음'으로 연 표 → 오른쪽 '이 표에서 찾기'에 그 말을 채움
   const [showEmpty, setShowEmpty] = useState(false); // 빈 표(0줄)도 보기
   const [showCleanups, setShowCleanups] = useState(false); // 지울 게 없어도 정리 목록 펼치기
 
@@ -48,6 +50,21 @@ export default function DataPanel() {
   useEffect(() => {
     load();
   }, [load]);
+  // 왼쪽 찾기 칸: 표 이름은 화면에서 바로, 데이터 내용은 서버에서 (0.35초 기다렸다가 — 칠 때마다 모든 표를 세지 않게)
+  useEffect(() => {
+    const w = listQ.trim();
+    if ([...w].length < 2) return undefined;
+    let alive = true;
+    const id = setTimeout(() => {
+      api(`/admin/data/search?${new URLSearchParams({ q: w })}`, { token })
+        .then((d) => alive && setHits({ q: w, results: d.results }))
+        .catch((e) => alive && setHits({ q: w, results: [], error: e.message }));
+    }, 350);
+    return () => {
+      alive = false;
+      clearTimeout(id);
+    };
+  }, [listQ, token]);
   useEffect(() => {
     if (!note) return undefined;
     const id = setTimeout(() => setNote(null), 3000);
@@ -76,6 +93,8 @@ export default function DataPanel() {
   const emptyCount = empties.length;
   const cleanTotal = cleanups ? cleanups.reduce((n, c) => n + c.count, 0) : 0;
   const areas = [...new Set(listed.map((t) => t.area))];
+  // 데이터에서 찾음: 지금 찾는 말의 결과만 (아직 안 왔으면 '찾는 중', 2글자 미만이면 없음)
+  const found = [...listQ.trim()].length >= 2 ? (hits?.q === listQ.trim() ? hits : { q: listQ.trim(), results: null }) : null;
   // 오른쪽에 보일 표: 고른 표 → 없으면 줄이 있는 첫 표 (2026-12-21 왼쪽 목록 + 오른쪽 내용)
   const shownTable = overview?.tables.some((t) => t.name === open) ? open : (overview?.tables.find((t) => t.rows > 0) ?? overview?.tables[0])?.name;
 
@@ -157,7 +176,7 @@ export default function DataPanel() {
         {overview && (
           <div className="adm-board">
             <nav className="adm-nav" aria-label="표 목록">
-              <input className="adm-nav-search" value={listQ} onChange={(e) => setListQ(e.target.value)} placeholder="표 찾기 (예: 결재, 로그인)" aria-label="표 찾기" />
+              <input className="adm-nav-search" type="search" value={listQ} onChange={(e) => setListQ(e.target.value)} placeholder="표 · 데이터 찾기 (예: 결재, 연차)" aria-label="표 · 데이터 찾기" />
               {areas.map((area) => (
                 <div key={area} className="adm-nav-group">
                   <h3>{area}</h3>
@@ -168,7 +187,10 @@ export default function DataPanel() {
                         key={t.name}
                         type="button"
                         className={`adm-nav-item ${t.name === shownTable ? 'on' : ''} ${t.rows === 0 ? 'empty' : ''}`}
-                        onClick={() => setOpen(t.name)}
+                        onClick={() => {
+                          setOpen(t.name);
+                          setOpenQ('');
+                        }}
                         title={TABLE_DESC[t.name] ? `${TABLE_DESC[t.name]} (${t.name})` : t.name}
                         aria-current={t.name === shownTable ? 'true' : undefined}
                       >
@@ -178,14 +200,39 @@ export default function DataPanel() {
                     ))}
                 </div>
               ))}
-              {word && listed.length === 0 && <p className="muted adm-nav-none">찾는 표가 없어요.</p>}
+              {word && listed.length === 0 && (!found || found.results?.length === 0) && <p className="muted adm-nav-none">찾는 표 · 데이터가 없어요.</p>}
+              {/* 데이터에서 찾음: 찾는 말이 들어간 줄이 있는 표 + 줄 수. 누르면 그 표를 열고 '이 표에서 찾기'에 같은 말 */}
+              {found && (found.results === null || found.results.length > 0) && (
+                <div className="adm-nav-group adm-nav-hits">
+                  <h3>데이터에서 찾음{found.results ? ` · 표 ${found.results.length}개` : ''}</h3>
+                  {found.results === null && <p className="muted adm-nav-none">찾는 중…</p>}
+                  {found.results?.map((h) => (
+                    <button
+                      key={h.name}
+                      type="button"
+                      className={`adm-nav-item ${h.name === shownTable && openQ === found.q ? 'on' : ''}`}
+                      onClick={() => {
+                        setOpen(h.name);
+                        setOpenQ(found.q);
+                      }}
+                      title={`${h.name} — '${found.q}' 이(가) 들어간 줄`}
+                    >
+                      <span>
+                        <em>{h.area} ›</em> {h.label}
+                      </span>
+                      <small>{num(h.count)}줄</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {found?.error && <p className="form-error adm-nav-none">{found.error}</p>}
               {!word && emptyCount > 0 && (
                 <button type="button" className="adm-nav-more" onClick={() => setShowEmpty(!showEmpty)} aria-expanded={showEmpty}>
                   {showEmpty ? '빈 표 접기' : `빈 표 ${emptyCount}개 보기`}
                 </button>
               )}
             </nav>
-            {shownTable && <TableViewer key={shownTable} name={shownTable} initial={shownTable === params.get('table') ? first : null} token={token} />}
+            {shownTable && <TableViewer key={`${shownTable}|${openQ}`} name={shownTable} initial={openQ ? { q: openQ } : shownTable === params.get('table') ? first : null} token={token} />}
           </div>
         )}
       </section>

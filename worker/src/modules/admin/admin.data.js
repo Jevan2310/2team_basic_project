@@ -193,6 +193,30 @@ export async function tableRow(name, rowid) {
   return { table: name, label: TABLES[name]?.[0] ?? name, columns, row: columns.map((c) => cell(c, row[c.name], 5000)), refs: await refsFor(name, columns, [row]), notes: await notesFor(name, [{ ...row, __rowid: rowid }]) };
 }
 
+// GET /api/admin/data/search?q= → { q, results: [{ name, label, area, count }] } (2026-12-21)
+// 모든 표에서 데이터 찾기: 표마다 찾는 말이 들어간 줄 수 (왼쪽 표 목록의 '데이터에서 찾음'). 2글자부터.
+// 표 안 찾기(tableRows q)와 같은 규칙 — 가린 칸(비밀 · 본인만 · 이미지 · 대화 · 문서 내용)은 찾지 않음 → 줄 수로도 새지 않게
+export async function searchAll(q) {
+  const word = String(q ?? '').trim().slice(0, 50);
+  if ([...word].length < 2) return { q: word, results: [] };
+  const results = [];
+  for (const name of await tableNames()) {
+    const searchable = (await columnsOf(name)).filter((c) => !c.hidden);
+    if (!searchable.length) continue;
+    const [[{ n }]] = await pool.query(
+      `SELECT COUNT(*) AS n FROM "${name}" WHERE ${searchable.map((c) => `CAST("${c.name}" AS TEXT) LIKE ?`).join(' OR ')}`,
+      searchable.map(() => `%${word}%`),
+    );
+    if (Number(n) > 0) {
+      const [label, area] = TABLES[name] ?? [name, '기타'];
+      results.push({ name, label, area, count: Number(n) });
+    }
+  }
+  const at = (n) => (ORDER.includes(n) ? ORDER.indexOf(n) : ORDER.length);
+  results.sort((a, b) => AREAS.indexOf(a.area) - AREAS.indexOf(b.area) || at(a.name) - at(b.name) || a.name.localeCompare(b.name));
+  return { q: word, results };
+}
+
 async function columnsOf(name) {
   const [info] = await pool.query(`PRAGMA table_info("${name}")`);
   return info.map((c) => ({ name: c.name, type: c.type || '', hidden: SECRET.test(c.name) ? 'secret' : PRIVATE.test(c.name) ? 'private' : IMAGE.test(c.name) ? 'image' : BODY[name]?.[0].test(c.name) ? 'body' : null, ...(BODY[name]?.[0].test(c.name) ? { mask: BODY[name][1] } : {}) }));

@@ -8,7 +8,7 @@ import { updateProfile } from '../users/users.service.js';
 import { checkProfile, isUnknownDepartment, UNKNOWN_DEPARTMENT } from '../users/users.rules.js';
 import { isAdmin, isOwner, ROLES } from '../../lib/roles.js';
 import { audit, personLabel } from '../../lib/audit.js';
-import { dataOverview, tableRows, tableRow, cleanupList, runCleanup } from './admin.data.js';
+import { dataOverview, tableRows, tableRow, cleanupList, runCleanup, searchAll } from './admin.data.js';
 import { getLinkDays, setLinkDays, parseLinkDays, expiryPreview, expireDue, MAX_LINK_DAYS } from '../google/google.expiry.js';
 import { listLogs, LOG_KINDS } from './admin.logs.js';
 import { opsSummary } from './admin.ops.js';
@@ -525,6 +525,8 @@ router.delete('/banned-words/:word', async (c) => {
 const ownerOnly = (c) => (isOwner(c.get('user')) ? null : c.json({ message: '데이터 관리는 최종 관리자만 볼 수 있어요.' }, 403));
 // GET /api/admin/data → { db, storage, tables }
 router.get('/data', async (c) => ownerOnly(c) ?? c.json(await dataOverview()));
+// GET /api/admin/data/search?q= → { q, results: [{ name, label, area, count }] } 모든 표에서 데이터 찾기 (2026-12-21)
+router.get('/data/search', async (c) => ownerOnly(c) ?? c.json(await searchAll(c.req.query('q'))));
 // GET /api/admin/data/tables/:name?offset&limit&q&sort&dir&days&mins&f → { table, label, columns, rows, rowids, refs, notes, dateColumn, total, all, offset, limit }
 router.get('/data/tables/:name{[a-z_0-9]+}', async (c) => {
   const denied = ownerOnly(c);
