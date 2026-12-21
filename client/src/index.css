@@ -82,6 +82,11 @@ a { color: var(--primary); text-decoration: none; }
 .app-shell { height: 100%; display: flex; flex-direction: column; }
 .app-shell.with-rail { flex-direction: row; }
 .app-content { flex: 1; min-width: 0; min-height: 0; overflow: auto; }
+/* 가운데 정렬 화면이 좌우로 7px 움직이던 것 (2026-12-21 포너): 내용 길이에 따라 세로 스크롤바(15px)가 생겼다 없어졌다 하면서
+   가로 폭이 바뀜 — 로그인(짧음) ↔ 회원가입(김), 설정 › 내 정보 · 보안(김) ↔ 화면 · 문제 신고(짧음).
+   관리자 페이지(.adm-page, 아래)와 같은 방법으로 스크롤바 자리를 항상 비워 둔다.
+   .page = 로그인 · 가입 · 찾기 · 약관 · 비밀번호처럼 가운데 정렬된 화면. 메인(채팅 · 드라이브)은 안쪽에서 따로 스크롤해서 대상이 아님 (빈 띠가 생기지 않게) */
+.app-content:has(> .page, > .settings-page) { scrollbar-gutter: stable; }
 .app-rail { flex-shrink: 0; width: 72px; box-sizing: border-box; padding: 20px 16px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 24px; overflow-x: hidden; overflow-y: auto; background: var(--surface); border-right: 1px solid var(--border); }
 .rail-top { display: flex; flex-direction: column; align-items: center; gap: 32px; }
 .rail-logo { display: flex; border-radius: 10px; }

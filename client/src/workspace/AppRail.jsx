@@ -120,8 +120,15 @@ function showTip(setTip, e, label) {
 
 // 아이콘 한 칸 (이름은 마우스를 올리면 옆 말풍선으로). active 를 주면 그 값으로 (여러 주소를 한 칸이 맡을 때), 아니면 주소로. badge = 오른쪽 위 숫자
 function RailLink({ to, end, active, icon, label, badge, onTip, className = '' }) {
+  // 누를 때 이름표가 깜빡이던 것 (2026-12-21 포너): 한 번 누르면 "앞서 누른 칸 blur → 이름표 지움 → 이 칸 focus → 다시 띄움 → click → 지움"이
+  //   0.1초 안에 일어나서 떴다 꺼졌다 했다. 그래서
+  //   ① 끌 때는 지금 떠 있는 이름표가 "내 것"일 때만 끈다 (다른 칸이 포커스를 잃으면서 남의 이름표를 지우지 않게)
+  //   ② 포커스로 띄우는 건 키보드(Tab)로 왔을 때만 (:focus-visible). 마우스로 누를 때 생기는 포커스는 이미 마우스를 올려서 떠 있음
   const tipOn = (e) => showTip(onTip, e, label);
-  const tipOff = () => onTip(null);
+  const tipOff = () => onTip((cur) => (cur?.label === label ? null : cur));
+  const tipFocus = (e) => {
+    if (e.currentTarget.matches(':focus-visible')) tipOn(e);
+  };
   return (
     <NavLink
       to={to}
@@ -130,7 +137,7 @@ function RailLink({ to, end, active, icon, label, badge, onTip, className = '' }
       aria-label={badge > 0 ? `${label}, 새 항목 ${badge}개` : label}
       onMouseEnter={tipOn}
       onMouseLeave={tipOff}
-      onFocus={tipOn}
+      onFocus={tipFocus}
       onBlur={tipOff}
       onClick={tipOff}
     >
