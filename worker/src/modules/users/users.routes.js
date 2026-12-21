@@ -8,6 +8,7 @@ import { changePassword, checkCurrentPassword, emailTakenMessage, emailDuplicate
 import { createLimiter, tooMany } from '../../lib/rateLimit.js';
 import { markPasswordChanged, passwordStatus } from '../auth/passwordAge.service.js';
 import { passwordError } from '../../../../shared/passwordPolicy.js';
+import { botNameError, cleanBotName } from '../../../../shared/botName.js';
 
 // 비밀번호 바꾸기에서 지금 비밀번호를 틀린 횟수: 한 사람당 15분에 5번까지 (로그인해 둔 남의 화면에서 하나씩 넣어 보는 것 막기).
 // 확인(1단계)과 바꾸기(2단계)가 같이 센다. 맞히면 초기화
@@ -74,6 +75,19 @@ router.patch('/me', async (c) => {
     if (dupEmail) return c.json({ message: dupEmail }, 409);
     throw err;
   }
+});
+
+// PUT /api/users/me/bot-name { botName } → { user }  AI 비서 이름 (2026-12-21). 나에게만 보이고, 비우면 기본 이름 'TAVO AI'
+router.put('/me/bot-name', async (c) => {
+  const b = (await c.req.json().catch(() => ({}))) ?? {};
+  const error = botNameError(b.botName);
+  if (error) return c.json({ message: error }, 400);
+  const me = c.get('user');
+  const botName = cleanBotName(b.botName);
+  await pool.query('UPDATE users SET bot_name = ? WHERE id = ?', [botName, me.id]);
+  // 실시간 서버가 기억해 둔 내 정보(30초)를 지우게 — 바로 다음 질문부터 새 이름으로 답함. 남에게 보이는 칸은 그대로라 나에게만 보냄
+  getIo().to(`user:${me.id}`).emit('user:updated', publicProfile(me));
+  return c.json({ user: { ...me, botName } });
 });
 
 // POST /api/users/me/password/verify  { currentPassword } → { ok: true } | 400 틀림 | 429 너무 많이 틀림

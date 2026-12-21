@@ -32,6 +32,7 @@ import m0027 from '../../migrations/0027_trusted_browsers.sql';
 import m0028 from '../../migrations/0028_ops_report_reply.sql';
 import m0029 from '../../migrations/0029_login_devices.sql';
 import m0030 from '../../migrations/0030_signup_requests.sql';
+import m0031 from '../../migrations/0031_bot_name.sql';
 
 export const MIGRATIONS = [
   ['0001_schema.sql', m0001],
@@ -64,4 +65,5 @@ export const MIGRATIONS = [
   ['0028_ops_report_reply.sql', m0028],
   ['0029_login_devices.sql', m0029],
   ['0030_signup_requests.sql', m0030], // 가입 승인 (2026-12-18 포너)
+  ['0031_bot_name.sql', m0031], // AI 비서 이름 (2026-12-21)
 ];

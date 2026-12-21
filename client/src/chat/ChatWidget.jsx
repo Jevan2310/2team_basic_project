@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../auth/useAuth.js';
 import { useUnread } from '../notifications/useUnread.js';
 import { useChatWidget } from './useChatWidget.js';
@@ -11,6 +12,31 @@ export default function ChatWidget() {
   const { user } = useAuth();
   const { total } = useUnread();
   const { phase, isOpen, roomId, open, close, finishClose, showRoom, showList } = useChatWidget();
+  const [adding, setAdding] = useState(false); // 헤더 ＋ → 방 목록 위 새 단체 채팅 이름 칸 (2026-12-21)
+
+  // 창 바깥을 누르면 닫기 (2026-12-21). 누르기 시작한 곳과 뗀 곳이 둘 다 바깥일 때만 —
+  //   글자를 고르다 바깥에서 손을 떼도 안 닫힘. click 이라 드라이브 파일을 채팅으로 끌어다 놓는 동안에도 안 닫힘 (드래그는 click 이 안 생김)
+  //   창에서 띄운 메뉴 · 대화상자 · 프로필 카드(body 에 따로 그림)와 알림, 말풍선 버튼은 "안"으로 침
+  const downOutside = useRef(false);
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const inside = (target) =>
+      !(target instanceof Element) ||
+      Boolean(target.closest('.chat-widget, .chat-fab, .dialog-backdrop, [role="dialog"], [role="menu"], .toasts'));
+    const onDown = (e) => {
+      downOutside.current = !inside(e.target);
+    };
+    const onClick = (e) => {
+      if (downOutside.current && !inside(e.target)) close();
+      downOutside.current = false;
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('click', onClick, true);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('click', onClick, true);
+    };
+  }, [isOpen, close]);
   if (!user) return null;
 
   return (
@@ -29,11 +55,30 @@ export default function ChatWidget() {
                 <h2>
                   <Icon name="chat" size={20} className="widget-title-icon" /> 채팅
                 </h2>
-                <button type="button" className="widget-icon-button" onClick={close} aria-label="채팅 창 내리기" title="창 내리기">
-                  <Icon name="minus" size={20} />
-                </button>
+                <span className="widget-header-actions">
+                  <button
+                    type="button"
+                    className={`widget-icon-button ${adding ? 'on' : ''}`}
+                    onClick={() => setAdding((v) => !v)}
+                    aria-label="새 단체 채팅"
+                    title="새 단체 채팅"
+                    aria-expanded={adding}
+                  >
+                    <Icon name="plus" size={20} />
+                  </button>
+                  <button type="button" className="widget-icon-button" onClick={close} aria-label="채팅 창 내리기" title="창 내리기">
+                    <Icon name="minus" size={20} />
+                  </button>
+                </span>
               </header>
-              <RoomList onSelect={showRoom} />
+              <RoomList
+                onSelect={(id) => {
+                  setAdding(false);
+                  showRoom(id);
+                }}
+                adding={adding}
+                onAddingChange={setAdding}
+              />
             </>
           )}
         </section>
