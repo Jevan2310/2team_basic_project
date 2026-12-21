@@ -74,8 +74,10 @@ export function UnreadProvider({ children }) {
       setCounts((prev) => ({ ...prev, [roomId]: (prev[roomId] ?? 0) + 1 }));
       // 봇 답 알림은 방 이름 · 보낸 이 모두 내가 지어 준 AI 비서 이름으로 (2026-12-21)
       const bot = message.user?.role === 'bot' ? botNameRef.current : null;
-      const toast = { id: message.id, roomId, roomName: bot ?? roomName, author: bot ?? message.user?.nickname, content: message.content };
-      enqueue(toast, TOAST_MS);
+      // 나를 부른 글 (멘션, 2026-12-21): 제목에 표시하고 조금 더 오래
+      const mentioned = Boolean(message.metadata?.mentions?.includes(myId));
+      const toast = { id: message.id, roomId, roomName: bot ?? (mentioned ? `@ 나를 언급 · ${roomName}` : roomName), author: bot ?? message.user?.nickname, content: message.content };
+      enqueue(toast, mentioned ? TOAST_MS * 2 : TOAST_MS);
     };
     // 파일 알림 (11단계): 내가 볼 수 있는 폴더에 누가 파일을 올림 (서버가 볼 수 있는 사람에게만 보냄)
     const onFileAdded = ({ folder, files, by }) => {

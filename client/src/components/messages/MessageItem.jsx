@@ -6,9 +6,26 @@ import FolderCard from './FolderCard.jsx';
 import WorkCard from './WorkCard.jsx';
 import BotReplyBody from './BotReplyBody.jsx';
 import { botHello } from '../../../../shared/botName.js';
+import { splitMentions } from './mentions.js';
 
 // 메시지 종류(type)마다 그리는 컴포넌트를 고른다.
 // 새 종류(예: 챗봇 bot, 휴가 vacation)를 추가하려면 컴포넌트를 만들고 아래 표에 한 줄 추가한다.
+
+// 멘션 (2026-12-21): 글 속 "@이름" 을 강조. 부른 사람(metadata.mentions)의 지금 이름으로 찾는다 (나간 사람은 그냥 글자)
+function MentionText({ message, ctx }) {
+  const ids = message.type === 'text' ? message.metadata?.mentions : null;
+  if (!ids?.length || !ctx?.nameOf) return message.content;
+  const names = ids.map((id) => ctx.nameOf(id)).filter((n) => n && n !== '나간 사람');
+  return splitMentions(message.content, names).map((part, i) =>
+    part.mention ? (
+      <b key={i} className="msg-mention">
+        {part.text}
+      </b>
+    ) : (
+      part.text
+    ),
+  );
+}
 
 const timeOf = (createdAt) => createdAt?.slice(11, 16) ?? ''; // "2026-11-27 13:19:58" → "13:19"
 
@@ -104,6 +121,7 @@ function TextMessage({ message, mine, continued, showTime = true, unread, select
   const openProfile = useProfileCard();
   const canOpen = Boolean(openProfile && message.user?.id && message.user.role !== 'bot');
   const showProfile = (e) => openProfile(message.user, e.currentTarget);
+  const mentionsMe = !mine && Boolean(ctx?.myId && message.metadata?.mentions?.includes(ctx.myId)); // 나를 부른 남의 글
 
   // 말풍선 아래에 메뉴 열기 (터치·키보드)
   const openBelow = (el) => {
@@ -164,7 +182,7 @@ function TextMessage({ message, mine, continued, showTime = true, unread, select
             <div className="msg-bubble msg-deleted">삭제된 메시지예요.</div>
           ) : (
             <div
-              className={`msg-bubble ${selected ? 'msg-selected' : ''}`}
+              className={`msg-bubble ${selected ? 'msg-selected' : ''} ${mentionsMe ? 'msg-mention-me' : ''}`}
               role="button"
               tabIndex={0}
               aria-haspopup="menu"
@@ -187,7 +205,7 @@ function TextMessage({ message, mine, continued, showTime = true, unread, select
                   {message.metadata.forwarded.from}님 글
                 </span>
               )}
-              {body ?? message.content}
+              {body ?? <MentionText message={message} ctx={ctx} />}
               {message.editedAt && <span className="msg-edited"> (수정됨)</span>}
             </div>
           )}

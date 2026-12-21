@@ -7,7 +7,7 @@ import { syncDepartmentRoom } from './department.service.js';
 import { syncOnboardingRoom } from './onboarding.service.js';
 import { leaveBlockedReason } from './rooms.access.js';
 import { publicProfile } from '../auth/auth.service.js';
-import { listMessages, listMessagesAfter, saveMessage } from '../messages/messages.service.js';
+import { listMessages, listMessagesAfter, saveMessage, listMyMentions } from '../messages/messages.service.js';
 import { reportMessage } from '../messages/reports.service.js';
 import { toId, toIntInRange } from '../../lib/validate.js';
 
@@ -73,6 +73,9 @@ router.post('/direct', async (c) => {
 
 // PUT /api/rooms/:roomId/favorite { on } → { roomId, favorite, favoritedAt }  즐겨찾기 켜기 · 끄기 (2026-12-21 홈 개편)
 //   켜기는 참여 중인 방만 (볼 수 없는 방은 loadRoom 이 404). 내 다른 탭 · 창에도 바로 보이게 room:favorite
+// 나를 언급한 메시지 (홈, 2026-12-21): 최근 20개 + 안 읽은 개수. /:roomId 보다 먼저 (mentions 를 방 번호로 읽지 않게)
+router.get('/mentions', async (c) => c.json(await listMyMentions(c.get('user').id, 20)));
+
 router.put('/:roomId/favorite', loadRoom, async (c) => {
   const me = c.get('user');
   const room = c.get('room');

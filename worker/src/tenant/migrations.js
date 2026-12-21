@@ -34,6 +34,7 @@ import m0029 from '../../migrations/0029_login_devices.sql';
 import m0030 from '../../migrations/0030_signup_requests.sql';
 import m0031 from '../../migrations/0031_bot_name.sql';
 import m0032 from '../../migrations/0032_room_favorites.sql';
+import m0033 from '../../migrations/0033_message_mentions.sql';
 
 export const MIGRATIONS = [
   ['0001_schema.sql', m0001],
@@ -68,4 +69,5 @@ export const MIGRATIONS = [
   ['0030_signup_requests.sql', m0030], // 가입 승인 (2026-12-18 포너)
   ['0031_bot_name.sql', m0031], // AI 비서 이름 (2026-12-21)
   ['0032_room_favorites.sql', m0032], // 채팅방 즐겨찾기 · 홈 개편 (2026-12-21)
+  ['0033_message_mentions.sql', m0033], // 메시지 멘션 · 홈 "나를 언급한 메시지" (2026-12-21)
 ];

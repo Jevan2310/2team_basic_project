@@ -16,12 +16,14 @@ import NoticeTicker from './home/NoticeTicker.jsx';
 import UnreadConversations from './home/UnreadConversations.jsx';
 import { unreadList } from './home/homeData.js';
 import FavoriteConversations from './home/FavoriteConversations.jsx';
+import MentionMessages from './home/MentionMessages.jsx';
+import { useMentions } from './home/useMentions.js';
 import './home/home.css';
 
 // 메인 첫 화면 (2026-12-21 홈 개편 — 미리보기 캔버스 "TAVO 홈 개편 미리보기" 기준)
-//   인사 → [한 줄 공지 + 숫자 카드 4개 | 캘린더 · 주간보고 카드] → [안 읽은 메신저 대화 | 즐겨찾기 대화]
+//   인사 → [한 줄 공지 + 숫자 카드 4개 | 캘린더 · 주간보고 카드] → [안 읽은 메신저 대화 | 나를 언급한 메시지 · 즐겨찾기 대화]
 //   예전 "지금 할 일" · 오늘 일정 시간표 · 내 기안 진행 상황 카드는 홈에서만 뺐다 (각 메뉴 화면은 그대로)
-//   "나를 언급한 메시지"는 멘션 기능(서버)부터 필요해서 2차로 미룸
+//   2차 (같은 날): 오른쪽 즐겨찾기 위에 "나를 언급한 메시지" (채팅 @멘션 — message_mentions)
 const pad = (n) => String(n).padStart(2, '0');
 const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
@@ -58,6 +60,7 @@ export default function Home({ rooms, onFavorite }) {
   const report = reportQ.data;
   const { docs: todo } = useApprovalList('todo'); // 내 결재 차례
   const noticeStore = useNotices();
+  const mention = useMentions(); // 나를 언급한 메시지 (2026-12-21)
 
   const unreadTotal = unreadList(rooms, counts).reduce((n, r) => n + counts[r.id], 0);
   const today = [
@@ -179,7 +182,8 @@ export default function Home({ rooms, onFavorite }) {
         <div className="hr-left">
           <UnreadConversations rooms={rooms} counts={counts} />
         </div>
-        <div className="hr-right">
+        <div className="hr-right hr-stack hr-stack-lg">
+          <MentionMessages mentions={mention.mentions} counts={counts} error={mention.error} />
           <FavoriteConversations rooms={rooms} counts={counts} onFavorite={onFavorite} />
         </div>
       </div>

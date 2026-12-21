@@ -1,7 +1,7 @@
 import { isMember, markRead, listMemberIds, findRoom } from '../modules/rooms/rooms.service.js';
 import {
   saveMessage,
-  saveMemberMessage,
+  saveMemberMessage, cleanMentions,
   findMessage,
   editMessage,
   deleteMessage,
@@ -147,7 +147,7 @@ export function registerChatHandlers(io, socket) {
   });
 
   // 메시지 보내기: 확인 → DB 저장 → 방 전체(나 포함)에 message:new
-  socket.on('message:send', async ({ roomId, content } = {}, ack) => {
+  socket.on('message:send', async ({ roomId, content, mentions } = {}, ack) => {
     try {
       const id = toId(roomId);
       if (!id) return reply(ack, { ok: false, message: '참여한 방이 아니에요.' });
@@ -155,7 +155,8 @@ export function registerChatHandlers(io, socket) {
       if (!text) return reply(ack, { ok: false, message: '내용을 입력해 주세요.' });
       if (text.length > MESSAGE_MAX_LENGTH) return reply(ack, { ok: false, message: `메시지는 ${MESSAGE_MAX_LENGTH}자까지예요.` });
       // 참여 확인과 저장을 DB 한 번 왕복으로 (saveMemberMessage 설명 참고). 참여자가 아니면 null
-      const message = await saveMemberMessage({ roomId: id, userId: user.id, content: text });
+      // 멘션 (2026-12-21): 입력칸에서 @로 고른 사람 id. 그 방 참여자만 저장되고, 알림은 아래 notify:message 의 metadata.mentions 로
+      const message = await saveMemberMessage({ roomId: id, userId: user.id, content: text, mentions: cleanMentions(mentions, user.id) });
       if (!message) return reply(ack, { ok: false, message: '참여한 방이 아니에요.' });
       io.to(roomKey(id)).emit('message:new', message);
       reply(ack, { ok: true, message });

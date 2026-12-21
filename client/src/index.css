@@ -215,6 +215,10 @@ a { color: var(--primary); text-decoration: none; }
 /* min-width: 0 → 파일·폴더 카드의 긴 이름(줄바꿈 안 함)이 말풍선을 이름 길이만큼 늘려 목록에 좌우 스크롤이 생기던 것 막기. 이름은 카드 안에서 … 으로 줄어듦 (2026-12-16) */
 .msg-bubble { min-width: 0; padding: 8px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); white-space: pre-wrap; word-break: break-word; line-height: 1.45; }
 .msg-mine .msg-bubble { background: var(--primary); border-color: var(--primary); color: #fff; }
+/* 멘션 (2026-12-21): @이름 강조, 나를 부른 글은 호박색 바탕 · 왼쪽 줄 */
+.msg-mention { font-weight: 700; color: var(--primary); }
+.msg-mine .msg-mention { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+:is(.msg-bubble, .tt-chat .msg-bubble).msg-mention-me { background: var(--d-amber-soft, #fffbeb); border-color: var(--d-amber-line, #fcd34d); box-shadow: inset 3px 0 0 var(--d-amber-text, #b45309); }
 .msg-side { display: flex; flex-direction: column; align-items: flex-start; flex-shrink: 0; line-height: 1.2; }
 .msg-mine .msg-side { align-items: flex-end; }
 .msg-unread { font-size: 11px; font-weight: 700; color: #e0a800; background: none; border: none; padding: 0; cursor: pointer; font-family: inherit; }
@@ -585,6 +589,7 @@ button.widget-room-title:hover { background: var(--d-fill, #f5f3ef); }
 .chat-widget .msg-list { background: var(--surface); }
 .chat-widget .msg-bubble { border: none; background: var(--d-fill-2, #f1f3f5); color: var(--text); box-shadow: none; }
 .chat-widget .msg-mine .msg-bubble { background: var(--primary); color: #fff; }
+.chat-widget .msg-bubble.msg-mention-me { background: var(--d-amber-soft, #fffbeb); box-shadow: inset 3px 0 0 var(--d-amber-text, #b45309); }
 .chat-widget .msg-mine .msg-bubble :is(.msg-forwarded, .msg-edited) { color: rgb(255 255 255 / 0.78); }
 .chat-widget .msg-mine .msg-bubble a[href] { color: #fff; }
 .chat-widget .msg-mine .msg-bubble.msg-deleted { background: var(--d-fill-2, #f1f3f5); color: var(--muted); }
