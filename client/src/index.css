@@ -1237,8 +1237,10 @@ select.adm-level { width: 92px; }
 .adm-pager { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 10px 0 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
 /* 데이터 상세 (2026-12-21): 왼쪽 묶음별 표 목록 + 오른쪽 엑셀처럼 내용 — 높이를 정해 두고 안에서만 스크롤 */
 .adm-data .adm-board { display: grid; grid-template-columns: 220px minmax(0, 1fr); height: 680px; }
-.adm-nav { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 10px 8px 14px; border-right: 1px solid var(--border); background: var(--d-fill, #fafbfc); overflow-y: auto; }
-.adm-nav-search { height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
+.adm-nav { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 0 8px 14px; border-right: 1px solid var(--border); background: var(--d-fill, #fafbfc); overflow-y: auto; }
+/* 목록이 길어도 칸들이 눌리지 않게 (찾기 칸이 납작해지던 것, 2026-12-21) · 찾기 칸은 목록 맨 위에 고정 */
+.adm-nav > * { flex-shrink: 0; }
+.adm-nav-search { position: sticky; top: 0; z-index: 1; box-sizing: border-box; width: 100%; height: 34px; box-shadow: 0 -10px 0 var(--d-fill, #fafbfc), 0 6px 8px -6px var(--d-fill, #fafbfc); margin-top: 10px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
 .adm-nav-search:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
 .adm-nav-group h3 { margin: 0 0 2px; padding: 0 10px; font-size: 11.5px; line-height: 18px; font-weight: 700; color: var(--text-3); }
 .adm-nav-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding: 0 10px; border: none; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
@@ -1252,6 +1254,9 @@ select.adm-level { width: 92px; }
 .adm-nav-more { align-self: flex-start; margin: 0 6px; padding: 4px 4px; border: none; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
 .adm-nav-more:hover { color: var(--primary); }
 .adm-nav-none { margin: 4px 10px; font-size: 13px; }
+.adm-nav-hits { padding-top: 10px; border-top: 1px dashed var(--border); }
+.adm-nav-hits h3 { color: var(--primary); }
+.adm-nav-item em { font-style: normal; color: var(--text-3); font-weight: 400; }
 /* 오른쪽 표 (TableViewer, 예전 카드 모양 .adm-viewer 규칙을 그대로 쓰고 칸 안에 맞춤) */
 .adm-sheet { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .adm-sheet-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
