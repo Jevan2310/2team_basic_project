@@ -6,59 +6,68 @@ import { limits } from '../../lib/r2Guard.js';
 //   고치기 · 지우기는 각 기능 화면에서 (연결된 데이터가 어긋나지 않게). 여기서는 아래 CLEANUPS 만
 
 // 표마다 화면에 보일 이름 · 묶음. 목록에 없는 새 표는 '기타'로 (이름은 표 이름 그대로)
+//   2026-12-21: 화면 왼쪽 표 목록용으로 기능별로 잘게 (업무 → 공지 · 결재 · 공문 · 회의실 · 주간보고, 계정 → 계정 · 보안).
+//   묶음 안에서는 묶음 이름을 빼고 짧게 ('회의실 › 예약'), 적은 순서 = 화면 순서
 const TABLES = {
+  ops_errors: ['서버 오류', '운영'],
+  ops_login_failures: ['로그인 실패', '운영'],
+  ops_realtime_events: ['채팅 연결 끊김', '운영'],
+  ops_job_runs: ['예약 실행', '운영'],
+  ops_reports: ['오류 신고', '운영'],
+  ops_chat_flags: ['채팅 신고 · 금칙어', '운영'],
   users: ['사람', '계정'],
   departments: ['부서', '계정'],
   positions: ['직책', '계정'],
-  password_reset_requests: ['비밀번호 찾기 요청', '계정'],
-  admin_audit: ['관리자 작업 기록', '계정'],
-  user_signatures: ['결재 서명', '계정'],
+  signup_requests: ['가입 요청', '계정'],
   user_consents: ['약관 동의 기록', '계정'],
-  login_logs: ['로그인 기록', '계정'],
+  user_signatures: ['결재 서명', '계정'],
+  password_reset_requests: ['비밀번호 찾기 요청', '계정'],
+  login_logs: ['로그인 기록', '보안'],
+  trusted_browsers: ['인증된 기기', '보안'],
+  passkeys: ['패스키', '보안'],
+  otp_recovery_codes: ['OTP 복구 코드', '보안'],
+  email_codes: ['메일 인증 코드', '보안'],
+  passkey_challenges: ['패스키 확인 요청', '보안'],
   rooms: ['채팅방', '채팅'],
-  room_members: ['채팅방 참여자', '채팅'],
+  room_members: ['참여자', '채팅'],
   messages: ['메시지', '채팅'],
-  message_reactions: ['메시지 반응', '채팅'],
-  banned_words: ['금칙어 목록 (바꾼 것만)', '채팅'],
+  message_reactions: ['반응', '채팅'],
+  banned_words: ['금칙어 (바꾼 것만)', '채팅'],
   folders: ['폴더', '드라이브'],
   files: ['파일', '드라이브'],
-  file_activity: ['드라이브 활동', '드라이브'],
   folder_permissions: ['폴더 권한', '드라이브'],
   google_files: ['구글 문서 연결', '드라이브'],
-  bot_index: ['AI 봇 문서 목록', 'AI 봇'],
-  file_chunks: ['AI 봇 문서 조각', 'AI 봇'],
-  notices: ['공지', '업무'],
-  notice_reads: ['공지 읽음', '업무'],
-  notice_files: ['공지 첨부', '업무'],
-  notice_stars: ['공지 중요 표시', '업무'],
-  approval_docs: ['결재 문서', '업무'],
-  approval_lines: ['결재선', '업무'],
-  approval_history: ['결재 처리 이력', '업무'],
-  approval_rules: ['전결 규칙', '업무'],
-  official_docs: ['공문', '업무'],
-  official_doc_files: ['공문 첨부', '업무'],
-  official_doc_notes: ['공문 기록', '업무'],
-  meeting_rooms: ['회의실', '업무'],
-  meeting_bookings: ['회의실 예약', '업무'],
-  meeting_attendees: ['회의 참석자', '업무'],
-  weekly_reports: ['주간보고', '업무'],
-  report_reminders: ['주간보고 알림', '업무'],
-  calendar_events: ['캘린더 일정', '캘린더'],
-  calendar_event_users: ['일정 공유(사람)', '캘린더'],
-  calendar_event_departments: ['일정 공유(부서)', '캘린더'],
+  file_activity: ['활동 기록', '드라이브'],
+  notices: ['공지 글', '공지'],
+  notice_reads: ['읽음', '공지'],
+  notice_stars: ['중요 표시', '공지'],
+  notice_files: ['첨부', '공지'],
+  approval_docs: ['결재 문서', '결재'],
+  approval_lines: ['결재선', '결재'],
+  approval_history: ['처리 이력', '결재'],
+  approval_rules: ['전결 규칙', '결재'],
+  official_docs: ['공문', '공문'],
+  official_doc_notes: ['기록', '공문'],
+  official_doc_files: ['첨부', '공문'],
+  meeting_rooms: ['회의실', '회의실'],
+  meeting_bookings: ['예약', '회의실'],
+  meeting_attendees: ['참석자', '회의실'],
+  weekly_reports: ['주간보고', '주간보고'],
+  report_reminders: ['알림', '주간보고'],
+  calendar_events: ['일정', '캘린더'],
+  calendar_event_departments: ['공유(부서)', '캘린더'],
+  calendar_event_users: ['공유(사람)', '캘린더'],
   calendar_feeds: ['구글 캘린더 주소', '캘린더'],
   google_accounts: ['구글 계정 연결', '캘린더'],
   google_lost_links: ['구글 연결 끊김 알림', '캘린더'],
+  bot_index: ['문서 목록', 'AI 봇'],
+  file_chunks: ['문서 조각', 'AI 봇'],
+  admin_audit: ['관리자 작업 기록', '시스템'],
   app_settings: ['관리자 설정 값', '시스템'],
   r2_usage: ['저장소 쓰기 횟수', '시스템'],
-  ops_errors: ['서버 오류 기록', '운영'],
-  ops_login_failures: ['로그인 실패 기록', '운영'],
-  ops_realtime_events: ['채팅 연결 끊김 기록', '운영'],
-  ops_job_runs: ['예약 실행 기록', '운영'],
-  ops_reports: ['오류 신고', '운영'],
-  ops_chat_flags: ['채팅 신고 · 금칙어', '운영'],
 };
-const AREAS = ['운영', '계정', '채팅', '드라이브', '업무', '캘린더', 'AI 봇', '시스템', '기타'];
+const ORDER = Object.keys(TABLES);
+const AREAS = ['운영', '계정', '보안', '채팅', '드라이브', '공지', '결재', '공문', '회의실', '주간보고', '캘린더', 'AI 봇', '시스템', '기타'];
 // 가릴 칸: 비밀(해시 · 토큰 · 비밀 주소)은 '•••', 본인에게만 보이는 연락처(핸드폰 · 구글 메일)는 '(본인만)', 서명 이미지는 '(이미지)'
 const SECRET = /(password_hash|_hash$|token|session_id|secret|refresh|code_verifier|ical_url|feed_url|^url$)/i;
 const PRIVATE = /^(mobile_phone|google_email)$/i;
@@ -69,7 +78,7 @@ const BODY = { messages: [/^content$/i, '(대화 내용)'], file_chunks: [/^cont
 // 보여 줄 표 이름들 (DB 에서 직접 읽음 — 새 표도 자동으로). 내부 표 · 검색용 보조 표는 뺌
 async function tableNames() {
   const [rows] = await pool.query(
-    "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' AND substr(name, 1, 8) <> '_tenant_'", // _tenant_*: 회사 DB 관리용 (멀티 테넌시, 2026-12-18)
+    "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' AND substr(name, 1, 8) <> '_tenant_' AND substr(name, 1, 2) <> '__'", // _tenant_*: 회사 DB 관리용 (멀티 테넌시, 2026-12-18) · __*: 실행 환경 내부 표 (로컬 __miniflare_do_name)
   );
   const virtual = rows.filter((r) => /^CREATE VIRTUAL/i.test(r.sql ?? '')).map((r) => r.name);
   return rows.map((r) => r.name).filter((n) => !virtual.includes(n) && !virtual.some((v) => n.startsWith(`${v}_`)));
@@ -88,7 +97,8 @@ export async function dataOverview() {
     const [label, area] = TABLES[name] ?? [name, '기타'];
     tables.push({ name, label, area, rows: Number(row[`c${i}`]) });
   });
-  tables.sort((a, b) => AREAS.indexOf(a.area) - AREAS.indexOf(b.area) || a.label.localeCompare(b.label));
+  const at = (n) => (ORDER.includes(n) ? ORDER.indexOf(n) : ORDER.length);
+  tables.sort((a, b) => AREAS.indexOf(a.area) - AREAS.indexOf(b.area) || at(a.name) - at(b.name) || a.name.localeCompare(b.name));
   const [[used]] = await pool.query(
     "SELECT (SELECT COALESCE(SUM(size_bytes), 0) FROM files) AS fileBytes, (SELECT COUNT(*) FROM files) AS files, (SELECT COUNT(*) FROM files WHERE deleted_at IS NOT NULL) AS trashed, (SELECT COALESCE(writes, 0) FROM r2_usage WHERE day = ?) AS writes",
     [new Date().toISOString().slice(0, 10)],
@@ -141,6 +151,7 @@ export async function tableRows(name, { offset = 0, limit = 30, q = '', sort = '
   return {
     table: name,
     label: TABLES[name]?.[0] ?? name,
+    area: TABLES[name]?.[1] ?? '기타', // 오른쪽 표 머리 '회의실 › 예약' (2026-12-21)
     columns,
     rows: rows.map((r) => columns.map((c) => cell(c, r[c.name], 200))),
     rowids: rows.map((r) => Number(r.__rowid)),

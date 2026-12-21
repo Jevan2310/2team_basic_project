@@ -706,7 +706,7 @@ button.widget-room-title:hover { background: var(--d-fill, #f5f3ef); }
 /* mo5 버튼 누르는 순간 살짝 작아짐 (목록 줄은 제외) */
 /* 누르면 살짝 작아지는 효과. 프로필 카드를 여는 사람 줄·사진·이름은 글자·그림처럼 보이는 버튼이라 빼고 배경색만 바뀜 */
 /* .security-menu-row · .usr-row · .adm-table-row · .adm-empties: 설정 › 보안 줄, 관리자 › 사용자 표 줄, 데이터 탭 표 목록 · "빈 표 보기" 띠처럼 넓은 줄 버튼은 줄 전체가 작아지면 보기 안 좋아서 뺌 → 대신 바탕색만 (2026-12-18 포너) */
-button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.og-person):not(.person-button):not(.msg-avatar-btn):not(.msg-author-btn):not(.pw-toggle):not(.security-menu-row):not(.usr-row):not(.adm-table-row):not(.adm-empties):active, .rail-btn:active { transform: scale(0.96); }
+button:not(:disabled):not(.tt-nav):not(.tt-group-toggle):not(.og-person):not(.person-button):not(.msg-avatar-btn):not(.msg-author-btn):not(.pw-toggle):not(.security-menu-row):not(.usr-row):not(.adm-table-row):not(.adm-nav-item):not(.adm-empties):active, .rail-btn:active { transform: scale(0.96); }
 
 /* ── TAVO 공통 로고 (components/common/Logo.jsx) — 아이콘 크기(--logo-size)에 글자 크기 · 간격을 맞춘다 ── */
 .tavo-logo { display: inline-flex; align-items: center; gap: calc(var(--logo-size) * 0.3); line-height: 1; }
@@ -1102,22 +1102,6 @@ select.adm-level { width: 92px; }
 .adm-clean-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .adm-clean-text strong { font-size: 14px; }
 .adm-clean-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
-.adm-areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px 28px; padding: 16px 18px 18px; }
-.adm-area h3 { margin: 0 0 4px; padding: 0 8px; font-size: 11.5px; font-weight: 700; color: var(--muted); letter-spacing: 0.02em; }
-.adm-tables { list-style: none; margin: 0; padding: 0; }
-.adm-table-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; height: 30px; padding: 0 8px; border: none; border-radius: 7px; background: none; font: inherit; font-size: 13.5px; color: var(--text); text-align: left; cursor: pointer; }
-.adm-table-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.adm-table-row:has(.adm-table-name em) { height: auto; min-height: 30px; padding-top: 4px; padding-bottom: 4px; }
-.adm-table-name em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-size: 11.5px; font-weight: 400; color: var(--muted); }
-.adm-table-row.on .adm-table-name em { color: color-mix(in srgb, var(--primary) 70%, var(--muted)); }
-.adm-table-row.empty { color: var(--muted); }
-.adm-empties { display: block; width: calc(100% - 36px); margin: 0 18px 16px; padding: 8px 12px; border: 1px dashed var(--border); border-radius: 10px; background: none; font: inherit; font-size: 12.5px; color: var(--muted); text-align: left; cursor: pointer; }
-.adm-empties:hover { border-color: var(--primary); color: var(--primary); }
-.adm-table-row small { flex: none; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.adm-table-row:hover { background: var(--d-fill, #f4f5f7); }
-.adm-table-row.on { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
-.adm-table-row:active, .adm-empties:active { background: color-mix(in srgb, var(--text) 9%, transparent); } /* 누르는 동안 바탕만 조금 진하게 — 공통 "작아지는" 효과 대신 (보안 메뉴 · 사용자 줄과 같은 방식, 다크에서도 맞음) 2026-12-18 포너 */
-.adm-table-row.on small { color: var(--primary); }
 .adm-code { padding: 1px 6px; border-radius: 6px; background: var(--d-fill-2, #f1f3f5); font-size: 12px; color: var(--muted); }
 .adm-close { margin-left: 4px; font-size: 13px; }
 .adm-viewer .adm-search { width: 200px; }
@@ -1183,6 +1167,44 @@ select.adm-level { width: 92px; }
 .adm-v-json dt::after { content: ':'; }
 .adm-v-json dd { margin: 0; }
 .adm-pager { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 10px 0 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* 데이터 상세 (2026-12-21): 왼쪽 묶음별 표 목록 + 오른쪽 엑셀처럼 내용 — 높이를 정해 두고 안에서만 스크롤 */
+.adm-data .adm-board { display: grid; grid-template-columns: 220px minmax(0, 1fr); height: 680px; }
+.adm-nav { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 10px 8px 14px; border-right: 1px solid var(--border); background: var(--d-fill, #fafbfc); overflow-y: auto; }
+.adm-nav-search { height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
+.adm-nav-search:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+.adm-nav-group h3 { margin: 0 0 2px; padding: 0 10px; font-size: 11.5px; line-height: 18px; font-weight: 700; color: var(--text-3); }
+.adm-nav-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding: 0 10px; border: none; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.adm-nav-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-nav-item small { flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.adm-nav-item.empty, .adm-nav-item.empty small { color: var(--text-3); }
+.adm-nav-item:hover { background: var(--d-fill-2, #f0f2f5); }
+.adm-nav-item:active { background: color-mix(in srgb, var(--text) 9%, transparent); }
+.adm-nav-item.on { background: var(--surface); color: var(--primary); font-weight: 600; box-shadow: 0 0 0 1px var(--border), 0 1px 3px rgb(16 24 40 / 0.06); }
+.adm-nav-item.on small { color: var(--primary); }
+.adm-nav-more { align-self: flex-start; margin: 0 6px; padding: 4px 4px; border: none; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.adm-nav-more:hover { color: var(--primary); }
+.adm-nav-none { margin: 4px 10px; font-size: 13px; }
+/* 오른쪽 표 (TableViewer, 예전 카드 모양 .adm-viewer 규칙을 그대로 쓰고 칸 안에 맞춤) */
+.adm-sheet { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.adm-sheet-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.adm-sheet-head h2 { margin: 0; font-size: 15px; }
+.adm-sheet-head .muted { font-size: 13px; }
+.adm-sheet-head .adm-search { width: 200px; margin-left: auto; }
+.adm-sheet .adm-viewer-body { flex: 1; min-height: 0; display: flex; }
+.adm-sheet .adm-viewer-body.with-detail { display: grid; }
+.adm-sheet .adm-viewer-body, .adm-sheet .adm-pager { border-radius: 0 0 16px 0; }
+.adm-sheet .adm-grid-wrap { flex: 1; max-height: none; min-height: 0; overflow: auto; }
+.adm-sheet .adm-detail { max-height: none; min-height: 0; }
+.adm-sheet .adm-pager { padding: 8px 0 10px; border-top: 1px solid var(--border); }
+/* 엑셀처럼: 칸 사이 세로선 · 왼쪽 줄 번호(고정) · 칸 이름 줄(고정) */
+.adm-sheet .adm-grid { font-variant-numeric: tabular-nums; }
+.adm-sheet .adm-grid th, .adm-sheet .adm-grid td { border-right: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.adm-sheet .adm-grid thead th { z-index: 2; background: var(--d-fill-2, #f3f5f8); color: var(--text-2); }
+.adm-grid th.rn { position: sticky; left: 0; z-index: 1; min-width: 36px; background: var(--d-fill-2, #f3f5f8); color: var(--text-3); font-weight: 500; font-size: 12px; text-align: right; }
+.adm-grid thead th.rn { z-index: 3; }
+.adm-sheet .adm-grid tbody tr:hover th.rn { background: var(--d-fill, #eceff3); }
+.adm-sheet .adm-grid tbody tr.on th.rn { background: var(--primary-soft); color: var(--primary); }
+
 /* 준비 중 탭 */
 .adm-soon { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 260px; padding: 32px 20px; text-align: center; }
 .adm-soon-icon { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 6px; border-radius: 16px; background: var(--primary-soft); color: var(--primary); }
@@ -1202,6 +1224,10 @@ select.adm-level { width: 92px; }
   .adm-log { grid-template-columns: 80px minmax(0, 1fr); row-gap: 2px; padding: 8px; }
   .adm-log > :nth-child(n + 3) { grid-column: 1 / -1; }
   .adm-viewer .adm-search { width: 100%; }
+  .adm-data .adm-board { grid-template-columns: 1fr; height: auto; }
+  .adm-nav { max-height: 240px; border-right: none; border-bottom: 1px solid var(--border); }
+  .adm-sheet .adm-grid-wrap { max-height: 480px; }
+  .adm-sheet-head .adm-search { width: 100%; margin-left: 0; }
   .adm-viewer-body.with-detail { grid-template-columns: minmax(0, 1fr); }
   .adm-viewer-body.with-detail .adm-grid-wrap { border-right: none; border-bottom: 1px solid var(--border); }
 }
