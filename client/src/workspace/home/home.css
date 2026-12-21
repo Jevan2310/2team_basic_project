@@ -93,10 +93,8 @@ html[data-theme="dark"] .hr-count { color: #0f172a; }
 .hr-unread-top, .hr-unread-bottom { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .hr-preview { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; color: var(--text-2); }
 
-/* 나를 언급한 메시지: 읽은 글은 흐리게, 미확인은 빨간 글자 */
-.hr-mention.seen .hr-preview { color: var(--muted); }
-.hr-mention.new .hr-preview { color: var(--text); font-weight: 600; }
-.hr-mention-new { flex: none; font-size: 11px; font-weight: 700; color: var(--hr-red); }
+/* 나를 언급한 메시지: 확인 안 한 것만 보이므로 글을 진하게 */
+.hr-mention .hr-preview { color: var(--text); font-weight: 600; }
 
 /* 즐겨찾기 */
 .hr-fav { align-items: center; }

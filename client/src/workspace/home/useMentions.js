@@ -5,7 +5,7 @@ import { useAuth } from '../../auth/useAuth.js';
 
 // 나를 언급한 메시지 (홈, 2026-12-21): GET /api/rooms/mentions → 최근 20개
 //   나를 부른 새 글(notify:message 의 metadata.mentions)이 오면 다시 받아 온다 (지운 글은 다음에 홈을 열 때 빠짐)
-//   읽음은 화면에서 방 안 읽은 수(counts)로 바로 맞춘다 (방을 다 읽으면 그 방 멘션도 읽음)
+//   서버는 확인 안 한 것만 보냄. 방을 읽으면 화면은 방 안 읽은 수(counts)로 바로 뺀다 (MentionMessages)
 export function useMentions() {
   const { user, token } = useAuth();
   const [list, setList] = useState([]);

@@ -42,8 +42,9 @@ beforeEach(() => {
   add.run(402, 'mb', 'x', '나', '개발팀', 'user');
   add.run(403, 'mc', 'x', '다', '영업팀', 'user'); // 방에 없는 사람
   add.run(404, 'mbot', 'x', '봇', null, 'bot');
+  add.run(405, 'md', 'x', '라', '개발팀', 'user');
   db.exec("INSERT INTO rooms (id, name, type, created_by) VALUES (911, '프로젝트', 'group', 401)");
-  db.exec('INSERT INTO room_members (room_id, user_id) VALUES (911, 401), (911, 402), (911, 404)');
+  db.exec('INSERT INTO room_members (room_id, user_id) VALUES (911, 401), (911, 402), (911, 404), (911, 405)');
   setEnv({ JWT_SECRET: 'test-secret-0123456789', DB: { prepare, batch }, REALTIME: { idFromName: () => 1, get: () => new Proxy({}, { get: () => async () => {} }) } });
 });
 
@@ -59,6 +60,12 @@ test('참여자만 저장 (방에 없는 사람 · 봇은 빠짐), metadata 에�
   assert.deepEqual(mentionRows(), [`${msg.id}:402`]);
 });
 
+test('한 글에서 여러 명을 부르면 모두 저장 (2026-12-21 버그: 두 번째 사람부터 빠지던 것)', async () => {
+  const msg = await saveMemberMessage({ roomId: 911, userId: 401, content: '@나 @라 15시에 봬요', mentions: [402, 405] });
+  assert.deepEqual(mentionRows(), [`${msg.id}:402`, `${msg.id}:405`]);
+  assert.equal((await listMyMentions(405)).mentions[0].id, msg.id);
+});
+
 test('멘션이 없으면 metadata 없음 · 참여자가 아닌 사람이 보내면 아무것도 안 생김', async () => {
   const plain = await saveMemberMessage({ roomId: 911, userId: 401, content: '안녕하세요' });
   assert.equal(plain.metadata, null);
@@ -67,21 +74,22 @@ test('멘션이 없으면 metadata 없음 · 참여자가 아닌 사람이 보�
   assert.deepEqual(mentionRows(), []); // 앞 글(plain)에 잘못 붙지 않음
 });
 
-test('나를 언급한 메시지: 최근 순, 방을 읽으면 읽음, 지운 글 · 나간 방은 빠짐', async () => {
+test('나를 언급한 메시지: 안 읽은 것만 최근 순, 방을 읽으면(확인) 빠짐, 지운 글 · 나간 방도 빠짐', async () => {
   const a = await saveMemberMessage({ roomId: 911, userId: 401, content: '@나 첫 번째', mentions: [402] });
   const b = await saveMemberMessage({ roomId: 911, userId: 401, content: '@나 두 번째', mentions: [402] });
   let r = await listMyMentions(402);
-  assert.deepEqual(r.mentions.map((m) => [m.id, m.read, m.user.nickname, m.roomName]), [[b.id, false, '가', '프로젝트'], [a.id, false, '가', '프로젝트']]);
+  assert.deepEqual(r.mentions.map((m) => [m.id, m.user.nickname, m.roomName]), [[b.id, '가', '프로젝트'], [a.id, '가', '프로젝트']]);
   assert.equal(r.unread, 2);
 
-  db.prepare('UPDATE room_members SET last_read_message_id = ? WHERE room_id = 911 AND user_id = 402').run(a.id);
+  db.prepare('UPDATE room_members SET last_read_message_id = ? WHERE room_id = 911 AND user_id = 402').run(a.id); // a 까지 읽음 = 확인
   r = await listMyMentions(402);
-  assert.deepEqual(r.mentions.map((m) => m.read), [false, true]);
-  assert.equal(r.unread, 1);
+  assert.deepEqual([r.mentions.map((m) => m.id), r.unread], [[b.id], 1]);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM message_mentions WHERE user_id = 402').get().n, 2); // 기록은 그대로
 
   db.prepare("UPDATE messages SET deleted_at = datetime('now') WHERE id = ?").run(b.id);
-  r = await listMyMentions(402);
-  assert.deepEqual([r.mentions.map((m) => m.id), r.unread], [[a.id], 0]);
+  assert.deepEqual(await listMyMentions(402), { mentions: [], unread: 0 });
+  db.prepare('UPDATE room_members SET last_read_message_id = NULL WHERE room_id = 911 AND user_id = 402').run();
+  assert.deepEqual((await listMyMentions(402)).mentions.map((m) => m.id), [a.id]); // 지운 b 는 계속 빠짐
 
   db.exec('DELETE FROM room_members WHERE room_id = 911 AND user_id = 402');
   assert.deepEqual(await listMyMentions(402), { mentions: [], unread: 0 });
