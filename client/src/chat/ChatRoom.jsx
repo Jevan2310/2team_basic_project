@@ -122,14 +122,20 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
   }, [botActive, token]);
 
   // 보내기: 봇 방 → 봇 질문(메시지로 남음) / 🤖 켜짐 → 나만 보는 질문 / 아니면 일반 메시지
-  const onSend = (content, files = []) => {
+  const onSend = (content, files = [], mentions = []) => {
     if (isBotRoom) return askBot(content, files);
     if (botMode) {
       setShowBotPanel(true);
       return assistant.ask(content, files);
     }
-    return sendMessage(content);
+    return sendMessage(content, mentions);
   };
+
+  // 멘션 (2026-12-21): 단체 · 부서 · 안내 방에서 나와 봇을 뺀 참여자. 1:1 · 봇 방 · 봇에게 묻는 중에는 없음
+  const mentionPeople = useMemo(
+    () => (botActive || isDirect ? [] : members.filter((m) => m.id !== user.id && m.role !== 'bot')),
+    [botActive, isDirect, members, user.id],
+  );
 
   const [forwarding, setForwarding] = useState(null); // 전달할 메시지
   const [reporting, setReporting] = useState(null); // 신고할 메시지 (2026-12-18)
@@ -457,6 +463,7 @@ export default function ChatRoom({ id, onBack, onMinimize, embedded = false, hea
         botMode={botMode}
         // 🤖 (나만 보는 봇 질문) 버튼은 뺌 — 2026-12-16 팀 논의: 일반 채팅방 입력칸에서는 봇을 부르지 않음 (봇 들어가는 곳은 따로 정함)
         allowFiles={botActive}
+        people={mentionPeople} // @ 로 부를 수 있는 사람 (2026-12-21)
       />
       </div>
       {sidePanel}

@@ -83,11 +83,17 @@ export async function saveMessage({ roomId, userId = null, type = 'text', conten
 //   ② 방금 넣은 글을 보낸 사람 정보와 함께 읽기. changes() = 1 (①이 실제로 넣었을 때)만 → 참여자가 아니면 빈 결과
 // 새 글이라 반응은 아직 없으므로 반응 조회는 하지 않는다.
 // 돌려주는 값: 메시지, 참여자가 아니면 null
-export async function saveMemberMessage({ roomId, userId, content }) {
-  const [, read] = await batch([
+// 멘션 (2026-12-21): mentions = 부른 사람 id 목록 (cleanMentions 로 거른 것).
+//   metadata.mentions 에 그대로 남기고(화면 강조용), message_mentions 에는 지금 그 방 참여자 · 볼 수 있는 사람만 (봇 · 나 빼고)
+//   ③ 도 같은 batch 라 왕복은 그대로 1번. changes() = 1 은 ①이 실제로 넣었을 때 (②는 SELECT 라 그대로)
+//   ③ 에서 글 번호를 last_insert_rowid() 로 읽으면 안 된다: 첫 사람을 넣는 순간 그 값이 멘션 줄 번호로 바뀌어
+//   두 번째 사람부터 빠짐 (2026-12-21 테스트에서 발견) → 같은 트랜잭션 안의 "그 방 · 그 사람의 마지막 글" 로
+export async function saveMemberMessage({ roomId, userId, content, mentions = [] }) {
+  const metadata = mentions.length ? JSON.stringify({ mentions }) : null;
+  const list = [
     [
-      `INSERT INTO messages (room_id, user_id, type, content)
-       SELECT ?, ?, 'text', ?
+      `INSERT INTO messages (room_id, user_id, type, content, metadata)
+       SELECT ?, ?, 'text', ?, ?
         WHERE EXISTS (
           SELECT 1
             FROM room_members m
@@ -95,12 +101,69 @@ export async function saveMemberMessage({ roomId, userId, content }) {
             JOIN users u ON u.id = m.user_id
            WHERE m.room_id = ? AND m.user_id = ? AND ${CAN_SEE_ROOM}
         )`,
-      [roomId, userId, content, roomId, userId],
+      [roomId, userId, content, metadata, roomId, userId],
     ],
     [`${SELECT_MESSAGE} WHERE m.id = last_insert_rowid() AND changes() = 1`],
-  ]);
+  ];
+  if (mentions.length) {
+    list.push([
+      `INSERT OR IGNORE INTO message_mentions (message_id, user_id)
+       SELECT (SELECT MAX(x.id) FROM messages x WHERE x.room_id = ? AND x.user_id = ?), m.user_id
+         FROM room_members m
+         JOIN rooms r ON r.id = m.room_id
+         JOIN users u ON u.id = m.user_id
+        WHERE (SELECT changes()) = 1 -- 줄마다 다시 재지 않게 한 번만 (넣을수록 값이 바뀔 수 있음)
+          AND m.room_id = ? AND m.user_id IN (SELECT value FROM json_each(?))
+          AND m.user_id <> ? AND u.role <> 'bot' AND ${CAN_SEE_ROOM}`,
+      [roomId, userId, roomId, JSON.stringify(mentions), userId],
+    ]);
+  }
+  const [, read] = await batch(list);
   const row = read.results[0];
   return row ? toMessage(parseRow(row)) : null;
+}
+
+// 보낸 쪽이 준 멘션 목록 정리: 양의 정수만, 겹치면 하나, 나 빼고, 20명까지
+export const MENTION_MAX = 20;
+export function cleanMentions(list, senderId) {
+  if (!Array.isArray(list)) return [];
+  const ids = list.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0 && n !== senderId);
+  return [...new Set(ids)].slice(0, MENTION_MAX);
+}
+
+// 나를 언급한 메시지 (홈): 아직 확인 안 한 것만 최근 limit개 + 전체 개수
+//   확인 = 그 방을 읽음 (책갈피가 그 글 이상) → 목록에서 빠짐 (2026-12-21 사용자 요청: 확인하면 삭제)
+//   지금 참여 중이고 볼 수 있는 방만, 지운 글은 뺌. 멘션 기록(message_mentions)은 지우지 않고 화면에서만 뺀다
+export async function listMyMentions(userId, limit = 20) {
+  const from = `
+      FROM message_mentions mm
+      JOIN messages m ON m.id = mm.message_id AND m.deleted_at IS NULL
+      JOIN rooms r ON r.id = m.room_id
+      JOIN room_members me ON me.room_id = r.id AND me.user_id = mm.user_id
+      JOIN users u ON u.id = mm.user_id
+      LEFT JOIN users s ON s.id = m.user_id
+     WHERE mm.user_id = ? AND ${CAN_SEE_ROOM}
+       AND COALESCE(me.last_read_message_id, 0) < m.id`;
+  const [rows] = await pool.query(
+    `SELECT m.id, m.room_id AS roomId, m.content, m.created_at AS createdAt, r.type AS roomType, r.name AS roomName,
+            s.id AS senderId, s.nickname AS senderName
+       ${from}
+      ORDER BY m.id DESC LIMIT ?`,
+    [userId, limit],
+  );
+  const [[count]] = await pool.query(`SELECT COUNT(*) AS n ${from}`, [userId]);
+  return {
+    mentions: rows.map((r) => ({
+      id: r.id,
+      roomId: r.roomId,
+      roomType: r.roomType,
+      roomName: r.roomName,
+      content: r.content,
+      createdAt: r.createdAt,
+      user: r.senderId ? { id: r.senderId, nickname: r.senderName } : null,
+    })),
+    unread: Number(count?.n ?? 0),
+  };
 }
 
 // 최근 메시지 limit개 (before 가 있으면 그 번호보다 이전 것). 화면에 그리기 좋게 오래된 것 → 최근 순으로 돌려준다.

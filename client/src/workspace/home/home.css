@@ -1,0 +1,125 @@
+/* 홈 개편 (2026-12-21): 홈 화면(.hr) 안에서만. 색은 메인(인디고) + 빨강 · 청록 · 호박 세 가지만
+   - 다크 모드: var(--d-이름, 밝은 화면 색) 규칙 (index.css 설명) */
+.hr {
+  --hr-red: var(--d-red-text, #dc2626);
+  --hr-teal: var(--d-teal-text, #0f766e);
+  --hr-amber: var(--d-amber-text, #b45309);
+  --hr-zero: var(--d-text, #000000);
+  --hr-line: var(--border);
+  --hr-tick-h: 52px;
+  padding: 28px 32px 40px;
+  background: var(--surface);
+  line-height: 1.5;
+}
+.hr > * { max-width: 1480px; }
+.hr-hello h1 { align-items: center; }
+.hr-date { margin: 4px 0 20px; font-size: 13px; color: var(--muted); }
+
+/* 좌우 2단: 왼쪽 60 · 오른쪽 40, 좁아지면 한 줄씩 (모바일 순서: 공지 → 숫자 → 일 카드 → 안 읽은 대화 → 즐겨찾기) */
+.hr-split { display: flex; flex-wrap: wrap; gap: 20px 40px; }
+.hr-left { flex: 3 1 460px; min-width: 0; }
+.hr-right { flex: 2 1 320px; min-width: 0; }
+.hr-top { align-items: stretch; margin-bottom: 28px; }
+.hr-main { align-items: flex-start; }
+.hr-stack { display: flex; flex-direction: column; gap: 14px; }
+.hr-stack.hr-stack-lg { gap: 28px; }
+
+/* 한 줄 공지 */
+.hr-ticker { display: flex; align-items: center; gap: 12px; height: var(--hr-tick-h); padding: 0 18px; box-sizing: border-box; border: 1px solid var(--hr-line); border-radius: 8px; background: var(--surface-2); }
+.hr-ticker-icon { flex: none; color: var(--primary); }
+.hr-ticker-view { flex: 1; min-width: 0; height: calc(var(--hr-tick-h) - 2px); overflow: hidden; }
+.hr-ticker-track { list-style: none; margin: 0; padding: 0; transition: transform 400ms ease-in-out; }
+.hr-ticker-row { display: flex; align-items: center; gap: 10px; height: calc(var(--hr-tick-h) - 2px); min-width: 0; font-size: 12px; }
+.hr-kind { flex: none; padding: 0 6px; border: 1px solid currentColor; border-radius: 5px; font-weight: 700; line-height: 18px; color: var(--text-2); }
+.hr-kind.must { color: var(--hr-red); }
+.hr-kind.pinned { color: var(--hr-amber); }
+.hr-kind.dept { color: var(--hr-teal); }
+.hr-ticker-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 700; color: var(--text); text-decoration: none; }
+.hr-ticker-title:hover { color: var(--primary); text-decoration: underline; }
+.hr-ticker-meta { flex: none; font-weight: 600; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .hr-ticker-track { transition: none; } }
+
+/* 숫자 카드: 0 이면 검정, 있으면 빨강 */
+.hr-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.hr-stat { display: flex; flex-direction: column; gap: 4px; padding: 14px 18px; border: 1px solid var(--hr-line); border-radius: 12px; color: var(--text-2); text-decoration: none; }
+.hr-stat:hover { background: var(--primary-soft); }
+.hr-stat:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.hr-stat-label { font-size: 17px; font-weight: 600; }
+.hr-stat-n { font-size: 32px; font-weight: 800; line-height: 1.1; }
+.hr-stat-n.some { color: var(--hr-red); }
+.hr-stat-n.zero { color: var(--hr-zero); }
+
+/* 캘린더 · 주간보고 카드 */
+.hr-work { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.hr-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px 16px; border: 1px solid var(--hr-line); border-radius: 12px; }
+.hr-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.hr-card-head h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }
+.hr-card a { color: var(--primary); text-decoration: none; font-size: 13px; font-weight: 500; }
+.hr-card a:hover { text-decoration: underline; }
+.hr-card-sub, .hr-card-empty { margin: 0; font-size: 12px; color: var(--muted); }
+.hr-card-line { margin: 0; font-size: 13px; color: var(--text-2); }
+.hr-card-line b { color: var(--text); font-weight: 600; }
+.hr-card a.hr-check { color: var(--text-2); }
+.hr-card a.hr-check b { color: var(--hr-red); }
+.hr-card a.hr-card-go { margin-top: auto; font-weight: 600; }
+.hr-chip { align-self: flex-start; padding: 0 6px; border: 1px solid currentColor; border-radius: 5px; font-size: 11px; font-weight: 600; line-height: 18px; }
+.hr-chip.todo { color: var(--hr-amber); }
+.hr-chip.done { color: var(--hr-teal); }
+.hr-cal { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.hr-card .hr-cal a { display: flex; align-items: baseline; gap: 6px; min-width: 0; color: var(--text-2); font-weight: 400; }
+.hr-cal b { flex: none; color: var(--text); font-weight: 600; }
+.hr-cal-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hr-cal-title small { font-size: 12px; color: var(--muted); }
+.hr-soon { flex: none; font-size: 11px; font-weight: 600; color: var(--hr-amber); }
+
+/* 목록 (안 읽은 대화 · 즐겨찾기): 카드 대신 구분선 */
+.hr-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.hr-title { margin: 0 0 8px; font-size: 17px; font-weight: 700; color: var(--text); }
+.hr-head .hr-title { margin: 0; }
+.hr-title-sub { font-size: 14px; font-weight: 500; color: var(--text-2); }
+.hr-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hr-line); }
+.hr-row { display: flex; gap: 12px; padding: 12px; border-bottom: 1px solid var(--hr-line); border-radius: 8px; color: var(--text-2); text-decoration: none; }
+a.hr-row:hover, .hr-fav:hover { background: var(--primary-soft); }
+a.hr-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.hr-empty { margin: 0; padding: 16px 12px; border-top: 1px solid var(--hr-line); font-size: 13px; color: var(--muted); }
+.hr-type { flex: none; padding: 0 6px; border: 1px solid var(--border); border-radius: 5px; font-size: 11px; font-weight: 600; line-height: 18px; color: var(--text-2); }
+.hr-type.room { color: var(--hr-teal); }
+.hr-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; font-weight: 600; color: var(--text); }
+.hr-who { font-size: 13px; font-weight: 400; color: var(--text-2); }
+.hr-time { flex: none; font-size: 12px; color: var(--muted); }
+.hr-count { flex: none; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 10px; background: var(--hr-red); color: #fff; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+html[data-theme="dark"] .hr-count { color: #0f172a; }
+.hr-unread { flex-direction: column; gap: 2px; }
+.hr-unread-top, .hr-unread-bottom { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hr-preview { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; color: var(--text-2); }
+
+/* 나를 언급한 메시지: 확인 안 한 것만 보이므로 글을 진하게 */
+.hr-mention .hr-preview { color: var(--text); font-weight: 600; }
+
+/* 즐겨찾기 */
+.hr-fav { align-items: center; }
+.tt-page.hr .hr-section button.hr-fav-star { display: inline-flex; padding: 2px; border: 0; border-radius: 6px; background: none; color: var(--hr-amber); cursor: pointer; }
+.hr-fav-star path { fill: currentColor; }
+.tt-page.hr .hr-section button.hr-fav-star:hover { background: var(--d-fill-2, #f1f5f9); }
+a.hr-fav-link { text-decoration: none; }
+a.hr-fav-link:hover { color: var(--primary); text-decoration: underline; }
+.tt-page.hr .hr-section button.hr-add { height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--primary); font-size: 13px; font-weight: 600; cursor: pointer; }
+.tt-page.hr .hr-section button.hr-add:hover { background: var(--primary-soft); }
+.hr-pick { justify-content: flex-start; width: 100%; border: 0; background: none; font: inherit; text-align: left; color: var(--text); }
+.hr-pick .person-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hr-pick-plus { flex: none; color: var(--primary); }
+.hr-pick-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
+.hr-pick-foot button { padding: 7px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+
+/* 태블릿 · 모바일 */
+@media (max-width: 900px) {
+  .hr { padding: 20px 16px 32px; }
+  .hr-stat-label { font-size: 14px; }
+  .hr-stat-n { font-size: 26px; }
+}
+@media (max-width: 640px) {
+  .hr-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hr-work { grid-template-columns: minmax(0, 1fr); }
+  .hr-ticker-meta { display: none; }
+  .hr-date { margin-bottom: 14px; }
+}

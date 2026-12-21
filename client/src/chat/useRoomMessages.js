@@ -359,7 +359,7 @@ export function useRoomMessages(id, { onGone }) {
   // 실패하면 말풍선을 "전송 실패 · 재전송 · 삭제"로 남겨 둔다 (outbox.js). 입력칸으로 되돌리지 않으니 새로 쓰던 글과 부딪히지 않음
   const deliver = useCallback(
     async (item) => {
-      const result = await emitAck('message:send', { roomId: id, content: item.content });
+      const result = await emitAck('message:send', { roomId: id, content: item.content, mentions: item.metadata?.mentions ?? [] });
       if (result.ok) {
         confirmOutgoing(boxKey, item.id, result.message.id);
         setMessages((prev) => mergeMessages(prev, [result.message]));
@@ -367,11 +367,12 @@ export function useRoomMessages(id, { onGone }) {
     },
     [id, boxKey],
   );
+  // mentions (2026-12-21): 글에서 @로 부른 사람 id → 서버 저장 · 내 말풍선 강조도 바로 (metadata.mentions)
   const send = useCallback(
-    async (content) => {
+    async (content, mentions = []) => {
       notifyTyping(false); // 보냈으니 입력 중 끝
       const author = me && { id: me.id, nickname: me.nickname, department: me.department, role: me.role, avatarUrl: me.avatarUrl };
-      await deliver(addOutgoing(boxKey, { afterId: lastIdRef.current, roomId: id, type: 'text', content, createdAt: kstNow(), reactions: [], user: author }));
+      await deliver(addOutgoing(boxKey, { afterId: lastIdRef.current, roomId: id, type: 'text', content, metadata: mentions.length ? { mentions } : null, createdAt: kstNow(), reactions: [], user: author }));
       return { ok: true }; // 실패해도 말풍선이 맡으므로 입력칸은 할 일 없음
     },
     [id, boxKey, notifyTyping, me, deliver],

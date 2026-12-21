@@ -296,7 +296,7 @@ export default function MainPage() {
   } else if (menu) {
     center = <p className="tt-page muted">없는 메뉴예요.</p>;
   } else {
-    center = <Home rooms={roomsApi.rooms} />;
+    center = <Home rooms={roomsApi.rooms} onFavorite={roomsApi.setFavorite} />;
   }
 
   return (
